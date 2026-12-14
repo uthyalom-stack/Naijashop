@@ -208,13 +208,20 @@ export const storefrontRouter = router({
     const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
     const created = await db.transaction(async tx => {
       const productRows = await tx.select({
-        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
+        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status, stockQuantity: products.stockQuantity,
       }).from(products).where(and(
         eq(products.businessId, business.id),
         inArray(products.id, input.items.map(item => item.productId)),
       ));
       if (productRows.length !== input.items.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products are unavailable." });
+      }
+      const productById = new Map(productRows.map(product => [product.id, product]));
+      for (const line of input.items) {
+        const product = productById.get(line.productId);
+        if (!product || product.stockQuantity < line.quantity) {
+          throw new TRPCError({ code: "CONFLICT", message: "There is not enough stock for " + (product?.name ?? "one of your selected products") + "." });
+        }
       }
       let snapshot: ReturnType<typeof buildOrderLineSnapshots>;
       try { snapshot = buildOrderLineSnapshots(productRows, input.items); }
