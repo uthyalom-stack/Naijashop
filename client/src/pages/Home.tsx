@@ -317,10 +317,46 @@ function IndustryToolsView() {
 function MerchantWorkspace() {
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
-  const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryToolsView />, Overview: <OverviewView onChange={setActive} />, Storefront: <BuilderView />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Billing: <BillingView />, Settings: <SettingsView /> };
-  return <div className="workspace-shell"><div className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} /> }<div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} /><main className="workspace-content">{views[active]}</main></div></div>;
+  const businessQuery = trpc.businesses.list.useQuery();
+  const [savedId, setSavedId] = useState<number | undefined>(() => {
+    const id = Number(localStorage.getItem("naijashop-active-business-id"));
+    return id > 0 ? id : undefined;
+  });
+  useEffect(() => {
+    const list = businessQuery.data ?? [];
+    if (list.length && !list.some(item => item.id === savedId)) {
+      setSavedId(list[0].id);
+      localStorage.setItem("naijashop-active-business-id", String(list[0].id));
+    }
+  }, [businessQuery.data, savedId]);
+  const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
+  const businessId = business?.id;
+  const views: Record<string, React.ReactNode> = {
+    "Industry tools": <IndustryToolsView />,
+    Overview: <OverviewView onChange={setActive} businessId={businessId} />,
+    Storefront: <BuilderView />,
+    Products: <ProductsView businessId={businessId} />,
+    Orders: <OrdersView businessId={businessId} />,
+    Customers: <CustomersView businessId={businessId} />,
+    Analytics: <AnalyticsView />,
+    WhatsApp: <WhatsAppView />,
+    "AI assistant": <AssistantView />,
+    Billing: <BillingView />,
+    Settings: <SettingsView />,
+  };
+  return <div className="workspace-shell">
+    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
+    {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
+    <div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} />
+      <main className="workspace-content">
+        {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
+          {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
+          {views[active]}
+        </>}
+      </main>
+    </div>
+  </div>;
 }
-
 function CustomersView() {
   const customers = [{ name: "Adaeze Okafor", email: "adaeze@hey.com", orders: 4, spent: "₦284,500", tag: "Repeat buyer", avatar: "AO" }, { name: "Femi Adebayo", email: "femi@studio.ng", orders: 2, spent: "₦96,000", tag: "WhatsApp", avatar: "FA" }, { name: "Tomiwa Bello", email: "tomiwa@bello.co", orders: 7, spent: "₦412,700", tag: "VIP", avatar: "TB" }, { name: "Chioma Nwosu", email: "chioma@gmail.com", orders: 1, spent: "₦9,500", tag: "New", avatar: "CN" }];
   return <div className="subview"><div className="subview-head"><div><span className="eyebrow">RELATIONSHIPS</span><h2>Customers</h2><p>See who is coming back — and who needs a nudge.</p></div><Button variant="secondary"><Plus size={15} /> Add customer</Button></div><div className="subview-stats"><div><span>Total customers</span><strong>864</strong></div><div><span>Repeat rate</span><strong className="green-text">42.8%</strong></div><div><span>Avg. lifetime value</span><strong>₦82,400</strong></div><div><span>New this month</span><strong>126</strong></div></div><div className="panel customer-table"><div className="customer-row table-head"><span>CUSTOMER</span><span>ORDERS</span><span>SPENT</span><span>SEGMENT</span><span /></div>{customers.map(customer => <div className="customer-row" key={customer.email}><div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div><span>{customer.orders}</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : customer.tag === "Repeat buyer" ? "green" : "neutral"}>{customer.tag}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
