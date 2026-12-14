@@ -241,6 +241,27 @@ export const productRouter = router({
     });
     return updated;
   }),
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [product] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1).for("update");
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "product.deleted",
+        entityType: "product", entityId: String(input.productId),
+        metadata: { name: product.name, sku: product.sku, stockQuantity: product.stockQuantity },
+      });
+      await tx.delete(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      ));
+      return { success: true as const };
+    });
+  }),
   archive: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
