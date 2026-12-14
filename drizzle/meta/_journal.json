@@ -64,6 +64,13 @@
       "when": 1797266000000,
       "tag": "0008_delivery_addresses_weights",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797267000000,
+      "tag": "0009_product_options",
+      "breakpoints": true
     }
   ]
 }
