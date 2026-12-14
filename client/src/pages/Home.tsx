@@ -333,35 +333,78 @@ function ProductsView({ businessId }: { businessId?: number }) {
 }
 function OrdersView({ businessId }: { businessId?: number }) {
   const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const productsQuery = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [demoOrders, setDemoOrders] = useState(readOrders());
-  const [open, setOpen] = useState(false), [amount, setAmount] = useState(""), [fee, setFee] = useState("0"), [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState("0");
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [items, setItems] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [error, setError] = useState("");
+  const availableProducts = productsQuery.data ?? [];
+  const selectedItems = items.map(item => ({
+    ...item,
+    product: availableProducts.find(product => product.id === item.productId),
+  })).filter((item): item is typeof item & { product: NonNullable<typeof item.product> } => Boolean(item.product));
+  const subtotal = selectedItems.reduce((sum, item) => sum + Math.round(Number(item.product.price) * 100) * item.quantity, 0) / 100;
   const create = trpc.orders.create.useMutation({
-    onSuccess: async () => { if (businessId) await utils.orders.list.invalidate({ businessId }); setOpen(false); setAmount(""); setFee("0"); setError(""); },
+    onSuccess: async () => {
+      if (businessId) await utils.orders.list.invalidate({ businessId });
+      setOpen(false); setItems([]); setDeliveryFee("0"); setSelectedProductId(""); setQuantity("1"); setError("");
+    },
     onError: mutationError => setError(mutationError.message),
   });
-  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (businessId) create.mutate({ businessId, subtotal: Number(amount), deliveryFee: Number(fee), channel: "dashboard" }); };
-  const process = (id: string) => { const next = demoOrders.map(order => order.id === id ? { ...order, status: order.status === "Paid" ? "Processing" as const : order.status } : order); setDemoOrders(next); saveOrders(next); };
+  const addItem = () => {
+    const productId = Number(selectedProductId), amount = Number(quantity);
+    if (!productId || !Number.isInteger(amount) || amount < 1) return;
+    setItems(current => {
+      const existing = current.find(item => item.productId === productId);
+      if (existing) return current.map(item => item.productId === productId ? { ...item, quantity: item.quantity + amount } : item);
+      return [...current, { productId, quantity: amount }];
+    });
+    setSelectedProductId("");
+    setQuantity("1");
+    setError("");
+  };
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!businessId || !items.length) return;
+    create.mutate({ businessId, items, deliveryFee: Number(deliveryFee), channel: "dashboard" });
+  };
+  const process = (id: string) => {
+    const next = demoOrders.map(order => order.id === id ? { ...order, status: order.status === "Paid" ? "Processing" as const : order.status } : order);
+    setDemoOrders(next); saveOrders(next);
+  };
   const saved = query.data ?? [];
   const needsProcessing = businessId ? saved.filter(order => order.status === "pending" || order.status === "confirmed").length : demoOrders.filter(order => order.status === "Paid").length;
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
-      <label>Order subtotal (₦)<input type="number" min="0" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} /></label>
-      <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={fee} onChange={event => setFee(event.target.value)} /></label>
+      <div className="form-row">
+        <label>Product<select value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
+        <label>Quantity<input type="number" min="1" max="100000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
+        <Button type="button" variant="secondary" onClick={addItem} disabled={!selectedProductId || !Number.isInteger(Number(quantity)) || Number(quantity) < 1}><Plus size={14} /> Add item</Button>
+      </div>
+      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map(item => <div className="order-line-edit" key={item.productId}><span>{item.product.name}<small>{formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => line.productId !== item.productId))}>Remove</button></div>)}</div>}
+      <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={deliveryFee} onChange={event => setDeliveryFee(event.target.value)} /></label>
+      <div className="order-create-total"><span>Items subtotal</span><strong>{formatNaira(subtotal)}</strong><span>Order total</span><strong>{formatNaira(subtotal + Number(deliveryFee || 0))}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || create.isPending}>{create.isPending ? "Saving…" : "Create order"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
-      {!businessId && <p className="form-hint">Manual order creation is available after you create a business workspace.</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || !items.length || create.isPending || productsQuery.isLoading}>{create.isPending ? "Saving…" : "Create order"}</Button><Button type="button" variant="ghost" onClick={() => { setOpen(false); setError(""); }}>Cancel</Button></div>
+      {!businessId && <p className="form-hint">Order creation is available after you create a business workspace.</p>}
+      {businessId && !productsQuery.isLoading && !availableProducts.some(product => product.status === "active") && <p className="form-hint">Add an active product to your catalogue before creating an order.</p>}
     </form>}
     <div className="order-summary-strip"><div><span>All orders</span><strong>{businessId ? saved.length : demoOrders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{needsProcessing}</strong></div><div><span>Paid orders</span><strong>{businessId ? saved.filter(order => order.paymentStatus === "paid").length : "—"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>DETAIL</span><span>AMOUNT</span><span>STATUS</span><span /></div>
       {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
-        <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span><span>Business order</span><strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+        <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
+        <span>{order.items.length ? order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}</span>
+        <strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>)}
-      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order or connect a storefront checkout.</div>}
+      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order with saved catalogue products. Storefront demo checkout remains simulated.</div>}
     </div></div>
   </div>;
 }
