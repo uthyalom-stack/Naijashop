@@ -11,14 +11,17 @@ async function database() {
   return db;
 }
 
-async function assertBusinessAccess(businessId: number, userId: number) {
+async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
   const [owned] = await db.select({ id: businesses.id }).from(businesses)
     .where(and(eq(businesses.id, businessId), eq(businesses.ownerUserId, userId))).limit(1);
   if (owned) return db;
-  const [membership] = await db.select({ id: businessMembers.id }).from(businessMembers)
+  const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
+  if (write && membership.role === "viewer") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This business role has read-only access." });
+  }
   return db;
 }
 
