@@ -233,9 +233,11 @@ export const storefrontRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products are unavailable." });
       }
       const productById = new Map(productRows.map(product => [product.id, product]));
-      for (const line of input.items) {
-        const product = productById.get(line.productId);
-        if (!product || product.stockQuantity < line.quantity) {
+      const requestedByProduct = new Map<number, number>();
+      for (const line of input.items) requestedByProduct.set(line.productId, (requestedByProduct.get(line.productId) ?? 0) + line.quantity);
+      for (const [productId, quantity] of requestedByProduct) {
+        const product = productById.get(productId);
+        if (!product || product.stockQuantity < quantity) {
           throw new TRPCError({ code: "CONFLICT", message: "There is not enough stock for " + (product?.name ?? "one of your selected products") + "." });
         }
       }
