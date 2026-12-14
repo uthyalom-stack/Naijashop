@@ -1023,8 +1023,10 @@ function Storefront() {
   const slug = path.split("/")[2] ?? "";
   const store = trpc.storefront.get.useQuery({ slug }, { enabled: Boolean(slug), retry: false });
   const utils = trpc.useUtils();
-  const [cart, setCart] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [cart, setCart] = useState<Array<{ productId: number; quantity: number; options?: Record<string, string> }>>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [variantProductId, setVariantProductId] = useState<number | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -1041,18 +1043,30 @@ function Storefront() {
     onError: error => setCheckoutError(error.message),
   });
   const products = store.data?.products ?? [];
+  const variantProduct = products.find(product => product.id === variantProductId);
   const cartLines = cart.map(line => ({ ...line, product: products.find(product => product.id === line.productId) }))
     .filter((line): line is typeof line & { product: NonNullable<typeof line.product> } => Boolean(line.product));
   const total = cartLines.reduce((sum, line) => sum + Math.round(Number(line.product.price) * 100) * line.quantity, 0) / 100;
-  const addToCart = (productId: number) => {
+  const addToCart = (productId: number, options: Record<string, string> = {}) => {
     const product = products.find(item => item.id === productId);
     if (!product || product.stockQuantity <= 0) return;
+    const key = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setCart(current => {
-      const existing = current.find(line => line.productId === productId);
-      if (existing) return current.map(line => line.productId === productId
-        ? { ...line, quantity: Math.min(line.quantity + 1, product.stockQuantity) } : line);
-      return [...current, { productId, quantity: 1 }];
+      const alreadyInCart = current.filter(line => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
+      if (alreadyInCart >= product.stockQuantity) return current;
+      const existing = current.find(line => line.productId === productId &&
+        JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === key);
+      if (existing) return current.map(line => line === existing ? { ...line, quantity: line.quantity + 1 } : line);
+      return [...current, { productId, quantity: 1, options }];
     });
+  };
+  const beginAdd = (productId: number) => {
+    const product = products.find(item => item.id === productId);
+    if (!product || product.stockQuantity <= 0) return;
+    if (product.options.length) {
+      setVariantProductId(productId);
+      setSelectedOptions(Object.fromEntries(product.options.map(group => [group.name, group.values[0] ?? ""])));
+    } else addToCart(productId);
   };
   const submitOrder = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1065,7 +1079,7 @@ function Storefront() {
   };
 
   if (store.isLoading) return <div className="auth-loading">Loading storefront…</div>;
-  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published a storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
+  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published its storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
 
   const business = store.data.business;
   const config = store.data.settings;
@@ -1083,28 +1097,33 @@ function Storefront() {
       </section>
       <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
         {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
-          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => addToCart(product.id)} disabled={product.stockQuantity <= 0}>
+          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => beginAdd(product.id)} disabled={product.stockQuantity <= 0}>
             {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
-            <span className="quick-add">{product.stockQuantity > 0 ? "Add to bag" : "Out of stock"} <Plus size={14} /></span>
+            <span className="quick-add">{product.stockQuantity > 0 ? (product.options.length ? "Choose options" : "Add to bag") : "Out of stock"} <Plus size={14} /></span>
           </button>
           <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
-          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
+          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"} · {product.weightGrams} g</span>
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
       </section>
       <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
     </main>
     <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
+    {variantProduct && <div className="checkout-overlay" onClick={() => setVariantProductId(null)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
+      <button className="drawer-close" onClick={() => setVariantProductId(null)}><X size={17} /></button><small className="eyebrow">PRODUCT OPTIONS</small><h2>{variantProduct.name}</h2>
+      {variantProduct.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      <Button variant="dark" className="full-btn" onClick={() => { addToCart(variantProduct.id, selectedOptions); setVariantProductId(null); }}>Add selected option to bag</Button>
+    </div></div>}
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
       {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setNotes(""); }}>Continue shopping</Button></div> : <>
-        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
+        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? cartLines.reduce((sum, line) => sum + line.quantity, 0) + " item(s)" : "Your bag is empty"}</h2>
         {cartLines.length ? <form onSubmit={submitOrder}>
-          <div className="cart-lines">{cartLines.map(line => <div className="cart-line" key={line.productId}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
+          <div className="cart-lines">{cartLines.map((line, index) => <div className="cart-line" key={line.productId + ":" + JSON.stringify(line.options) + ":" + index}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}{line.options && Object.keys(line.options).length ? " · " + Object.entries(line.options).map(([key, value]) => key + ": " + value).join(", ") : ""}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
           <div className="cart-total"><span>Order total</span><strong>{formatNaira(total)}</strong></div>
           <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
           <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
           <label>Email (optional)<input type="email" maxLength={320} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
-          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area, size or other details" /></label>
+          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area or other details" /></label>
           {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
           <Button type="submit" variant="dark" disabled={checkout.isPending || !cart.length} className="full-btn">{checkout.isPending ? "Sending order…" : "Send order request"} <ArrowUpRight size={16} /></Button>
           <small className="simulation-note"><CreditCard size={12} /> No payment is collected online in this checkout.</small>
