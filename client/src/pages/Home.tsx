@@ -805,7 +805,7 @@ function MerchantWorkspace() {
   const views: Record<string, React.ReactNode> = {
     "Industry tools": <IndustryToolsView businessId={businessId} />,
     Overview: <OverviewView onChange={setActive} businessId={businessId} />,
-    Storefront: <BuilderView />,
+    Storefront: <BuilderView businessId={businessId} businessName={business?.name} businessSlug={business?.slug} />,
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
