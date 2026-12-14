@@ -378,12 +378,14 @@ function OrdersView({ businessId }: { businessId?: number }) {
   const [deliveryFee, setDeliveryFee] = useState("0");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [items, setItems] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [items, setItems] = useState<Array<{ productId: number; quantity: number; options?: Record<string, string> }>>([]);
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
   const [paymentEmail, setPaymentEmail] = useState("");
   const [paymentLink, setPaymentLink] = useState("");
   const [error, setError] = useState("");
   const availableProducts = productsQuery.data ?? [];
+  const selectedProduct = availableProducts.find(product => product.id === Number(selectedProductId));
   const selectedItems = items.map(item => ({
     ...item,
     product: availableProducts.find(product => product.id === item.productId),
@@ -431,12 +433,22 @@ function OrdersView({ businessId }: { businessId?: number }) {
   const addItem = () => {
     const productId = Number(selectedProductId), amount = Number(quantity);
     if (!productId || !Number.isInteger(amount) || amount < 1) return;
+    const product = availableProducts.find(item => item.id === productId);
+    if (!product) return;
+    if (product.options.length && product.options.some(group => !selectedOptions[group.name])) {
+      setError("Choose every required product option before adding the item.");
+      return;
+    }
+    const options = product.options.length ? selectedOptions : {};
+    const optionKey = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setItems(current => {
-      const existing = current.find(item => item.productId === productId);
-      if (existing) return current.map(item => item.productId === productId ? { ...item, quantity: item.quantity + amount } : item);
-      return [...current, { productId, quantity: amount }];
+      const existing = current.find(item => item.productId === productId &&
+        JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === optionKey);
+      if (existing) return current.map(item => item === existing ? { ...item, quantity: item.quantity + amount } : item);
+      return [...current, { productId, quantity: amount, options }];
     });
     setSelectedProductId("");
+    setSelectedOptions({});
     setQuantity("1");
     setError("");
   };
@@ -455,11 +467,12 @@ function OrdersView({ businessId }: { businessId?: number }) {
     <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
       <div className="form-row">
-        <label>Product<select value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
+        <label>Product<select value={selectedProductId} onChange={event => { const id = event.target.value; setSelectedProductId(id); const product = availableProducts.find(item => item.id === Number(id)); setSelectedOptions(Object.fromEntries((product?.options ?? []).map(group => [group.name, group.values[0] ?? ""]))); }} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
         <label>Quantity<input type="number" min="1" max="100000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
         <Button type="button" variant="secondary" onClick={addItem} disabled={!selectedProductId || !Number.isInteger(Number(quantity)) || Number(quantity) < 1}><Plus size={14} /> Add item</Button>
       </div>
-      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map(item => <div className="order-line-edit" key={item.productId}><span>{item.product.name}<small>{formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => line.productId !== item.productId))}>Remove</button></div>)}</div>}
+      {selectedProduct?.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map((item, index) => <div className="order-line-edit" key={item.productId + ":" + JSON.stringify(item.options) + ":" + index}><span>{item.product.name}<small>{Object.entries(item.options ?? {}).map(([key, value]) => key + ": " + value).join(" · ") || "Standard"} · {formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => !(line.productId === item.productId && JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b)))))}>Remove</button></div>)}</div>}
       <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={deliveryFee} onChange={event => setDeliveryFee(event.target.value)} /></label>
       <div className="order-create-total"><span>Items subtotal</span><strong>{formatNaira(subtotal)}</strong><span>Order total</span><strong>{formatNaira(subtotal + Number(deliveryFee || 0))}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
