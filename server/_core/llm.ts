@@ -430,7 +430,7 @@ export async function listLLMModels(): Promise<ModelsResponse> {
   const url = `${aiApiBase()}/models`;
 
   const response = await fetchWithBackoff(url, {
-    headers: { authorization: `Bearer ${ENV.forgeApiKey}` },
+    headers: { authorization: `Bearer ${ENV.aiApiKey}` },
   });
 
   if (!response.ok) {
