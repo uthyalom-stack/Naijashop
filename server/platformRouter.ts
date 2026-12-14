@@ -57,6 +57,28 @@ export const businessRouter = router({
     const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
     return business;
   }),
+  update: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    name: z.string().trim().min(2).max(160),
+    businessType: z.string().trim().max(120).optional().nullable(),
+    timezone: z.string().trim().min(2).max(64),
+    currency: z.literal("NGN"),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    try { new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date()); }
+    catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
+    const [updated] = await db.update(businesses).set({
+      name: input.name, businessType: input.businessType?.trim() || null,
+      timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
+    }).where(eq(businesses.id, input.businessId)).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: "business.profile_updated", entityType: "business", entityId: String(input.businessId),
+      metadata: { name: updated.name, businessType: updated.businessType, timezone: updated.timezone, currency: updated.currency },
+    });
+    return updated;
+  }),
 });
 
 export const productRouter = router({
