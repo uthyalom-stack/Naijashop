@@ -1,15 +1,5 @@
-import { boolean, decimal, index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, decimal, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
-export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
-export const businessStatusEnum = pgEnum("business_status", ["active", "suspended", "archived"]);
-export const memberRoleEnum = pgEnum("business_member_role", ["admin", "manager", "staff", "viewer"]);
-export const memberStatusEnum = pgEnum("business_member_status", ["invited", "active", "disabled"]);
-export const productStatusEnum = pgEnum("product_status", ["draft", "active", "archived"]);
-export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "processing", "fulfilled", "cancelled"]);
-export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded"]);
-export const bookingStatusEnum = pgEnum("booking_status", ["requested", "confirmed", "completed", "cancelled", "no_show"]);
-export const setupModeEnum = pgEnum("setup_mode", ["self_service", "assisted"]);
-export const onboardingStatusEnum = pgEnum("onboarding_status", ["new", "reviewing", "approved", "rejected"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -17,7 +7,7 @@ export const users = pgTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: userRoleEnum("role").default("user").notNull(),
+  role: varchar("role", { length: 32 }).default("user").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
@@ -30,7 +20,7 @@ export const businesses = pgTable("businesses", {
   slug: varchar("slug", { length: 96 }).notNull(),
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
-  status: businessStatusEnum("status").default("active").notNull(),
+  status: varchar("status", { length: 24 }).default("active").notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   timezone: varchar("timezone", { length: 64 }).default("Africa/Lagos").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -41,8 +31,8 @@ export const businessMembers = pgTable("businessMembers", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
-  role: memberRoleEnum("role").default("staff").notNull(),
-  status: memberStatusEnum("status").default("active").notNull(),
+  role: varchar("role", { length: 24 }).default("staff").notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
 
@@ -55,7 +45,7 @@ export const products = pgTable("products", {
   description: text("description"),
   price: decimal("price", { precision: 12, scale: 2 }).notNull(),
   stockQuantity: integer("stockQuantity").default(0).notNull(),
-  status: productStatusEnum("status").default("active").notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
   images: jsonb("images").$type<string[]>().notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
@@ -89,8 +79,8 @@ export const orders = pgTable("orders", {
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
   orderNumber: varchar("orderNumber", { length: 48 }).notNull(),
-  status: orderStatusEnum("status").default("pending").notNull(),
-  paymentStatus: paymentStatusEnum("paymentStatus").default("unpaid").notNull(),
+  status: varchar("status", { length: 24 }).default("pending").notNull(),
+  paymentStatus: varchar("paymentStatus", { length: 20 }).default("unpaid").notNull(),
   channel: varchar("channel", { length: 32 }).default("dashboard").notNull(),
   subtotal: decimal("subtotal", { precision: 12, scale: 2 }).notNull(),
   deliveryFee: decimal("deliveryFee", { precision: 12, scale: 2 }).default("0.00").notNull(),
@@ -107,7 +97,7 @@ export const bookings = pgTable("bookings", {
   customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
   serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
   bookingNumber: varchar("bookingNumber", { length: 48 }).notNull(),
-  status: bookingStatusEnum("status").default("requested").notNull(),
+  status: varchar("status", { length: 20 }).default("requested").notNull(),
   startsAt: timestamp("startsAt", { withTimezone: true }).notNull(),
   endsAt: timestamp("endsAt", { withTimezone: true }).notNull(),
   notes: text("notes"),
@@ -122,8 +112,8 @@ export const onboardingRequests = pgTable("onboardingRequests", {
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
   contactEmail: varchar("contactEmail", { length: 320 }),
-  setupMode: setupModeEnum("setupMode").notNull(),
-  status: onboardingStatusEnum("status").default("new").notNull(),
+  setupMode: varchar("setupMode", { length: 20 }).notNull(),
+  status: varchar("status", { length: 20 }).default("new").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ userIdx: index("onboarding_requests_user_idx").on(t.userId), statusIdx: index("onboarding_requests_status_idx").on(t.status) }));
 
