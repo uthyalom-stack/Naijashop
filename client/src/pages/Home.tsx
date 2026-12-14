@@ -195,15 +195,15 @@ function TemplateSitePreview({ template, compact = false, mobile = false, busine
       {config?.showAnnouncement !== false && <div className="site-preview-topline" style={{ background: ink, color: paper }}>{config?.announcement || "LAGOS · MADE FOR WHAT'S NEXT"} <span>ENQUIRIES OPEN</span></div>}
       <header className="site-preview-nav" style={{ borderColor: ink + "22" }}>
         <strong>{config?.logoUrl ? <img src={config.logoUrl} alt={brand} /> : brand.toUpperCase()}<i style={{ background: accent }} /></strong>
-        <nav><span>Discover</span><span>About</span><span>Contact</span></nav>
+        <nav><span>Discover</span>{config?.showAbout !== false && <span>About</span>}{config?.showContact !== false && <span>Contact</span>}</nav>
         <b style={{ background: ink, color: paper }}>{design.composition === "catalogue" ? "BAG (0)" : "GET IN TOUCH"}</b>
       </header>
       <section className={"site-preview-hero hero-" + design.hero} data-hero-layout={config?.heroLayout ?? "split"} style={{ background: design.hero === "editorial" || design.hero === "banner" ? ink : paper, color: design.hero === "editorial" || design.hero === "banner" ? surface : ink }}>
         <div className="site-preview-copy">
-          <small style={{ color: accent }}>{template.industryName.toUpperCase()} · EST. 2020</small>
+          <small style={{ color: config?.primaryColor ?? accent }}>{template.industryName.toUpperCase()}</small>
           <h3>{title}</h3>
           <p>{subtitle || "Thoughtfully made, carefully selected and ready when you are. Discover the details that make the difference."}</p>
-          <span style={{ background: accent, color: ink }}>{action} ↗</span>
+          <span style={{ background: config?.primaryColor ?? accent, color: ink }}>{action} ↗</span>
         </div>
         <div className={"site-preview-art art-" + design.composition} style={{ background: "linear-gradient(140deg, " + paper + ", " + accent + " 56%, " + ink + ")" }}>
           {config?.heroImageUrl ? <img src={config.heroImageUrl} alt={brand + " hero"} /> : <><div className="art-orbit" style={{ borderColor: surface + "88" }} /><div className="art-product" style={{ background: surface, color: ink }}><b>N° 01</b><span>FEATURED</span></div></>}
@@ -1362,7 +1362,7 @@ function Storefront() {
     </header>
     <main>
       <section className="storefront-hero" data-hero-layout={config.heroLayout ?? "split"} style={{ fontFamily: config.fontFamily === "serif" ? "Georgia, serif" : config.fontFamily === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" }}>
-        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>{config.ctaLabel || "Explore products"} <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
+        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById(config.showProducts !== false ? "store-products" : config.showAbout !== false ? "store-about" : "store-contact")?.scrollIntoView({ behavior: "smooth" })}>{config.ctaLabel || "Explore products"} <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
         <div className="storefront-hero-art">{config.heroImageUrl ? <img src={config.heroImageUrl} alt={business.name} /> : <div className="hero-art-circle">NAIJA<br /><strong>SHOP</strong></div>}</div>
       </section>
       {config.showProducts !== false && <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
