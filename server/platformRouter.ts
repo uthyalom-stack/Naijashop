@@ -498,6 +498,7 @@ export const platformAdminRouter = router({
   updatePlan: adminProcedure.input(z.object({
     planId: z.number().int().positive(),
     name: z.string().trim().min(2).max(80).optional(),
+    description: z.string().trim().max(500).optional(),
     monthlyPrice: z.number().finite().min(0).max(9999999999).optional(),
     productLimit: z.number().int().min(1).max(1000000).optional(),
     staffLimit: z.number().int().min(1).max(10000).optional(),
