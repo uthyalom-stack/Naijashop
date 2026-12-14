@@ -739,7 +739,7 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
     },
     onError: mutationError => setError(mutationError.message),
   });
-  const update = (key: keyof StorefrontDraft, value: string) => setConfig(current => ({ ...current, [key]: value }));
+  const update = <K extends keyof StorefrontDraft,>(key: K, value: StorefrontDraft[K]) => setConfig(current => ({ ...current, [key]: value }));
   const applySuggestion = () => {
     const prompt = instruction.trim();
     if (!prompt) return;
@@ -1356,7 +1356,7 @@ function Storefront() {
     {config.showAnnouncement !== false && <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>}
     <header className="storefront-nav">
       <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
-      <nav><a href="#store-products">Products</a><a href="#store-contact">Contact</a></nav>
+      <nav>{config.showProducts !== false && <a href="#store-products">Products</a>}{config.showAbout !== false && <a href="#store-about">About</a>}{config.showContact !== false && <a href="#store-contact">Contact</a>}</nav>
       <div className="store-nav-actions"><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.reduce((sum, line) => sum + line.quantity, 0)}</span></button></div>
     </header>
     <main>
