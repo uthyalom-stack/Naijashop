@@ -1,5 +1,5 @@
 import express, { type Express } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { auditLogs, orders, paymentAccounts, paymentEvents, payments } from "../../drizzle/schema";
 import { decryptPaymentSecret, verifyPaystackSignature, verifyPaystackTransaction } from "./paystack";
@@ -70,10 +70,10 @@ export async function processPaystackWebhook(rawBody: Buffer, signature: string)
       const paidAt = verified.paid_at ? new Date(verified.paid_at) : new Date();
       await tx.update(payments).set({
         status: "paid", channel: verified.channel ?? null, paidAt, updatedAt: new Date(),
-      }).where(and(eq(payments.id, payment.id), eq(payments.status, "pending")));
+      }).where(and(eq(payments.id, payment.id), inArray(payments.status, ["pending", "failed"])));
       await tx.update(orders).set({ paymentStatus: "paid", updatedAt: new Date() }).where(and(
         eq(orders.id, payment.orderId), eq(orders.businessId, payment.businessId),
-        eq(orders.paymentStatus, "pending"),
+        inArray(orders.paymentStatus, ["pending", "failed"]),
       ));
       await tx.insert(auditLogs).values({
         businessId: payment.businessId, action: "payment.confirmed",
