@@ -37,7 +37,7 @@ Backups must be encrypted before upload, kept outside the VPS and periodically r
 
 ## AI and email providers
 
-Set `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL` and `AI_IMAGE_MODEL` for an OpenAI-compatible provider or gateway. This keeps the platform independent of Manus and allows the provider/model to be changed without changing application code. Track token/image spend by tenant before enabling AI on paid plans. Owner notifications use Resend; set `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` and `PLATFORM_OWNER_EMAIL` when email is configured.
+Set `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_IMAGE_MODEL` and `AI_TRANSCRIPTION_MODEL` for an OpenAI-compatible provider or gateway. This keeps chat, image generation and transcription provider-neutral. Audio transcription accepts files hosted on the configured public R2 media domain only. Track token/image spend by tenant before enabling AI on paid plans. Owner notifications use Resend; set `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` and `PLATFORM_OWNER_EMAIL` when email is configured. Direct Google Maps calls use `GOOGLE_MAPS_API_KEY`; restrict that key to the required APIs and the server origin/IP. `LEGACY_MANUS_API_URL` and `LEGACY_MANUS_API_KEY` are optional compatibility settings for old helper modules, not required by the core product paths.
 
 ## Current blockers before public production
 
