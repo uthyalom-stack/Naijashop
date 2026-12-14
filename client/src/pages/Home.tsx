@@ -496,7 +496,7 @@ const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
   aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
 });
 
-function BuilderView({ businessId, businessName }: { businessId?: number; businessName?: string }) {
+function BuilderView({ businessId, businessName, businessSlug }: { businessId?: number; businessName?: string; businessSlug?: string }) {
   const utils = trpc.useUtils();
   const settings = trpc.storefront.settings.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const revisions = trpc.storefront.revisions.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
@@ -524,7 +524,7 @@ function BuilderView({ businessId, businessName }: { businessId?: number; busine
       if (businessId) await Promise.all([
         utils.storefront.settings.invalidate({ businessId }),
         utils.storefront.revisions.invalidate({ businessId }),
-        utils.storefront.get.invalidate({ slug: "" }),
+        utils.storefront.get.invalidate({ slug: businessSlug || "" }),
       ]);
     },
     onError: mutationError => setError(mutationError.message),
@@ -555,7 +555,7 @@ function BuilderView({ businessId, businessName }: { businessId?: number; busine
   return <div className="builder-view">
     <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
       <div className="builder-head-actions"><Pill tone={settings.data?.isPublished ? "green" : "coral"}>{settings.data?.isPublished ? "Published" : "Not published"}</Pill>
-        <Button variant="secondary" onClick={() => window.open(`/store/${businessId}`, "_blank")}><Eye size={15} /> Preview</Button>
+        <Button variant="secondary" onClick={() => window.open(`/store/${businessSlug || ""}`, "_blank")}><Eye size={15} /> Preview</Button>
         <Button variant="secondary" onClick={() => submit(false)} disabled={busy}>{saveDraft.isPending ? "Saving…" : "Save draft"}</Button>
         <Button variant="coral" onClick={() => submit(true)} disabled={busy}><Globe2 size={15} /> {publish.isPending ? "Publishing…" : "Publish"}</Button>
       </div>
@@ -1009,19 +1009,20 @@ function Storefront() {
   if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published a storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
 
   const business = store.data.business;
-  return <div className="storefront-page">
-    <div className="storefront-topline"><span>Shop directly from {business.name}</span><span>Secure order request · No online payment collected here</span></div>
+  const config = store.data.settings;
+  return <div className="storefront-page" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+    <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>
     <header className="storefront-nav">
-      <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
+      <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
       <nav><a href="#store-products">Products</a><a href="#store-contact">Contact</a></nav>
       <div className="store-nav-actions"><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.reduce((sum, line) => sum + line.quantity, 0)}</span></button></div>
     </header>
     <main>
       <section className="storefront-hero">
-        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{business.name}<br /><em>Made to move.</em></h1><p>Explore the latest products from {business.name}. Product availability and prices are shown from the business catalogue.</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Explore products <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
-        <div className="storefront-hero-art"><div className="hero-art-label"><span>01</span><small>THE<br />COLLECTION</small></div><div className="hero-art-circle">NAIJA<br /><strong>SHOP</strong></div></div>
+        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Explore products <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
+        <div className="storefront-hero-art">{config.heroImageUrl ? <img src={config.heroImageUrl} alt={business.name} /> : <div className="hero-art-circle">NAIJA<br /><strong>SHOP</strong></div>}</div>
       </section>
-      <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>Explore the collection.</h2></div><span>{products.length} products</span></div>
+      <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
         {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
           <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => addToCart(product.id)} disabled={product.stockQuantity <= 0}>
             {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
@@ -1031,7 +1032,7 @@ function Storefront() {
           <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
       </section>
-      <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>Direct from<br /><em>{business.name}.</em></h2><p>Your order request is sent to the business workspace. The business will follow up to confirm fulfilment and payment arrangements.</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
+      <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
     </main>
     <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
