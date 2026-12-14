@@ -16,10 +16,14 @@ This repository is being moved away from its Manus-managed preview environment. 
 1. Choose a VPS after comparing current checkout prices, region, SLA, support, backup restore and payment options. The feasibility report's November 2026 prices are planning references, not live quotes.
 2. For initial staging/load tests, evaluate one 2 vCPU / 4 GB instance. For a pilot that runs app + PostgreSQL + Redis/workers together, the report recommends considering 4 vCPU / 8 GB. Measure before upgrading.
 3. Install Docker Engine and the Compose plugin; configure firewall to allow SSH and web traffic only.
-4. Create a strong unique PostgreSQL password and application secrets. Put them in server-side `.env`; do not commit them.
+4. Create a strong unique PostgreSQL password and application secrets. Generate the session secret with `openssl rand -base64 48`. Set `SUPER_ADMIN_EMAIL` before the first account is registered so that account receives platform-admin access. Set `SESSION_COOKIE_SAME_SITE=lax` for the first-party VPS domain. Put all values in server-side `.env`; do not commit them.
 5. Configure Caddy's hostname and a valid origin certificate. Use a Cloudflare Origin Certificate or a validated ACME DNS challenge. Store private key material only on the VPS with restrictive permissions; never commit it.
 6. In Cloudflare DNS, point the application hostname at the VPS and enable proxying. Set SSL/TLS mode to **Full (strict)**. Restrict origin ingress to Cloudflare IP ranges where operationally practical.
 7. Start the stack with `docker compose up -d --build`.
+
+## Accounts and authentication
+
+The app now supports self-hosted email/password registration and login. Passwords are stored as salted scrypt hashes; sessions are signed with `SESSION_SECRET` and use HTTP-only secure cookies. Set `SUPER_ADMIN_EMAIL` before creating the first platform administrator. Configure a real email delivery provider and implement email verification and password reset before opening registration broadly.
 
 ## Database
 
