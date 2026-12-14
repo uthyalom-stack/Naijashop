@@ -282,6 +282,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
   const [weightGrams, setWeightGrams] = useState("500");
+  const [optionsText, setOptionsText] = useState("");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
@@ -289,7 +290,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setError("");
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -319,7 +320,17 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!businessId) return;
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), images: [], status: "active" });
+    const options = optionsText.split("\n").map(line => line.trim()).filter(Boolean).map(line => {
+      const separator = line.indexOf(":");
+      if (separator < 1) return null;
+      return { name: line.slice(0, separator).trim(), values: line.slice(separator + 1).split(",").map(value => value.trim()).filter(Boolean) };
+    });
+    if (options.some(option => !option || !option.name || !option.values.length)) {
+      setError("Enter product options one per line, for example: Size: 40, 41, 42.");
+      return;
+    }
+    const validOptions = options.filter((option): option is { name: string; values: string[] } => option !== null);
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images: [], status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -334,6 +345,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
       <label>Unit weight (grams)<input type="number" min="50" max="100000" step="50" required value={weightGrams} onChange={event => setWeightGrams(event.target.value)} /><small className="form-hint">Used to calculate real courier rates. Enter the packaged weight per unit.</small></label>
+      <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>}
@@ -1061,8 +1073,10 @@ function Storefront() {
   const slug = path.split("/")[2] ?? "";
   const store = trpc.storefront.get.useQuery({ slug }, { enabled: Boolean(slug), retry: false });
   const utils = trpc.useUtils();
-  const [cart, setCart] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [cart, setCart] = useState<Array<{ productId: number; quantity: number; options?: Record<string, string> }>>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [variantProductId, setVariantProductId] = useState<number | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -1085,18 +1099,30 @@ function Storefront() {
     onError: error => setCheckoutError(error.message),
   });
   const products = store.data?.products ?? [];
+  const variantProduct = products.find(product => product.id === variantProductId);
   const cartLines = cart.map(line => ({ ...line, product: products.find(product => product.id === line.productId) }))
     .filter((line): line is typeof line & { product: NonNullable<typeof line.product> } => Boolean(line.product));
   const total = cartLines.reduce((sum, line) => sum + Math.round(Number(line.product.price) * 100) * line.quantity, 0) / 100;
-  const addToCart = (productId: number) => {
+  const addToCart = (productId: number, options: Record<string, string> = {}) => {
     const product = products.find(item => item.id === productId);
     if (!product || product.stockQuantity <= 0) return;
+    const key = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setCart(current => {
-      const existing = current.find(line => line.productId === productId);
-      if (existing) return current.map(line => line.productId === productId
-        ? { ...line, quantity: Math.min(line.quantity + 1, product.stockQuantity) } : line);
-      return [...current, { productId, quantity: 1 }];
+      const totalInCart = current.filter(line => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
+      if (totalInCart >= product.stockQuantity) return current;
+      const existing = current.find(line => line.productId === productId &&
+        JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === key);
+      if (existing) return current.map(line => line === existing ? { ...line, quantity: line.quantity + 1 } : line);
+      return [...current, { productId, quantity: 1, options }];
     });
+  };
+  const beginAdd = (productId: number) => {
+    const product = products.find(item => item.id === productId);
+    if (!product || product.stockQuantity <= 0) return;
+    if (product.options.length) {
+      setVariantProductId(productId);
+      setSelectedOptions(Object.fromEntries(product.options.map(group => [group.name, group.values[0] ?? ""])));
+    } else addToCart(productId);
   };
   const submitOrder = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1135,9 +1161,9 @@ function Storefront() {
       </section>
       <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
         {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
-          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => addToCart(product.id)} disabled={product.stockQuantity <= 0}>
+          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => beginAdd(product.id)} disabled={product.stockQuantity <= 0}>
             {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
-            <span className="quick-add">{product.stockQuantity > 0 ? "Add to bag" : "Out of stock"} <Plus size={14} /></span>
+            <span className="quick-add">{product.stockQuantity > 0 ? (product.options.length ? "Choose options" : "Add to bag") : "Out of stock"} <Plus size={14} /></span>
           </button>
           <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
           <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
@@ -1146,12 +1172,17 @@ function Storefront() {
       <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
     </main>
     <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
+    {variantProduct && <div className="checkout-overlay" onClick={() => setVariantProductId(null)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
+      <button className="drawer-close" onClick={() => setVariantProductId(null)}><X size={17} /></button><small className="eyebrow">PRODUCT OPTIONS</small><h2>{variantProduct.name}</h2>
+      {variantProduct.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      <Button variant="dark" className="full-btn" onClick={() => { addToCart(variantProduct.id, selectedOptions); setVariantProductId(null); }}>Add selected option to bag</Button>
+    </div></div>}
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
       {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setFulfillmentMethod("delivery"); setDeliveryAddress(""); setDeliveryCity(""); setDeliveryState(""); setDeliveryPostalCode(""); setDeliveryInstructions(""); setNotes(""); }}>Continue shopping</Button></div> : <>
         <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
         {cartLines.length ? <form onSubmit={submitOrder}>
-          <div className="cart-lines">{cartLines.map(line => <div className="cart-line" key={line.productId}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
+          <div className="cart-lines">{cartLines.map((line, index) => <div className="cart-line" key={line.productId + ":" + JSON.stringify(line.options) + ":" + index}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}{line.options && Object.keys(line.options).length ? " · " + Object.entries(line.options).map(([key, value]) => key + ": " + value).join(", ") : ""}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
           <div className="cart-total"><span>Items subtotal</span><strong>{formatNaira(total)}</strong></div>
           <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
           <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
