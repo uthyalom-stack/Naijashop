@@ -31,6 +31,8 @@ jobs:
         run: |
           rm -f drizzle/*.sql
           rm -f drizzle/meta/*.json
+          mkdir -p drizzle/meta
+          printf '{"version":"7","dialect":"postgresql","entries":[]}\\n' > drizzle/meta/_journal.json
           pnpm exec drizzle-kit generate
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
