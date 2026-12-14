@@ -195,7 +195,7 @@ export const orderRouter = router({
       const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
-        options: products.options,
+        options: products.options, weightGrams: products.weightGrams,
       }).from(products).where(and(
         eq(products.businessId, input.businessId),
         inArray(products.id, uniqueProductIds),
