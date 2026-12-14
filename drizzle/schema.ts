@@ -168,6 +168,53 @@ export const aiUsage = pgTable("aiUsage", {
 
 
 
+export const subscriptionPlans = pgTable("subscriptionPlans", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 20 }).notNull().unique(),
+  name: varchar("name", { length: 80 }).notNull(),
+  description: text("description").notNull(),
+  monthlyPrice: decimal("monthlyPrice", { precision: 12, scale: 2 }).default("0.00").notNull(),
+  productLimit: integer("productLimit").default(15).notNull(),
+  staffLimit: integer("staffLimit").default(1).notNull(),
+  aiMonthlyTokenLimit: integer("aiMonthlyTokenLimit").default(20000).notNull(),
+  whatsappEnabled: boolean("whatsappEnabled").default(false).notNull(),
+  customDomain: boolean("customDomain").default(false).notNull(),
+  features: jsonb("features").$type<string[]>().notNull(),
+  active: boolean("active").default(true).notNull(),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }).unique(),
+  planId: integer("planId").notNull().references(() => subscriptionPlans.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  currentPeriodStart: timestamp("currentPeriodStart", { withTimezone: true }).defaultNow().notNull(),
+  currentPeriodEnd: timestamp("currentPeriodEnd", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  statusIdx: index("subscriptions_status_idx").on(t.status),
+}));
+
+export const subscriptionRequests = pgTable("subscriptionRequests", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  requestedPlanId: integer("requestedPlanId").notNull().references(() => subscriptionPlans.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 20 }).default("new").notNull(),
+  note: text("note"),
+  reviewedBy: integer("reviewedBy").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("subscription_requests_business_created_idx").on(t.businessId, t.createdAt),
+  statusIdx: index("subscription_requests_status_idx").on(t.status),
+}));
+
+
 export const paymentAccounts = pgTable("paymentAccounts", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
