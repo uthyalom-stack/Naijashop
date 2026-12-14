@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, gt, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
@@ -341,6 +341,21 @@ export const customerRouter = router({
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
     return db.select().from(customers).where(eq(customers.businessId, input.businessId)).orderBy(customers.createdAt);
   }),
+  update: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), customerId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(160), email: z.string().trim().email().max(320).nullable().optional(),
+    phone: z.string().trim().max(32).nullable().optional(), notes: z.string().max(10000).nullable().optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [updated] = await db.update(customers).set({
+      name: input.name, ...(input.email !== undefined ? { email: input.email } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes } : {}), updatedAt: new Date(),
+    }).where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Customer not found in this business." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "customer.updated", entityType: "customer", entityId: String(updated.id) });
+    return updated;
+  }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(160),
     email: z.string().trim().email().max(320).optional(), phone: z.string().trim().max(32).optional(), notes: z.string().max(10000).optional(),
@@ -376,6 +391,21 @@ export const serviceRouter = router({
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "service.created", entityType: "service", entityId: String(id) });
     const [service] = await db.select().from(services).where(eq(services.id, id)).limit(1);
     return service;
+  }),
+  update: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), serviceId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(180), description: z.string().max(10000).nullable().optional(),
+    durationMinutes: z.number().int().min(5).max(1440), price: z.number().finite().nonnegative().max(9999999999),
+    active: z.boolean(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [updated] = await db.update(services).set({
+      name: input.name, description: input.description ?? null, durationMinutes: input.durationMinutes,
+      price: input.price.toFixed(2), active: input.active, updatedAt: new Date(),
+    }).where(and(eq(services.id, input.serviceId), eq(services.businessId, input.businessId))).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Service not found in this business." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "service.updated", entityType: "service", entityId: String(updated.id) });
+    return updated;
   }),
 });
 
@@ -586,10 +616,49 @@ export const bookingRouter = router({
     const [booking] = await db.select().from(bookings).where(eq(bookings.id, id)).limit(1);
     return booking;
   }),
+
+  updateStatus: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), bookingId: z.number().int().positive(),
+    status: z.enum(["confirmed", "completed", "cancelled", "no_show"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [booking] = await tx.select().from(bookings).where(and(
+        eq(bookings.id, input.bookingId), eq(bookings.businessId, input.businessId),
+      )).limit(1);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "Booking not found." });
+      const allowed: Record<string, string[]> = {
+        requested: ["confirmed", "cancelled"], confirmed: ["completed", "cancelled", "no_show"],
+        completed: [], cancelled: [], no_show: [],
+      };
+      if (!allowed[booking.status]?.includes(input.status)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `A booking cannot move from ${booking.status} to ${input.status}.` });
+      }
+      const [updated] = await tx.update(bookings).set({ status: input.status, updatedAt: new Date() })
+        .where(and(eq(bookings.id, booking.id), eq(bookings.businessId, input.businessId), eq(bookings.status, booking.status))).returning();
+      if (!updated) throw new TRPCError({ code: "CONFLICT", message: "This booking changed. Refresh and try again." });
+      await tx.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "booking.status_changed", entityType: "booking", entityId: String(booking.id), metadata: { from: booking.status, to: input.status } });
+      return updated;
+    });
+  }),
 });
 
 
 export const inventoryRouter = router({
+  summary: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const [totals] = await db.select({
+      products: count(),
+      units: sql<number>`COALESCE(SUM(${products.stockQuantity}), 0)::int`,
+      lowStock: sql<number>`COUNT(*) FILTER (WHERE ${products.stockQuantity} > 0 AND ${products.stockQuantity} <= 5)::int`,
+      outOfStock: sql<number>`COUNT(*) FILTER (WHERE ${products.stockQuantity} = 0)::int`,
+    }).from(products).where(and(eq(products.businessId, input.businessId), eq(products.status, "active")));
+    const lowStockItems = await db.select({
+      id: products.id, name: products.name, sku: products.sku, stockQuantity: products.stockQuantity,
+    }).from(products).where(and(eq(products.businessId, input.businessId), eq(products.status, "active"), lte(products.stockQuantity, 5)))
+      .orderBy(products.stockQuantity, products.name).limit(50);
+    return { products: totals?.products ?? 0, units: totals?.units ?? 0, lowStock: totals?.lowStock ?? 0, outOfStock: totals?.outOfStock ?? 0, lowStockItems };
+  }),
   history: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
     return db.select().from(inventoryTransactions)

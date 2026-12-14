@@ -466,3 +466,7 @@ img { display: block; max-width: 100%; }
 .storefront-page[data-font="display"] h1,
 .storefront-page[data-font="display"] h2,
 .storefront-page[data-font="display"] h3 { font-family:"Arial Black",Arial,sans-serif; letter-spacing:-.06em; }
+
+.booking-row-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; }
+.booking-row-actions button { border:1px solid var(--line); border-radius:7px; padding:5px 8px; background:var(--surface); color:var(--ink); font:inherit; font-size:11px; cursor:pointer; }
+.booking-row-actions button:disabled { opacity:.5; cursor:wait; }
