@@ -108,21 +108,27 @@ export const productRouter = router({
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     const plan = await getBusinessPlan(db, input.businessId);
-    const [productCount] = await db.select({ value: count() }).from(products).where(and(
-      eq(products.businessId, input.businessId), eq(products.status, "active"),
-    ));
-    if ((productCount?.value ?? 0) >= plan.productLimit) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
-    }
-    const inserted = await db.insert(products).values({
-      businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
-      description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
-      weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
-    }).returning({ id: products.id });
-    const id = inserted[0]?.id;
-    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "product.created", entityType: "product", entityId: String(id) });
-    const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
+    const product = await db.transaction(async tx => {
+      // Serialize catalogue writes per business so simultaneous creates cannot bypass plan limits.
+      await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).for("update");
+      if (input.status === "active") {
+        const [productCount] = await tx.select({ value: count() }).from(products).where(and(
+          eq(products.businessId, input.businessId), eq(products.status, "active"),
+        ));
+        if ((productCount?.value ?? 0) >= plan.productLimit) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
+        }
+      }
+      const [inserted] = await tx.insert(products).values({
+        businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
+        description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
+        weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
+      }).returning();
+      if (!inserted) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
+      await tx.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "product.created", entityType: "product", entityId: String(inserted.id) });
+      return inserted;
+    });
     return product;
   }),
   update: protectedProcedure.input(z.object({
@@ -149,11 +155,14 @@ export const productRouter = router({
     if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
     const plan = await getBusinessPlan(db, input.businessId);
     const updated = await db.transaction(async tx => {
+      // Lock the row so concurrent edits cannot overwrite a newer stock quantity.
       const [before] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
-      )).limit(1);
+      )).limit(1).for("update");
       if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
       if (input.status === "active" && before.status !== "active") {
+        await tx.select({ id: businesses.id }).from(businesses)
+          .where(eq(businesses.id, input.businessId)).for("update");
         const [activeCount] = await tx.select({ value: count() }).from(products).where(and(
           eq(products.businessId, input.businessId), eq(products.status, "active"),
         ));
@@ -185,6 +194,27 @@ export const productRouter = router({
       return saved;
     });
     return updated;
+  }),
+  archive: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [product] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1).for("update");
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      if (product.status === "archived") return product;
+      const [archived] = await tx.update(products).set({ status: "archived", updatedAt: new Date() })
+        .where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "product.archived",
+        entityType: "product", entityId: String(input.productId),
+        metadata: { previousStatus: product.status },
+      });
+      return archived;
+    });
   }),
 });
 
