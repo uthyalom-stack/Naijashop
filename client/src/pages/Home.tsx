@@ -1008,14 +1008,13 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("");
   const [timezone, setTimezone] = useState("Africa/Lagos");
-  const [currency, setCurrency] = useState("NGN");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     if (!business) return;
     setName(business.name); setBusinessType(business.businessType ?? "");
-    setTimezone(business.timezone); setCurrency(business.currency);
-  }, [business?.id, business?.name, business?.businessType, business?.timezone, business?.currency]);
+    setTimezone(business.timezone);
+  }, [business?.id, business?.name, business?.businessType, business?.timezone]);
   const update = trpc.businesses.update.useMutation({
     onSuccess: async () => {
       setNotice("Business profile saved."); setError("");
@@ -1027,7 +1026,7 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
     event.preventDefault();
     if (!business) return;
     setNotice(""); setError("");
-    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: currency as "NGN" | "USD" | "GBP" | "EUR" });
+    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: "NGN" });
   };
   if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
   return <div className="subview">
@@ -1044,8 +1043,8 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
         <div className="panel-heading"><div><small className="eyebrow">REGIONAL SETTINGS</small><h3>Time and currency</h3></div><Globe2 size={16} /></div>
         <label>Timezone<input required maxLength={64} value={timezone} onChange={event => setTimezone(event.target.value)} placeholder="Africa/Lagos" /></label>
         <p className="form-hint">Use an IANA timezone such as Africa/Lagos or Europe/London. This controls business-day analytics and booking dates.</p>
-        <label>Business currency<select value={currency} onChange={event => setCurrency(event.target.value)}><option value="NGN">NGN · Nigerian naira</option><option value="USD">USD · US dollar</option><option value="GBP">GBP · British pound</option><option value="EUR">EUR · Euro</option></select></label>
-        <p className="form-hint">Existing orders keep their recorded currency and amounts. Changing this setting affects new orders and future storefront display.</p>
+        <label>Business currency<input value="NGN · Nigerian naira" readOnly /></label>
+        <p className="form-hint">NGN is the current supported currency for Nigerian pilot businesses.</p>
       </div>
       <div className="settings-save-row">
         {notice && <p className="form-hint">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
