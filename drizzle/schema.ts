@@ -233,6 +233,43 @@ export const inventoryTransactions = pgTable("inventoryTransactions", {
   orderIdx: index("inventory_order_idx").on(t.orderId),
 }));
 
+
+export type StorefrontConfig = {
+  description: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  announcement: string;
+  primaryColor: string;
+  accentColor: string;
+  heroImageUrl: string | null;
+  logoUrl: string | null;
+  aboutTitle: string;
+  aboutBody: string;
+};
+
+export const storefrontSettings = pgTable("storefrontSettings", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  draftConfig: jsonb("draftConfig").$type<StorefrontConfig>().notNull(),
+  publishedConfig: jsonb("publishedConfig").$type<StorefrontConfig>(),
+  isPublished: boolean("isPublished").default(false).notNull(),
+  publishedAt: timestamp("publishedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({ businessUnique: uniqueIndex("storefront_settings_business_unique").on(t.businessId) }));
+
+export const storefrontRevisions = pgTable("storefrontRevisions", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  snapshot: jsonb("snapshot").$type<StorefrontConfig>().notNull(),
+  createdByUserId: integer("createdByUserId").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessRevisionUnique: uniqueIndex("storefront_revisions_business_revision_unique").on(t.businessId, t.revision),
+  businessCreatedIdx: index("storefront_revisions_business_created_idx").on(t.businessId, t.createdAt),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Business = typeof businesses.$inferSelect;

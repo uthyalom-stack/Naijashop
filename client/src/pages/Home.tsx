@@ -229,8 +229,8 @@ function WorkspaceRail({ active, onChange }: { active: string; onChange: (value:
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
-function WorkspaceTopbar({ title, onMobileMenu }: { title: string; onMobileMenu: () => void }) {
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+function WorkspaceTopbar({ title, onMobileMenu, storeHref }: { title: string; onMobileMenu: () => void; storeHref?: string }) {
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -477,15 +477,129 @@ function OrdersView({ businessId }: { businessId?: number }) {
     </div></div>
   </div>;
 }
-function BuilderView() {
-  const [template, setTemplate] = useState("Footwear / Atelier");
+type StorefrontDraft = {
+  description: string; heroTitle: string; heroSubtitle: string; announcement: string;
+  primaryColor: string; accentColor: string; heroImageUrl: string | null; logoUrl: string | null;
+  aboutTitle: string; aboutBody: string;
+};
+
+const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
+  description: `Discover products and collections from ${name}.`,
+  heroTitle: name,
+  heroSubtitle: "Explore the latest collection and place an order directly with the business.",
+  announcement: "Welcome to our store",
+  primaryColor: "#F05D45",
+  accentColor: "#1E3A32",
+  heroImageUrl: null,
+  logoUrl: null,
+  aboutTitle: `About ${name}`,
+  aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
+});
+
+function BuilderView({ businessId, businessName, businessSlug }: { businessId?: number; businessName?: string; businessSlug?: string }) {
+  const utils = trpc.useUtils();
+  const settings = trpc.storefront.settings.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const revisions = trpc.storefront.revisions.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const [config, setConfig] = useState<StorefrontDraft>(() => emptyStorefrontDraft(businessName));
   const [instruction, setInstruction] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
-  const [applied, setApplied] = useState(false);
-  const suggestions: Record<string, string> = { "Footwear / Atelier": "Make product cards feel more editorial — larger imagery, quieter labels and a warm limestone canvas.", "Clothing / Editorial": "Use a sharper black-and-cream layout with more room for lookbook photography.", "Beauty / Ritual": "Bring in softer spacing, rounded product cards and a calm skincare palette." };
-  return <div className="builder-view"><div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Choose a starting point, then tune the details with your eye — or your words.</p></div><div className="builder-head-actions"><Pill tone="green"><span className="status-dot" /> Published</Pill><Button variant="secondary"><Eye size={15} /> Preview</Button><Button variant="coral" onClick={() => setApplied(true)}><Globe2 size={15} /> Publish changes</Button></div></div><div className="builder-layout"><div className="builder-controls"><div className="control-section"><div className="control-label"><span>STARTING POINT</span><MoreHorizontal size={15} /></div><div className="template-picker">{Object.keys(suggestions).map(name => <button key={name} className={template === name ? "selected" : ""} onClick={() => setTemplate(name)}><div className="picker-thumb"><img src={name.startsWith("Footwear") ? "/assets/solemate-sneaker.webp" : name.startsWith("Beauty") ? "/assets/nuru-skincare.jpeg" : "/assets/loom-editorial.jpg"} alt="" /></div><span>{name}</span>{template === name && <Check size={14} />}</button>)}</div></div><div className="control-section ai-editor"><div className="control-label"><span><WandSparkles size={14} /> ASK NAIJA AI</span><Pill tone="blue">BETA</Pill></div><p>Describe the feeling you want. Naija AI will suggest a direction — you stay in control.</p><textarea value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. Make my website look more luxurious..." /><Button variant="dark" onClick={() => setSuggestion(instruction || suggestions[template])}><Sparkles size={14} /> Suggest changes</Button>{suggestion && <div className="ai-suggestion"><div className="suggestion-head"><span><Sparkles size={13} /> Suggested direction</span><button onClick={() => setSuggestion(null)}><X size={13} /></button></div><p>{suggestion}</p><div className="suggestion-actions"><Button variant="coral" onClick={() => setApplied(true)}><Check size={13} /> Apply to preview</Button><button onClick={() => setSuggestion(null)}>Not this one</button></div>{applied && <span className="applied-note"><Check size={12} /> Applied to draft preview</span>}</div>}</div><div className="control-section brand-control"><div className="control-label"><span>BRAND SYSTEM</span><MoreHorizontal size={15} /></div><div className="color-row"><i style={{ background: "#292823" }} /><i style={{ background: "#f05d45" }} /><i style={{ background: "#efe7db" }} /><i style={{ background: "#dfe9e2" }} /><button><Plus size={14} /></button><span>Palette</span></div><div className="font-row"><span>Type system</span><strong>Manrope + DM Serif</strong><ChevronDown size={14} /></div></div></div><div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Live preview</span><button className="preview-open"><ExternalLink size={14} /> Open storefront</button></div><div className="store-preview"><div className="store-preview-nav"><strong>SOLE<span>MATE</span></strong><div><span>New arrivals</span><span>Footwear</span><span>Stories</span></div><div><Search size={14} /><ShoppingBag size={14} /></div></div><div className="store-hero-preview"><div><small>THE EVERYDAY EDIT / 2026</small><h3>Move like<br /><em>you mean it.</em></h3><p>Thoughtfully made footwear for full days and the in-between.</p><button>Shop the edit <ArrowUpRight size={14} /></button></div><div className="preview-hero-image"><img src="/assets/solemate-sneaker.webp" alt="SoleMate footwear" /></div></div><div className="preview-products"><div className="preview-section-title"><span>THE LATEST DROP</span><a>View all <ArrowUpRight size={13} /></a></div><div className="preview-product-grid">{demoProducts.slice(0, 3).map(product => <div key={product.id}><div className="preview-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><span>{product.category}</span><strong>{product.name}</strong><small>{formatNaira(product.price)}</small></div>)}</div></div></div></div></div></div>;
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (settings.data?.config) setConfig(settings.data.config);
+    else if (businessName) setConfig(emptyStorefrontDraft(businessName));
+  }, [settings.data?.config, businessName]);
+  const saveDraft = trpc.storefront.saveDraft.useMutation({
+    onSuccess: async () => {
+      setNotice("Draft saved. Your live storefront has not changed.");
+      setError("");
+      if (businessId) await utils.storefront.settings.invalidate({ businessId });
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const publish = trpc.storefront.publish.useMutation({
+    onSuccess: async result => {
+      setNotice(`Storefront published · revision ${result.revision}`);
+      setError("");
+      if (businessId) await Promise.all([
+        utils.storefront.settings.invalidate({ businessId }),
+        utils.storefront.revisions.invalidate({ businessId }),
+        utils.storefront.get.invalidate({ slug: businessSlug || "" }),
+      ]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const restore = trpc.storefront.restoreRevision.useMutation({
+    onSuccess: async result => {
+      setNotice(`Revision ${result.restoredRevision} restored and published.`);
+      if (businessId) await Promise.all([
+        utils.storefront.settings.invalidate({ businessId }),
+        utils.storefront.revisions.invalidate({ businessId }),
+      ]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const update = (key: keyof StorefrontDraft, value: string) => setConfig(current => ({ ...current, [key]: value }));
+  const applySuggestion = () => {
+    const prompt = instruction.trim();
+    if (!prompt) return;
+    setSuggestion(`Review this design direction before publishing: ${prompt}. Your current content and product catalogue will remain unchanged until you save and publish the edited fields.`);
+  };
+  const submit = (publishNow: boolean) => {
+    if (!businessId) return;
+    setError("");
+    (publishNow ? publish.mutate : saveDraft.mutate)({ businessId, config });
+  };
+  const busy = saveDraft.isPending || publish.isPending;
+  if (!businessId) return <div className="panel empty-state">Create or select a business before editing its storefront.</div>;
+  return <div className="builder-view">
+    <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
+      <div className="builder-head-actions"><Pill tone={settings.data?.isPublished ? "green" : "coral"}>{settings.data?.isPublished ? "Published" : "Not published"}</Pill>
+        <Button variant="secondary" onClick={() => window.open(`/store/${businessSlug || ""}`, "_blank")}><Eye size={15} /> Preview</Button>
+        <Button variant="secondary" onClick={() => submit(false)} disabled={busy}>{saveDraft.isPending ? "Saving…" : "Save draft"}</Button>
+        <Button variant="coral" onClick={() => submit(true)} disabled={busy}><Globe2 size={15} /> {publish.isPending ? "Publishing…" : "Publish"}</Button>
+      </div>
+    </div>
+    {settings.isLoading ? <div className="panel empty-state">Loading storefront settings…</div> : <div className="builder-layout">
+      <div className="builder-controls">
+        <div className="control-section"><div className="control-label"><span>STORE IDENTITY</span><MoreHorizontal size={15} /></div>
+          <label>Announcement<input maxLength={180} value={config.announcement} onChange={event => update("announcement", event.target.value)} /></label>
+          <label>Store description<textarea maxLength={1200} value={config.description} onChange={event => update("description", event.target.value)} /></label>
+          <label>Hero headline<input maxLength={160} value={config.heroTitle} onChange={event => update("heroTitle", event.target.value)} /></label>
+          <label>Hero subtitle<textarea maxLength={1200} value={config.heroSubtitle} onChange={event => update("heroSubtitle", event.target.value)} /></label>
+        </div>
+        <div className="control-section"><div className="control-label"><span>BRAND SYSTEM</span><MoreHorizontal size={15} /></div>
+          <label>Primary colour<input type="color" value={config.primaryColor} onChange={event => update("primaryColor", event.target.value)} /></label>
+          <label>Accent colour<input type="color" value={config.accentColor} onChange={event => update("accentColor", event.target.value)} /></label>
+          <label>Hero image URL<input type="url" placeholder="https://…" value={config.heroImageUrl ?? ""} onChange={event => setConfig(current => ({ ...current, heroImageUrl: event.target.value || null }))} /></label>
+          <label>Logo URL<input type="url" placeholder="https://…" value={config.logoUrl ?? ""} onChange={event => setConfig(current => ({ ...current, logoUrl: event.target.value || null }))} /></label>
+        </div>
+        <div className="control-section"><div className="control-label"><span>ABOUT YOUR BUSINESS</span><MoreHorizontal size={15} /></div>
+          <label>Section heading<input maxLength={180} value={config.aboutTitle} onChange={event => update("aboutTitle", event.target.value)} /></label>
+          <label>Story<textarea maxLength={3000} value={config.aboutBody} onChange={event => update("aboutBody", event.target.value)} /></label>
+        </div>
+        <div className="control-section ai-editor"><div className="control-label"><span><WandSparkles size={14} /> DESIGN DIRECTION</span><Pill tone="blue">DRAFT</Pill></div>
+          <p>Write the direction you want to explore. Review the suggestion, edit the fields above, then save or publish.</p>
+          <textarea value={instruction} onChange={event => setInstruction(event.target.value)} placeholder="e.g. Make the brand feel more premium and minimal…" />
+          <Button variant="dark" onClick={applySuggestion}><Sparkles size={14} /> Prepare suggestion</Button>
+          {suggestion && <div className="ai-suggestion"><p>{suggestion}</p><button onClick={() => setSuggestion(null)}>Dismiss</button></div>}
+        </div>
+        <div className="control-section"><div className="control-label"><span>VERSION HISTORY</span><MoreHorizontal size={15} /></div>
+          {revisions.data?.length ? revisions.data.map(revision => <div className="revision-row" key={revision.id}><span>Revision {revision.revision}<small>{new Date(revision.createdAt).toLocaleString("en-NG")}</small></span><button onClick={() => restore.mutate({ businessId, revisionId: revision.id })} disabled={restore.isPending}>Restore</button></div>) : <p>No published revisions yet.</p>}
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="form-hint" role="status">{notice}</p>}
+      </div>
+      <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
+        <div className="store-preview" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+          <div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
+          <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><button>Explore products <ArrowUpRight size={14} /></button></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
+          <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div>
+        </div>
+      </div>
+    </div>}
+  </div>;
 }
-
 function MonitorIcon() { return <span className="monitor-icon" />; }
 function PhoneIcon() { return <span className="phone-icon" />; }
 
@@ -691,7 +805,7 @@ function MerchantWorkspace() {
   const views: Record<string, React.ReactNode> = {
     "Industry tools": <IndustryToolsView businessId={businessId} />,
     Overview: <OverviewView onChange={setActive} businessId={businessId} />,
-    Storefront: <BuilderView />,
+    Storefront: <BuilderView businessId={businessId} businessName={business?.name} businessSlug={business?.slug} />,
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
@@ -705,7 +819,7 @@ function MerchantWorkspace() {
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
-    <div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} />
+    <div className="workspace-main"><WorkspaceTopbar title={active} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
       <main className="workspace-content">
         {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
           {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
@@ -846,15 +960,100 @@ function PaymentsView({ businessId }: { businessId?: number }) {
 function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
 
 function Storefront() {
-  const [, setLocation] = useLocation();
-  const [cart, setCart] = useState<Product[]>([]);
+  const [path, setLocation] = useLocation();
+  const slug = path.split("/")[2] ?? "";
+  const store = trpc.storefront.get.useQuery({ slug }, { enabled: Boolean(slug), retry: false });
+  const utils = trpc.useUtils();
+  const [cart, setCart] = useState<Array<{ productId: number; quantity: number }>>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [ordered, setOrdered] = useState(false);
-  const total = cart.reduce((sum, item) => sum + item.price, 0);
-  const checkout = () => { addDemoOrder("New storefront customer", cart[0] || demoProducts[0]); setOrdered(true); setCart([]); };
-  return <div className="storefront-page"><div className="storefront-topline"><span>Free Lagos delivery on orders over ₦100,000</span><span>Demo storefront · Simulated checkout</span></div><header className="storefront-nav"><button className="store-brand" onClick={() => setLocation("/store/solemate")}><span>SOLE</span>MATE <small>STUDIO</small></button><nav><a>New arrivals</a><a>Footwear</a><a>Journal</a><a>About</a></nav><div className="store-nav-actions"><Search size={17} /><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.length}</span></button><button className="store-menu"><Menu size={18} /></button></div></header><main><section className="storefront-hero"><div className="storefront-hero-copy"><small>THE EVERYDAY EDIT / 2026</small><h1>Move like<br /><em>you mean it.</em></h1><p>Thoughtfully made footwear for full days, long nights and everything in between.</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Shop the edit <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Made to move</span><span><Zap size={14} /> Lagos dispatch</span></div></div><div className="storefront-hero-art"><div className="hero-art-label"><span>01</span><small>THE ATLAS<br />RUNNER</small></div><img src="/assets/solemate-sneaker.webp" alt="Atlas Runner shoe" /><div className="hero-art-circle">EST.<br /><strong>2019</strong></div></div></section><section id="store-products" className="store-products"><div className="store-section-head"><div><small>CURATED FOR THE EVERYDAY</small><h2>Find your next pair.</h2></div><a>View all footwear <ArrowUpRight size={14} /></a></div><div className="store-product-grid">{demoProducts.map(product => <article className="store-product-card" key={product.id}><button className="store-product-image" style={{ background: product.accent }} onClick={() => setCart([...cart, product])}><img src={product.image} alt={product.name} /><span className="quick-add">Add to bag <Plus size={14} /></span></button><div className="store-product-copy"><div><small>{product.category}</small><h3>{product.name}</h3></div><strong>{formatNaira(product.price)}</strong></div><span className="store-stock">{product.stock < 10 ? "Few left" : "In stock"}</span></article>)}</div></section><section className="store-story"><div><small>WHY SOLEMATE</small><h2>Less noise.<br /><em>More movement.</em></h2><p>We make the pairs you reach for without thinking — considered silhouettes, honest materials and a little more joy in every step.</p><a>Read our story <ArrowUpRight size={14} /></a></div><div className="story-image"><img src="/assets/loom-editorial.jpg" alt="SoleMate editorial" /></div></section></main><footer className="store-footer"><strong>SOLE<span>MATE</span></strong><span>Thoughtfully made in Lagos.</span><span>Instagram · WhatsApp · hello@solemate.demo</span></footer>{checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={e => e.stopPropagation()}><button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>{ordered ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>DEMO ORDER CREATED</small><h2>You're all set.</h2><p>Your order is saved to the SoleMate merchant workspace as a simulated storefront purchase.</p><strong>Order NS-{1050 + readOrders().length - 1}</strong><Button variant="coral" onClick={() => setLocation("/merchant")}>View in merchant workspace <ArrowUpRight size={15} /></Button></div> : <><small className="eyebrow">YOUR BAG</small><h2>{cart.length ? `${cart.length} item${cart.length > 1 ? "s" : ""}` : "Your bag is empty"}</h2>{cart.length ? <><div className="cart-lines">{cart.map((item, i) => <div className="cart-line" key={`${item.id}-${i}`}><div className="cart-thumb"><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>Size 41 · Onyx</span></div><strong>{formatNaira(item.price)}</strong></div>)}</div><div className="cart-total"><span>Total</span><strong>{formatNaira(total)}</strong></div><Button variant="dark" onClick={checkout} className="full-btn">Test checkout <ArrowUpRight size={16} /></Button><small className="simulation-note"><CreditCard size={12} /> Simulated payment · no real charge</small></> : <div className="empty-bag"><ShoppingBag size={28} /><p>Pick a pair from the collection to get started.</p><Button variant="secondary" onClick={() => setCheckoutOpen(false)}>Continue shopping</Button></div>}</>}</div></div>}</div>;
-}
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [orderResult, setOrderResult] = useState<{ orderNumber: string; total: string; message: string } | null>(null);
+  const [checkoutError, setCheckoutError] = useState("");
+  const checkout = trpc.storefront.createOrder.useMutation({
+    onSuccess: result => {
+      setOrderResult({ orderNumber: result.orderNumber, total: result.total, message: result.message });
+      setCart([]);
+      setCheckoutError("");
+      void utils.storefront.get.invalidate({ slug });
+    },
+    onError: error => setCheckoutError(error.message),
+  });
+  const products = store.data?.products ?? [];
+  const cartLines = cart.map(line => ({ ...line, product: products.find(product => product.id === line.productId) }))
+    .filter((line): line is typeof line & { product: NonNullable<typeof line.product> } => Boolean(line.product));
+  const total = cartLines.reduce((sum, line) => sum + Math.round(Number(line.product.price) * 100) * line.quantity, 0) / 100;
+  const addToCart = (productId: number) => {
+    const product = products.find(item => item.id === productId);
+    if (!product || product.stockQuantity <= 0) return;
+    setCart(current => {
+      const existing = current.find(line => line.productId === productId);
+      if (existing) return current.map(line => line.productId === productId
+        ? { ...line, quantity: Math.min(line.quantity + 1, product.stockQuantity) } : line);
+      return [...current, { productId, quantity: 1 }];
+    });
+  };
+  const submitOrder = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!slug || !cart.length) return;
+    setCheckoutError("");
+    checkout.mutate({
+      slug, customerName: customerName.trim(), customerEmail: customerEmail.trim(),
+      customerPhone: customerPhone.trim(), notes: notes.trim() || undefined, items: cart,
+    });
+  };
 
+  if (store.isLoading) return <div className="auth-loading">Loading storefront…</div>;
+  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published a storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
+
+  const business = store.data.business;
+  const config = store.data.settings;
+  return <div className="storefront-page" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+    <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>
+    <header className="storefront-nav">
+      <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
+      <nav><a href="#store-products">Products</a><a href="#store-contact">Contact</a></nav>
+      <div className="store-nav-actions"><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.reduce((sum, line) => sum + line.quantity, 0)}</span></button></div>
+    </header>
+    <main>
+      <section className="storefront-hero">
+        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Explore products <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
+        <div className="storefront-hero-art">{config.heroImageUrl ? <img src={config.heroImageUrl} alt={business.name} /> : <div className="hero-art-circle">NAIJA<br /><strong>SHOP</strong></div>}</div>
+      </section>
+      <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
+        {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
+          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => addToCart(product.id)} disabled={product.stockQuantity <= 0}>
+            {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
+            <span className="quick-add">{product.stockQuantity > 0 ? "Add to bag" : "Out of stock"} <Plus size={14} /></span>
+          </button>
+          <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
+          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
+        </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
+      </section>
+      <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
+    </main>
+    <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
+    {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
+      <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
+      {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setNotes(""); }}>Continue shopping</Button></div> : <>
+        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
+        {cartLines.length ? <form onSubmit={submitOrder}>
+          <div className="cart-lines">{cartLines.map(line => <div className="cart-line" key={line.productId}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
+          <div className="cart-total"><span>Order total</span><strong>{formatNaira(total)}</strong></div>
+          <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
+          <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
+          <label>Email (optional)<input type="email" maxLength={320} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
+          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area, size or other details" /></label>
+          {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
+          <Button type="submit" variant="dark" disabled={checkout.isPending || !cart.length} className="full-btn">{checkout.isPending ? "Sending order…" : "Send order request"} <ArrowUpRight size={16} /></Button>
+          <small className="simulation-note"><CreditCard size={12} /> No payment is collected online in this checkout.</small>
+        </form> : <div className="empty-bag"><ShoppingBag size={28} /><p>Pick a product from the collection to get started.</p><Button variant="secondary" onClick={() => setCheckoutOpen(false)}>Continue shopping</Button></div>}
+      </>}
+    </div></div>}
+  </div>;
+}
 function IndustryPicker() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
