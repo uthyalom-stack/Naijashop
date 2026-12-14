@@ -1,9 +1,9 @@
-import { and, eq, gt, lt, ne } from "drizzle-orm";
+import { and, count, eq, gt, lt, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
-import { protectedProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
 async function database() {
   const db = await getDb();
@@ -238,5 +238,40 @@ export const onboardingRouter = router({
     });
     const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
     return { mode: "self_service" as const, business };
+  }),
+});
+
+
+export const platformAdminRouter = router({
+  stats: adminProcedure.query(async () => {
+    const db = await database();
+    const [businessCount] = await db.select({ value: count() }).from(businesses);
+    const [activeBusinessCount] = await db.select({ value: count() }).from(businesses).where(eq(businesses.status, "active"));
+    const [productCount] = await db.select({ value: count() }).from(products);
+    const [orderCount] = await db.select({ value: count() }).from(orders);
+    const [requestCount] = await db.select({ value: count() }).from(onboardingRequests);
+    return {
+      businesses: businessCount?.value ?? 0,
+      activeBusinesses: activeBusinessCount?.value ?? 0,
+      products: productCount?.value ?? 0,
+      orders: orderCount?.value ?? 0,
+      onboardingRequests: requestCount?.value ?? 0,
+    };
+  }),
+  businesses: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select().from(businesses).orderBy(businesses.createdAt);
+  }),
+  onboardingRequests: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select().from(onboardingRequests).orderBy(onboardingRequests.createdAt);
+  }),
+  updateOnboardingStatus: adminProcedure.input(z.object({
+    requestId: z.number().int().positive(),
+    status: z.enum(["new", "reviewing", "approved", "rejected"]),
+  })).mutation(async ({ input }) => {
+    const db = await database();
+    await db.update(onboardingRequests).set({ status: input.status }).where(eq(onboardingRequests.id, input.requestId));
+    return { success: true };
   }),
 });
