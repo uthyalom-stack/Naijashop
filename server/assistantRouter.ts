@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, bookings, businesses, customers, orders, products, services } from "../drizzle/schema";
+import { aiUsage, bookings, businesses, customers, orderItems, orders, products, services } from "../drizzle/schema";
 import { invokeLLM } from "./_core/llm";
 import { protectedProcedure, router } from "./_core/trpc";
 import { assertBusinessAccess } from "./platformRouter";
@@ -89,7 +89,7 @@ export const assistantRouter = router({
 
     const [
       productRows, productCountRows, lowStockRows, todayStats, thirtyDayStats, pendingOrderRows,
-      customerRows, serviceRows, todayBookingRows, upcomingBookingRows, recentOrderRows,
+      customerRows, serviceRows, todayBookingRows, upcomingBookingRows, recentOrderRows, bestSellerRows,
     ] = await Promise.all([
       db.select({
         name: products.name, sku: products.sku, category: products.category,
@@ -137,6 +137,17 @@ export const assistantRouter = router({
         paymentStatus: orders.paymentStatus, total: orders.total, createdAt: orders.createdAt,
       }).from(orders).where(eq(orders.businessId, input.businessId))
         .orderBy(desc(orders.createdAt)).limit(40),
+      db.select({
+        productName: orderItems.productName,
+        sku: orderItems.sku,
+        unitsSold: sql<number>`COALESCE(SUM(${orderItems.quantity}), 0)::int`,
+        paidRevenue: sql<string>`COALESCE(SUM(CAST(${orderItems.lineTotal} AS NUMERIC)), 0)::text`,
+      }).from(orderItems)
+        .innerJoin(orders, eq(orderItems.orderId, orders.id))
+        .where(and(eq(orders.businessId, input.businessId), eq(orders.paymentStatus, "paid")))
+        .groupBy(orderItems.productName, orderItems.sku)
+        .orderBy(sql`SUM(${orderItems.quantity}) DESC`)
+        .limit(10),
     ]);
 
     const today = todayStats[0] ?? { orderCount: 0, paidRevenue: "0" };
@@ -166,8 +177,9 @@ export const assistantRouter = router({
       services: serviceRows,
       upcomingBookings: upcomingBookingRows,
       recentOrders: recentOrderRows,
+      bestSellingProducts: bestSellerRows,
       limitations: [
-        "Orders do not yet contain order-line items, so product-level sales rankings and units sold cannot be calculated.",
+        "Product sales rankings include only paid orders with recorded line items. Older orders created before line-item tracking are not backfilled and are excluded from product rankings.",
         "Only the most recent 40 orders and first 100 catalogue products are included in the AI context.",
         "Customer names, emails and phone numbers are intentionally excluded from the AI context.",
       ],
@@ -187,7 +199,7 @@ export const assistantRouter = router({
               "If the supplied records do not contain the answer, say clearly that the information is not recorded or is not available yet.",
               "Use the business currency and timezone. Format NGN amounts with ₦ and readable separators. Revenue totals include only paid orders created within the named period; they are not payment settlement-time reports.",
               "You may explain, summarize, calculate from supplied figures, or draft messages. Never claim to have changed records or sent anything.",
-              "If asked for product best sellers or units sold, explain that order line items are not recorded yet.",
+              "Product rankings and units sold are calculated only from recorded line items on paid orders. Older orders without line items are excluded; never infer their contents.",
               "Keep answers concise, practical and specific to this business.",
             ].join(" "),
           },
