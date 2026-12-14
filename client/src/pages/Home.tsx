@@ -282,6 +282,9 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
+  const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
+  const [stockChange, setStockChange] = useState("1");
+  const [stockReason, setStockReason] = useState("");
   const [error, setError] = useState("");
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
@@ -290,6 +293,21 @@ function ProductsView({ businessId }: { businessId?: number }) {
     },
     onError: mutationError => setError(mutationError.message),
   });
+  const adjustStock = trpc.inventory.adjustStock.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([
+        utils.products.list.invalidate({ businessId }),
+        utils.inventory.history.invalidate({ businessId }),
+      ]);
+      setAdjustProductId(null); setStockChange("1"); setStockReason(""); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submitStockAdjustment = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!businessId || adjustProductId === null) return;
+    adjustStock.mutate({ businessId, productId: adjustProductId, quantityChange: Number(stockChange), note: stockReason.trim() });
+  };
   const stored: Product[] = (query.data ?? []).map(item => ({
     id: String(item.id), name: item.name, category: item.category ?? "Uncategorised",
     price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "/assets/solemate-sneaker.webp",
@@ -320,12 +338,19 @@ function ProductsView({ businessId }: { businessId?: number }) {
     </form>}
     <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
+    {adjustProductId !== null && <form className="panel inline-create-form stock-adjust-form" onSubmit={submitStockAdjustment}>
+      <strong>Adjust stock</strong>
+      <label>Quantity change<input type="number" step="1" min="-100000000" max="100000000" required value={stockChange} onChange={event => setStockChange(event.target.value)} /></label>
+      <label>Reason<input required minLength={3} maxLength={500} value={stockReason} onChange={event => setStockReason(event.target.value)} placeholder="e.g. New stock received or damaged items" /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={adjustStock.isPending || !Number.isInteger(Number(stockChange)) || Number(stockChange) === 0 || stockReason.trim().length < 3}>{adjustStock.isPending ? "Saving…" : "Save adjustment"}</Button><Button type="button" variant="ghost" onClick={() => { setAdjustProductId(null); setError(""); }}>Cancel</Button></div>
+    </form>}
     <div className="product-table panel">
       <div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>
       {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
         <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
         <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
-        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button><button className="row-more"><MoreHorizontal size={16} /></button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
       </div>)}
       {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
     </div>
