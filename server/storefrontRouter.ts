@@ -211,7 +211,8 @@ export const storefrontRouter = router({
     const created = await db.transaction(async tx => {
       const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
-        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status, stockQuantity: products.stockQuantity,
+        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
+        stockQuantity: products.stockQuantity, options: products.options,
       }).from(products).where(and(
         eq(products.businessId, business.id),
         inArray(products.id, uniqueProductIds),
