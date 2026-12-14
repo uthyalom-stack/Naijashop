@@ -8,7 +8,7 @@ export type Product = {
   stock: number;
   image: string;
   accent: string;
-  status: "In stock" | "Low stock" | "Out of stock";
+  status: "In stock" | "Low stock" | "Out of stock" | "Draft" | "Archived";
   sku: string;
 };
 

@@ -340,10 +340,14 @@ function OverviewView({ onChange, businessId }: { onChange: (name: string) => vo
 }
 function ProductsView({ businessId }: { businessId?: number }) {
   const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const categoriesQuery = trpc.categories.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [demoItems, setDemoItems] = useState(demoProducts);
   const [search, setSearch] = useState("");
+  const [categoryToManage, setCategoryToManage] = useState("");
+  const [renamedCategory, setRenamedCategory] = useState("");
   const [open, setOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [category, setCategory] = useState("");
@@ -351,14 +355,58 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [stock, setStock] = useState("0");
   const [weightGrams, setWeightGrams] = useState("500");
   const [optionsText, setOptionsText] = useState("");
+  const [imagesText, setImagesText] = useState("");
+  const [description, setDescription] = useState("");
+  const [productStatus, setProductStatus] = useState<"active" | "draft" | "archived">("active");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
   const [error, setError] = useState("");
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
-      if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setError("");
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
+      setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription(""); setProductStatus("active"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const updateProduct = trpc.products.update.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
+      setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice("");
+      setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription("");
+      setProductStatus("active"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const renameCategory = trpc.categories.rename.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.categories.list.invalidate({ businessId }), utils.products.list.invalidate({ businessId })]);
+      setCategoryToManage(""); setRenamedCategory(""); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const removeCategory = trpc.categories.remove.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.categories.list.invalidate({ businessId }), utils.products.list.invalidate({ businessId })]);
+      setCategoryToManage(""); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const uploadProductImage = trpc.products.uploadImage.useMutation({
+    onSuccess: result => setImagesText(current => [...current.split("\n").map(value => value.trim()).filter(Boolean), result.url].join("\n")),
+    onError: mutationError => setError(mutationError.message),
+  });
+  const deleteProduct = trpc.products.remove.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId }), utils.inventory.history.invalidate({ businessId })]);
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const archiveProduct = trpc.products.archive.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
+      setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -379,8 +427,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
   };
   const stored: Product[] = (query.data ?? []).map(item => ({
     id: String(item.id), name: item.name, category: item.category ?? "Uncategorised",
-    price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "/assets/solemate-sneaker.webp",
-    accent: "#f1ede8", status: item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
+    price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "",
+    accent: "#f1ede8", status: item.status === "archived" ? "Archived" : item.status === "draft" ? "Draft" : item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
     sku: item.sku ?? "—",
   }));
   const items = businessId ? stored : demoItems;
@@ -398,7 +446,14 @@ function ProductsView({ businessId }: { businessId?: number }) {
       return;
     }
     const validOptions = options.filter((option): option is { name: string; values: string[] } => option !== null);
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images: [], status: "active" });
+    const images = imagesText.split("\n").map(value => value.trim()).filter(Boolean);
+    if (images.some(value => { try { const url = new URL(value); return url.protocol !== "https:" && url.protocol !== "http:"; } catch { return true; } })) {
+      setError("Enter one valid image URL per line.");
+      return;
+    }
+    const payload = { businessId, name: name.trim(), sku: sku.trim() || null, category: category.trim() || null, description: description.trim() || null, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images, status: productStatus };
+    if (editingProductId !== null) updateProduct.mutate({ ...payload, productId: editingProductId });
+    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, description: payload.description ?? undefined });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -407,18 +462,47 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <Button variant="coral" onClick={() => businessId ? setOpen(value => !value) : addDemo()}><Plus size={15} /> Add product</Button>
     </div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <div className="panel-heading"><div><small className="eyebrow">CATALOGUE EDITOR</small><h3>{editingProductId !== null ? "Edit product" : "Add a product"}</h3></div></div>
       <label>Product name<input required maxLength={180} value={name} onChange={event => setName(event.target.value)} /></label>
       <label>SKU<input maxLength={80} value={sku} onChange={event => setSku(event.target.value)} /></label>
-      <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <label>Category<input list="naijashop-product-categories" maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /><datalist id="naijashop-product-categories">{(categoriesQuery.data ?? []).map(value => <option key={value} value={value} />)}</datalist></label>
+      <label>Description<textarea rows={3} maxLength={10000} value={description} onChange={event => setDescription(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
       <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select><small className="form-hint">Packaged weight per unit, used for courier quotes.</small></label>
       <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
+      <label>Upload product images<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple disabled={uploadProductImage.isPending} onChange={async event => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        for (const file of files) {
+          if (file.size > 5 * 1024 * 1024) { setError(file.name + " is larger than 5 MB."); continue; }
+          if (!businessId) continue;
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read image."));
+            reader.onerror = () => reject(new Error("Could not read image."));
+            reader.readAsDataURL(file);
+          }).catch(error => { setError(error instanceof Error ? error.message : "Could not read image."); return ""; });
+          if (!dataUrl) continue;
+          const contentType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/avif";
+          if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(contentType)) { setError("Use a JPEG, PNG, WebP or AVIF image."); continue; }
+          uploadProductImage.mutate({ businessId, fileName: file.name, contentType, dataBase64: dataUrl });
+        }
+      }} /><small className="form-hint">{uploadProductImage.isPending ? "Uploading image…" : "JPEG, PNG, WebP or AVIF · up to 5 MB each. Upload requires configured R2 storage."}</small></label>
+      <label>Product image URLs<textarea rows={2} value={imagesText} onChange={event => setImagesText(event.target.value)} placeholder={"https://… (one image URL per line)"} /></label>
+      <label>Publication status<select value={productStatus} onChange={event => setProductStatus(event.target.value as "active" | "draft" | "archived")}><option value="active">Active — visible in storefront</option><option value="draft">Draft — hidden from storefront</option>{editingProductId !== null && <option value="archived">Archived — hidden from storefront</option>}</select></label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending || updateProduct.isPending}>{create.isPending || updateProduct.isPending ? "Saving…" : editingProductId !== null ? "Save product changes" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => { setOpen(false); setEditingProductId(null); setError(""); }}>Cancel</Button></div>
     </form>}
     <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
+    {businessId && (categoriesQuery.data?.length ?? 0) > 0 && <div className="panel inline-create-form">
+      <div className="panel-heading"><div><small className="eyebrow">CATALOGUE ORGANISATION</small><h3>Manage categories</h3></div></div>
+      <label>Existing category<select value={categoryToManage} onChange={event => { setCategoryToManage(event.target.value); setRenamedCategory(event.target.value); }}><option value="">Choose a category</option>{categoriesQuery.data?.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label>Rename category<input maxLength={120} value={renamedCategory} onChange={event => setRenamedCategory(event.target.value)} disabled={!categoryToManage} /></label>
+      <div className="form-actions"><Button variant="coral" disabled={!categoryToManage || !renamedCategory.trim() || renamedCategory.trim() === categoryToManage || renameCategory.isPending} onClick={() => renameCategory.mutate({ businessId, currentName: categoryToManage, newName: renamedCategory.trim() })}>{renameCategory.isPending ? "Saving…" : "Rename category"}</Button><Button variant="ghost" disabled={!categoryToManage || removeCategory.isPending} onClick={() => { if (window.confirm("Remove this category from all its products? The products themselves will not be deleted.")) removeCategory.mutate({ businessId, name: categoryToManage }); }}>{removeCategory.isPending ? "Removing…" : "Remove category"}</Button></div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>}
     {adjustProductId !== null && <form className="panel inline-create-form stock-adjust-form" onSubmit={submitStockAdjustment}>
       <strong>Adjust stock</strong>
       <label>Quantity change<input type="number" step="1" min="-100000000" max="100000000" required value={stockChange} onChange={event => setStockChange(event.target.value)} /></label>
@@ -429,9 +513,9 @@ function ProductsView({ businessId }: { businessId?: number }) {
     <div className="product-table panel">
       <div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>
       {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
-        <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
+        <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}>{item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <Package size={20} aria-label="No product image" />}</div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
         <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
-        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button><button className="row-more"><MoreHorizontal size={16} /></button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button>{item.status !== "Archived" && <button className="text-btn" disabled={archiveProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Archive this product? It will be hidden from your storefront, while existing order and stock history are preserved.")) archiveProduct.mutate({ businessId: businessId!, productId }); }}>Archive</button>}<button className="text-btn" disabled={deleteProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Permanently delete this product? Existing order and inventory records will keep their saved product details, but will no longer link to this product.")) deleteProduct.mutate({ businessId: businessId!, productId }); }}>Delete</button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
       </div>)}
       {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
     </div>

@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
 import { getDb } from "./db";
+import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -82,6 +83,44 @@ export const businessRouter = router({
 });
 
 export const productRouter = router({
+  uploadImage: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+    dataBase64: z.string().min(1).max(7_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 5 * 1024 * 1024) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Product images must be smaller than 5 MB." });
+    }
+    const signatures: Record<string, (bytes: Buffer) => boolean> = {
+      "image/jpeg": bytes => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+      "image/png": bytes => bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+      "image/webp": bytes => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP",
+      "image/avif": bytes => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp" && /avif|avis/.test(bytes.toString("ascii", 8, 16)),
+    };
+    if (!signatures[input.contentType](data)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file does not match its declared image format." });
+    }
+    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const)[input.contentType];
+    try {
+      const uploaded = await storagePutPublic(
+        `businesses/${input.businessId}/products/${crypto.randomUUID()}.${extension}`,
+        data,
+        input.contentType,
+      );
+      return { url: uploaded.url, key: uploaded.key };
+    } catch (error) {
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: error instanceof Error && error.message.includes("R2 is not configured")
+          ? "Image storage is not configured yet. Add the Cloudflare R2 credentials before uploading product images."
+          : "The image could not be uploaded. Check storage configuration and try again.",
+      });
+    }
+  }),
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
     return db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(products.createdAt);
@@ -103,27 +142,197 @@ export const productRouter = router({
         if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
       });
     }),
-    images: z.array(z.string().url()).max(12).default([]),
+    images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     const plan = await getBusinessPlan(db, input.businessId);
-    const [productCount] = await db.select({ value: count() }).from(products).where(and(
-      eq(products.businessId, input.businessId), eq(products.status, "active"),
-    ));
-    if ((productCount?.value ?? 0) >= plan.productLimit) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
-    }
-    const inserted = await db.insert(products).values({
-      businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
-      description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
-      weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
-    }).returning({ id: products.id });
-    const id = inserted[0]?.id;
-    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "product.created", entityType: "product", entityId: String(id) });
-    const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
+    const product = await db.transaction(async tx => {
+      // Serialize catalogue writes per business so simultaneous creates cannot bypass plan limits.
+      await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).for("update");
+      if (input.status === "active") {
+        const [productCount] = await tx.select({ value: count() }).from(products).where(and(
+          eq(products.businessId, input.businessId), eq(products.status, "active"),
+        ));
+        if ((productCount?.value ?? 0) >= plan.productLimit) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
+        }
+      }
+      const [inserted] = await tx.insert(products).values({
+        businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
+        description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
+        weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
+      }).returning();
+      if (!inserted) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
+      await tx.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "product.created", entityType: "product", entityId: String(inserted.id) });
+      return inserted;
+    });
     return product;
+  }),
+  update: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(180),
+    sku: z.string().trim().max(80).optional().nullable(),
+    category: z.string().trim().max(120).optional().nullable(),
+    description: z.string().max(10000).optional().nullable(),
+    price: z.number().finite().nonnegative().max(9999999999),
+    stockQuantity: z.number().int().min(0).max(100000000),
+    weightGrams: z.number().int().min(100).max(2000).refine(value => value % 50 === 0, "Weight must be between 100g and 2,000g in 50g increments."),
+    options: z.array(z.object({
+      name: z.string().trim().min(1).max(40),
+      values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+    })).max(10).superRefine((groups, ctx) => {
+      const names = groups.map(group => group.name.toLowerCase());
+      if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Option group names must be unique." });
+      groups.forEach((group, index) => {
+        const values = group.values.map(value => value.toLowerCase());
+        if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
+      });
+    }),
+    images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12),
+    status: z.enum(["draft", "active", "archived"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [existing] = await db.select({ id: products.id }).from(products).where(and(
+      eq(products.id, input.productId), eq(products.businessId, input.businessId),
+    )).limit(1);
+    if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+    const plan = await getBusinessPlan(db, input.businessId);
+    const updated = await db.transaction(async tx => {
+      // Lock the row so concurrent edits cannot overwrite a newer stock quantity.
+      const [before] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1).for("update");
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      if (input.status === "active" && before.status !== "active") {
+        await tx.select({ id: businesses.id }).from(businesses)
+          .where(eq(businesses.id, input.businessId)).for("update");
+        const [activeCount] = await tx.select({ value: count() }).from(products).where(and(
+          eq(products.businessId, input.businessId), eq(products.status, "active"),
+        ));
+        if ((activeCount?.value ?? 0) >= plan.productLimit) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products." });
+        }
+      }
+      const [saved] = await tx.update(products).set({
+        name: input.name, sku: input.sku?.trim() || null, category: input.category?.trim() || null,
+        description: input.description ?? null, price: input.price.toFixed(2),
+        stockQuantity: input.stockQuantity, weightGrams: input.weightGrams,
+        options: input.options, images: input.images, status: input.status, updatedAt: new Date(),
+      }).where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
+      if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Product could not be updated." });
+      const stockDelta = saved.stockQuantity - before.stockQuantity;
+      if (stockDelta !== 0) {
+        await tx.insert(inventoryTransactions).values({
+          businessId: input.businessId, productId: saved.id, actorUserId: ctx.user.id,
+          productName: saved.name, type: "adjustment", quantityChange: stockDelta,
+          quantityBefore: before.stockQuantity, quantityAfter: saved.stockQuantity,
+          note: "Stock quantity changed while editing the product.",
+        });
+      }
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "product.updated", entityType: "product", entityId: String(input.productId),
+        metadata: { status: saved.status, price: saved.price, stockQuantity: saved.stockQuantity, stockDelta },
+      });
+      return saved;
+    });
+    return updated;
+  }),
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [product] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1).for("update");
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "product.deleted",
+        entityType: "product", entityId: String(input.productId),
+        metadata: { name: product.name, sku: product.sku, stockQuantity: product.stockQuantity },
+      });
+      await tx.delete(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      ));
+      return { success: true as const };
+    });
+  }),
+  archive: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [product] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1).for("update");
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      if (product.status === "archived") return product;
+      const [archived] = await tx.update(products).set({ status: "archived", updatedAt: new Date() })
+        .where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "product.archived",
+        entityType: "product", entityId: String(input.productId),
+        metadata: { previousStatus: product.status },
+      });
+      return archived;
+    });
+  }),
+});
+
+export const categoryRouter = router({
+  list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const rows = await db.selectDistinct({ name: products.category }).from(products)
+      .where(eq(products.businessId, input.businessId)).orderBy(products.category);
+    return rows.map(row => row.name).filter((name): name is string => Boolean(name?.trim()));
+  }),
+  rename: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    currentName: z.string().trim().min(1).max(120),
+    newName: z.string().trim().min(1).max(120),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    if (input.currentName.toLowerCase() === input.newName.toLowerCase()) return { success: true as const, updated: 0 };
+    return db.transaction(async tx => {
+      const [existing] = await tx.select({ id: products.id }).from(products).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.newName),
+      )).limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "A category with that name already exists." });
+      const changed = await tx.update(products).set({ category: input.newName, updatedAt: new Date() }).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.currentName),
+      )).returning({ id: products.id });
+      if (!changed.length) throw new TRPCError({ code: "NOT_FOUND", message: "Category not found." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "category.renamed",
+        entityType: "product_category", entityId: input.currentName,
+        metadata: { newName: input.newName, affectedProducts: changed.length },
+      });
+      return { success: true as const, updated: changed.length };
+    });
+  }),
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(120),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const changed = await tx.update(products).set({ category: null, updatedAt: new Date() }).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.name),
+      )).returning({ id: products.id });
+      if (!changed.length) throw new TRPCError({ code: "NOT_FOUND", message: "Category not found." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "category.removed",
+        entityType: "product_category", entityId: input.name,
+        metadata: { affectedProducts: changed.length },
+      });
+      return { success: true as const, updated: changed.length };
+    });
   }),
 });
 
