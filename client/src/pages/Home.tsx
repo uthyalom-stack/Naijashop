@@ -333,35 +333,78 @@ function ProductsView({ businessId }: { businessId?: number }) {
 }
 function OrdersView({ businessId }: { businessId?: number }) {
   const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const productsQuery = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [demoOrders, setDemoOrders] = useState(readOrders());
-  const [open, setOpen] = useState(false), [amount, setAmount] = useState(""), [fee, setFee] = useState("0"), [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [deliveryFee, setDeliveryFee] = useState("0");
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [items, setItems] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [error, setError] = useState("");
+  const availableProducts = productsQuery.data ?? [];
+  const selectedItems = items.map(item => ({
+    ...item,
+    product: availableProducts.find(product => product.id === item.productId),
+  })).filter((item): item is typeof item & { product: NonNullable<typeof item.product> } => Boolean(item.product));
+  const subtotal = selectedItems.reduce((sum, item) => sum + Math.round(Number(item.product.price) * 100) * item.quantity, 0) / 100;
   const create = trpc.orders.create.useMutation({
-    onSuccess: async () => { if (businessId) await utils.orders.list.invalidate({ businessId }); setOpen(false); setAmount(""); setFee("0"); setError(""); },
+    onSuccess: async () => {
+      if (businessId) await utils.orders.list.invalidate({ businessId });
+      setOpen(false); setItems([]); setDeliveryFee("0"); setSelectedProductId(""); setQuantity("1"); setError("");
+    },
     onError: mutationError => setError(mutationError.message),
   });
-  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (businessId) create.mutate({ businessId, subtotal: Number(amount), deliveryFee: Number(fee), channel: "dashboard" }); };
-  const process = (id: string) => { const next = demoOrders.map(order => order.id === id ? { ...order, status: order.status === "Paid" ? "Processing" as const : order.status } : order); setDemoOrders(next); saveOrders(next); };
+  const addItem = () => {
+    const productId = Number(selectedProductId), amount = Number(quantity);
+    if (!productId || !Number.isInteger(amount) || amount < 1) return;
+    setItems(current => {
+      const existing = current.find(item => item.productId === productId);
+      if (existing) return current.map(item => item.productId === productId ? { ...item, quantity: item.quantity + amount } : item);
+      return [...current, { productId, quantity: amount }];
+    });
+    setSelectedProductId("");
+    setQuantity("1");
+    setError("");
+  };
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!businessId || !items.length) return;
+    create.mutate({ businessId, items, deliveryFee: Number(deliveryFee), channel: "dashboard" });
+  };
+  const process = (id: string) => {
+    const next = demoOrders.map(order => order.id === id ? { ...order, status: order.status === "Paid" ? "Processing" as const : order.status } : order);
+    setDemoOrders(next); saveOrders(next);
+  };
   const saved = query.data ?? [];
   const needsProcessing = businessId ? saved.filter(order => order.status === "pending" || order.status === "confirmed").length : demoOrders.filter(order => order.status === "Paid").length;
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
-      <label>Order subtotal (₦)<input type="number" min="0" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} /></label>
-      <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={fee} onChange={event => setFee(event.target.value)} /></label>
+      <div className="form-row">
+        <label>Product<select value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
+        <label>Quantity<input type="number" min="1" max="100000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
+        <Button type="button" variant="secondary" onClick={addItem} disabled={!selectedProductId || !Number.isInteger(Number(quantity)) || Number(quantity) < 1}><Plus size={14} /> Add item</Button>
+      </div>
+      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map(item => <div className="order-line-edit" key={item.productId}><span>{item.product.name}<small>{formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => line.productId !== item.productId))}>Remove</button></div>)}</div>}
+      <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={deliveryFee} onChange={event => setDeliveryFee(event.target.value)} /></label>
+      <div className="order-create-total"><span>Items subtotal</span><strong>{formatNaira(subtotal)}</strong><span>Order total</span><strong>{formatNaira(subtotal + Number(deliveryFee || 0))}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || create.isPending}>{create.isPending ? "Saving…" : "Create order"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
-      {!businessId && <p className="form-hint">Manual order creation is available after you create a business workspace.</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || !items.length || create.isPending || productsQuery.isLoading}>{create.isPending ? "Saving…" : "Create order"}</Button><Button type="button" variant="ghost" onClick={() => { setOpen(false); setError(""); }}>Cancel</Button></div>
+      {!businessId && <p className="form-hint">Order creation is available after you create a business workspace.</p>}
+      {businessId && !productsQuery.isLoading && !availableProducts.some(product => product.status === "active") && <p className="form-hint">Add an active product to your catalogue before creating an order.</p>}
     </form>}
     <div className="order-summary-strip"><div><span>All orders</span><strong>{businessId ? saved.length : demoOrders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{needsProcessing}</strong></div><div><span>Paid orders</span><strong>{businessId ? saved.filter(order => order.paymentStatus === "paid").length : "—"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>DETAIL</span><span>AMOUNT</span><span>STATUS</span><span /></div>
       {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
-        <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span><span>Business order</span><strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+        <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
+        <span>{order.items.length ? order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}</span>
+        <strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>)}
-      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order or connect a storefront checkout.</div>}
+      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order with saved catalogue products. Storefront demo checkout remains simulated.</div>}
     </div></div>
   </div>;
 }
@@ -420,6 +463,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
   const prompts = [
     "How much paid revenue came in today?",
     "Which products are low in stock?",
+    "Which products are selling best?",
     "What orders are still pending?",
     "Draft a promotion using my products",
   ];
@@ -455,7 +499,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
           <div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What Naija AI can use</h3></div><Settings2 size={15} /></div>
           {["Products & inventory", "Orders & payment records", "Customer count (no contact details)", "Services & bookings"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}
         </div>
-        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product-level sales rankings are unavailable until orders store individual line items. Naija AI will tell you when a requested figure is not recorded.</p></div>
+        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product rankings use saved line items from paid orders. Older orders without item breakdowns are excluded from those rankings.</p></div>
       </div>
     </div>
   </div>;
@@ -582,7 +626,7 @@ function MerchantWorkspace() {
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
-    Analytics: <AnalyticsView />,
+    Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView />,
@@ -640,10 +684,46 @@ function CustomersView({ businessId }: { businessId?: number }) {
     </div>
   </div>;
 }
-function AnalyticsView() {
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Actual recorded revenue stays separate from estimates.</p></div><button className="select-btn">01 Dec — 31 Dec 2026 <ChevronDown size={14} /></button></div><div className="metrics-grid analytics-metrics"><MetricCard label="Recorded revenue" value="₦1.18m" change="18.4%" tone="coral" /><MetricCard label="Est. gross profit" value="₦432k" note="36.6% margin" /><MetricCard label="Products sold" value="326" change="24.6%" tone="green" /><MetricCard label="Repeat purchase rate" value="42.8%" change="5.2%" /></div><div className="analytics-grid"><SalesChart /><div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>{demoProducts.map((product, i) => <div className="best-row" key={product.id}><span className="rank">0{i + 1}</span><div className="best-image"><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{[34, 21, 16, 9][i]} units sold</span></div><strong>{formatNaira(product.price * [34, 21, 16, 9][i])}</strong></div>)}</div></div></div>;
+function AnalyticsView({ businessId }: { businessId?: number }) {
+  const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const orders = query.data ?? [];
+  const paidOrders = orders.filter(order => order.paymentStatus === "paid");
+  const paidRevenue = paidOrders.reduce((sum, order) => sum + Number(order.total), 0);
+  const unitsSold = paidOrders.reduce((sum, order) => sum + order.items.reduce((lineSum, item) => lineSum + item.quantity, 0), 0);
+  const productSales = new Map<string, { units: number; revenue: number }>();
+  for (const order of paidOrders) {
+    for (const item of order.items) {
+      const current = productSales.get(item.productName) ?? { units: 0, revenue: 0 };
+      current.units += item.quantity;
+      current.revenue += Number(item.lineTotal);
+      productSales.set(item.productName, current);
+    }
+  }
+  const bestSellers = [...productSales.entries()].sort((left, right) => right[1].units - left[1].units).slice(0, 8);
+  const legacyPaidOrders = paidOrders.filter(order => order.items.length === 0).length;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Product performance is calculated from recorded items in paid orders.</p></div><Pill tone="blue">{businessId ? "Database records" : "No business selected"}</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create or select a business workspace to see its recorded analytics.</div> : query.isLoading ? <div className="panel empty-state">Loading recorded sales…</div> : <>
+      <div className="metrics-grid analytics-metrics">
+        <MetricCard label="Recorded paid revenue" value={formatNaira(paidRevenue)} note="Includes delivery fees" tone="coral" />
+        <MetricCard label="Paid orders" value={String(paidOrders.length)} note="Orders marked paid" />
+        <MetricCard label="Products sold" value={unitsSold.toLocaleString("en-NG")} note="Units in paid orders" tone="green" />
+        <MetricCard label="Products represented" value={String(productSales.size)} note="Distinct product names" />
+      </div>
+      <div className="analytics-grid">
+        <div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>
+          {bestSellers.length ? bestSellers.map(([name, stats], index) => <div className="best-row" key={name}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div><strong>{name}</strong><span>{stats.units.toLocaleString("en-NG")} units sold</span></div><strong>{formatNaira(stats.revenue)}</strong></div>) : <div className="empty-state">No paid order line items have been recorded yet. Best sellers will appear after an order containing saved products is marked paid.</div>}
+        </div>
+        <div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">DATA COVERAGE</small><h3>What these numbers include</h3></div><FileText size={16} /></div>
+          <div className="context-row"><span className="context-icon c-0"><Check size={13} /></span><span>{paidOrders.length} paid orders in the current record set</span></div>
+          <div className="context-row"><span className="context-icon c-1"><Check size={13} /></span><span>{unitsSold} units from saved order line items</span></div>
+          <div className="context-row"><span className="context-icon c-2"><Check size={13} /></span><span>{legacyPaidOrders} older paid orders have no item breakdown and are excluded from product rankings</span></div>
+          <p className="form-hint">This view does not estimate gross profit, repeat purchase rate or growth trends because the required cost and historical time-series records are not yet available.</p>
+        </div>
+      </div>
+    </>}
+  </div>;
 }
-
 function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
 
 function Storefront() {

@@ -92,6 +92,23 @@ export const orders = pgTable("orders", {
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("orders_business_idx").on(t.businessId), numberUnique: uniqueIndex("orders_business_number_unique").on(t.businessId, t.orderNumber) }));
 
+
+export const orderItems = pgTable("orderItems", {
+  id: serial("id").primaryKey(),
+  orderId: integer("orderId").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  productId: integer("productId").references(() => products.id, { onDelete: "set null" }),
+  productName: varchar("productName", { length: 180 }).notNull(),
+  sku: varchar("sku", { length: 80 }),
+  unitPrice: decimal("unitPrice", { precision: 12, scale: 2 }).notNull(),
+  quantity: integer("quantity").notNull(),
+  lineTotal: decimal("lineTotal", { precision: 14, scale: 2 }).notNull(),
+  options: jsonb("options").$type<Record<string, string>>(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  orderIdx: index("order_items_order_idx").on(t.orderId),
+  productIdx: index("order_items_product_idx").on(t.productId),
+}));
+
 export const bookings = pgTable("bookings", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
@@ -155,4 +172,5 @@ export type Business = typeof businesses.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
 export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
