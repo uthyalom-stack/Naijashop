@@ -106,20 +106,19 @@ export const paymentRouter = router({
     catch { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The saved Paystack credential cannot be decrypted. Reconnect the account." }); }
 
     const reference = `NS-${order.id}-${randomUUID().replace(/-/g, "").slice(0, 18)}`;
-    const [reserved] = await db.update(orders).set({ paymentStatus: "pending" }).where(and(
-      eq(orders.id, order.id), eq(orders.businessId, input.businessId),
-      inArray(orders.paymentStatus, ["unpaid", "failed"]),
-    )).returning({ id: orders.id });
-    if (!reserved) throw new TRPCError({ code: "CONFLICT", message: "A payment is already pending or this order has already been paid." });
-
-    const [payment] = await db.insert(payments).values({
-      businessId: input.businessId, orderId: order.id, provider: "paystack",
-      reference, amount: order.total, currency: order.currency, status: "initializing",
-    }).returning({ id: payments.id });
-    if (!payment) {
-      await db.update(orders).set({ paymentStatus: "failed" }).where(eq(orders.id, order.id));
-      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment attempt could not be recorded." });
-    }
+    const paymentId = await db.transaction(async tx => {
+      const [reserved] = await tx.update(orders).set({ paymentStatus: "pending" }).where(and(
+        eq(orders.id, order.id), eq(orders.businessId, input.businessId),
+        inArray(orders.paymentStatus, ["unpaid", "failed"]),
+      )).returning({ id: orders.id });
+      if (!reserved) throw new TRPCError({ code: "CONFLICT", message: "A payment is already pending or this order has already been paid." });
+      const [payment] = await tx.insert(payments).values({
+        businessId: input.businessId, orderId: order.id, provider: "paystack",
+        reference, amount: order.total, currency: order.currency, status: "initializing",
+      }).returning({ id: payments.id });
+      if (!payment) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Payment attempt could not be recorded." });
+      return payment.id;
+    });
 
     try {
       const initialized = await initializePaystackTransaction(secret, {
@@ -131,10 +130,10 @@ export const paymentRouter = router({
       await db.transaction(async tx => {
         await tx.update(payments).set({
           status: "pending", authorizationUrl: initialized.authorization_url, updatedAt: new Date(),
-        }).where(eq(payments.id, payment.id));
+        }).where(eq(payments.id, paymentId));
         await tx.insert(auditLogs).values({
           businessId: input.businessId, actorUserId: ctx.user.id,
-          action: "payment.initialized", entityType: "payment", entityId: String(payment.id),
+          action: "payment.initialized", entityType: "payment", entityId: String(paymentId),
           metadata: { provider: "paystack", reference, amount: order.total },
         });
       });
