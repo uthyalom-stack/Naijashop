@@ -1,7 +1,7 @@
-import { and, count, desc, eq, gte, gt, lt, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
@@ -128,12 +128,35 @@ export const serviceRouter = router({
 export const orderRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
-    return db.select().from(orders).where(eq(orders.businessId, input.businessId)).orderBy(orders.createdAt);
+    const rows = await db.select().from(orders)
+      .where(eq(orders.businessId, input.businessId)).orderBy(desc(orders.createdAt));
+    if (!rows.length) return [];
+    const lines = await db.select().from(orderItems)
+      .where(inArray(orderItems.orderId, rows.map(order => order.id)))
+      .orderBy(orderItems.id);
+    const byOrder = new Map<number, typeof lines>();
+    for (const line of lines) {
+      const current = byOrder.get(line.orderId) ?? [];
+      current.push(line);
+      byOrder.set(line.orderId, current);
+    }
+    return rows.map(order => ({ ...order, items: byOrder.get(order.id) ?? [] }));
   }),
   create: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(), customerId: z.number().int().positive().optional(),
-    subtotal: z.number().finite().nonnegative().max(9999999999), deliveryFee: z.number().finite().nonnegative().max(9999999999).default(0),
-    channel: z.enum(["dashboard", "storefront", "whatsapp", "instagram", "other"]).default("dashboard"), notes: z.string().max(10000).optional(),
+    businessId: z.number().int().positive(),
+    customerId: z.number().int().positive().optional(),
+    items: z.array(z.object({
+      productId: z.number().int().positive(),
+      quantity: z.number().int().min(1).max(100000),
+    })).min(1).max(100),
+    deliveryFee: z.number().finite().nonnegative().max(9999999999).default(0),
+    channel: z.enum(["dashboard", "storefront", "whatsapp", "instagram", "other"]).default("dashboard"),
+    notes: z.string().max(10000).optional(),
+  }).superRefine((value, ctx) => {
+    const ids = value.items.map(item => item.productId);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: "custom", message: "Add each product once and change its quantity instead of duplicating it.", path: ["items"] });
+    }
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     if (input.customerId) {
@@ -141,18 +164,61 @@ export const orderRouter = router({
         .where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).limit(1);
       if (!customer) throw new TRPCError({ code: "BAD_REQUEST", message: "Customer does not belong to this business." });
     }
-    const subtotal = input.subtotal, deliveryFee = input.deliveryFee, total = subtotal + deliveryFee;
-    const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}`;
-    const inserted = await db.insert(orders).values({
-      businessId: input.businessId, customerId: input.customerId ?? null, orderNumber,
-      subtotal: subtotal.toFixed(2), deliveryFee: deliveryFee.toFixed(2), total: total.toFixed(2),
-      channel: input.channel, notes: input.notes ?? null,
-    }).returning({ id: orders.id });
-    const id = inserted[0]?.id;
-    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Order could not be created." });
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "order.created", entityType: "order", entityId: String(id) });
-    const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
-    return order;
+
+    const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const deliveryFeeCents = Math.round(input.deliveryFee * 100);
+    const createdId = await db.transaction(async tx => {
+      const productRows = await tx.select({
+        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
+      }).from(products).where(and(
+        eq(products.businessId, input.businessId),
+        inArray(products.id, input.items.map(item => item.productId)),
+      ));
+      if (productRows.length !== input.items.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products do not belong to this business or no longer exist." });
+      }
+      const productById = new Map(productRows.map(product => [product.id, product]));
+      const snapshots = input.items.map(item => {
+        const product = productById.get(item.productId);
+        if (!product || product.status !== "active") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Only active products can be added to an order." });
+        }
+        const unitCents = Math.round(Number(product.price) * 100);
+        if (!Number.isSafeInteger(unitCents) || unitCents < 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `The saved price for ${product.name} is invalid.` });
+        }
+        const lineCents = unitCents * item.quantity;
+        if (!Number.isSafeInteger(lineCents)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "The order total is too large." });
+        }
+        return {
+          productId: product.id, productName: product.name, sku: product.sku,
+          unitPrice: (unitCents / 100).toFixed(2), quantity: item.quantity,
+          lineTotal: (lineCents / 100).toFixed(2),
+        };
+      });
+      const subtotalCents = snapshots.reduce((sum, item) => sum + Math.round(Number(item.lineTotal) * 100), 0);
+      const totalCents = subtotalCents + deliveryFeeCents;
+      if (!Number.isSafeInteger(totalCents)) throw new TRPCError({ code: "BAD_REQUEST", message: "The order total is too large." });
+      const [inserted] = await tx.insert(orders).values({
+        businessId: input.businessId, customerId: input.customerId ?? null, orderNumber,
+        subtotal: (subtotalCents / 100).toFixed(2),
+        deliveryFee: (deliveryFeeCents / 100).toFixed(2),
+        total: (totalCents / 100).toFixed(2),
+        channel: input.channel, notes: input.notes ?? null,
+      }).returning({ id: orders.id });
+      if (!inserted) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Order could not be created." });
+      await tx.insert(orderItems).values(snapshots.map(item => ({ ...item, orderId: inserted.id })));
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "order.created", entityType: "order", entityId: String(inserted.id),
+        metadata: { lineItemCount: snapshots.length, subtotal: (subtotalCents / 100).toFixed(2) },
+      });
+      return inserted.id;
+    });
+    const [order] = await db.select().from(orders).where(eq(orders.id, createdId)).limit(1);
+    const items = await db.select().from(orderItems).where(eq(orderItems.orderId, createdId)).orderBy(orderItems.id);
+    return { ...order, items };
   }),
 });
 
