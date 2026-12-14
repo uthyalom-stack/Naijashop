@@ -378,12 +378,88 @@ function BuilderView() {
 function MonitorIcon() { return <span className="monitor-icon" />; }
 function PhoneIcon() { return <span className="phone-icon" />; }
 
-function AssistantView() {
+type AssistantMessage = {
+  role: "assistant" | "user";
+  text: string;
+  sources?: string[];
+};
+
+function AssistantView({ businessId, businessName }: { businessId?: number; businessName?: string }) {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([{ role: "assistant", text: "Morning, Tayo. I’m across SoleMate’s products, orders and policies. What would you like to know?" }]);
-  const ask = (text = question) => { if (!text.trim()) return; setMessages([...messages, { role: "user", text }, { role: "assistant", text: askAssistant(text) }]); setQuestion(""); };
-  const prompts = ["How much did I sell today?", "Which products are running low?", "Show my best-selling products.", "Write a promotional message"];
-  return <div className="assistant-view"><div className="subview-head"><div><span className="eyebrow">NAIJA AI</span><h2>Your business, in plain English.</h2><p>Answers are grounded in your records. Actions always wait for your say-so.</p></div><Pill tone="blue"><Sparkles size={12} /> Business context on</Pill></div><div className="assistant-layout"><div className="assistant-chat panel"><div className="chat-head"><div className="ai-avatar"><Sparkles size={16} /></div><div><strong>Naija AI</strong><span>Grounded in SoleMate · Updated 2 mins ago</span></div><span className="chat-live"><i /> Ready</span></div><div className="chat-messages">{messages.map((message, i) => <div key={i} className={`message ${message.role}`}><div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "TO"}</div><div><p>{message.text}</p>{message.role === "assistant" && i > 0 && <span className="source-tag"><FileText size={11} /> Based on orders & inventory</span>}</div></div>)}</div><div className="quick-prompts">{prompts.map(prompt => <button key={prompt} onClick={() => ask(prompt)}>{prompt}</button>)}</div><form className="chat-input" onSubmit={e => { e.preventDefault(); ask(); }}><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask about your business..." /><button type="submit"><Send size={16} /></button></form><small className="chat-disclaimer"><LockKeyhole size={11} /> Naija AI can suggest actions. You approve before anything changes.</small></div><div className="assistant-side"><div className="panel context-panel"><div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What I can see</h3></div><Settings2 size={15} /></div>{["Products & inventory", "Orders & revenue", "Delivery policy", "Business profile"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}</div><div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Need a nudge?</h3><p>I can draft a restock list or a customer message. You’ll review it before it goes anywhere.</p><Button variant="secondary" onClick={() => ask("Write a promotional message")}>Try a safe action <ArrowUpRight size={14} /></Button></div></div></div></div>;
+  const [messages, setMessages] = useState<AssistantMessage[]>([]);
+  const askMutation = trpc.assistant.ask.useMutation();
+
+  useEffect(() => {
+    setMessages([{
+      role: "assistant",
+      text: businessName
+        ? `I’m ready to help with ${businessName}. I’ll answer from its saved products, orders, customers, services and bookings. I won’t change records or send messages.`
+        : "Choose a business to start asking questions about its records.",
+    }]);
+  }, [businessId, businessName]);
+
+  const ask = async (text = question) => {
+    const prompt = text.trim();
+    if (!prompt || !businessId || askMutation.isPending) return;
+    setQuestion("");
+    setMessages(previous => [...previous, { role: "user", text: prompt }]);
+    try {
+      const result = await askMutation.mutateAsync({ businessId, question: prompt });
+      setMessages(previous => [...previous, {
+        role: "assistant",
+        text: result.answer,
+        sources: result.sources,
+      }]);
+    } catch (error) {
+      setMessages(previous => [...previous, {
+        role: "assistant",
+        text: error instanceof Error ? error.message : "Naija AI is temporarily unavailable. Try again shortly.",
+      }]);
+    }
+  };
+
+  const prompts = [
+    "How much paid revenue came in today?",
+    "Which products are low in stock?",
+    "What orders are still pending?",
+    "Draft a promotion using my products",
+  ];
+
+  return <div className="assistant-view">
+    <div className="subview-head">
+      <div><span className="eyebrow">NAIJA AI</span><h2>Your business, in plain English.</h2><p>Answers are generated from this business’s records. Nothing changes unless you take a separate action.</p></div>
+      <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
+    </div>
+    <div className="assistant-layout">
+      <div className="assistant-chat panel">
+        <div className="chat-head">
+          <div className="ai-avatar"><Sparkles size={16} /></div>
+          <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
+          <span className="chat-live"><i /> {askMutation.isPending ? "Thinking" : "Ready"}</span>
+        </div>
+        <div className="chat-messages">
+          {messages.map((message, i) => <div key={i} className={`message ${message.role}`}>
+            <div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "YOU"}</div>
+            <div><p>{message.text}</p>{message.role === "assistant" && message.sources?.length ? <span className="source-tag"><FileText size={11} /> Sources: {message.sources.join(", ")}</span> : null}</div>
+          </div>)}
+          {askMutation.isPending && <div className="message assistant"><div className="message-avatar"><Sparkles size={13} /></div><div><p>Checking your business records…</p></div></div>}
+        </div>
+        <div className="quick-prompts">{prompts.map(prompt => <button key={prompt} disabled={!businessId || askMutation.isPending} onClick={() => void ask(prompt)}>{prompt}</button>)}</div>
+        <form className="chat-input" onSubmit={event => { event.preventDefault(); void ask(); }}>
+          <input value={question} onChange={event => setQuestion(event.target.value)} placeholder={businessId ? "Ask about this business…" : "Select a business first"} disabled={!businessId || askMutation.isPending} />
+          <button type="submit" disabled={!businessId || askMutation.isPending || !question.trim()}><Send size={16} /></button>
+        </form>
+        <small className="chat-disclaimer"><LockKeyhole size={11} /> Tenant-scoped records only. AI suggestions do not modify data or send messages.</small>
+      </div>
+      <div className="assistant-side">
+        <div className="panel context-panel">
+          <div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What Naija AI can use</h3></div><Settings2 size={15} /></div>
+          {["Products & inventory", "Orders & payment records", "Customer count (no contact details)", "Services & bookings"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}
+        </div>
+        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product-level sales rankings are unavailable until orders store individual line items. Naija AI will tell you when a requested figure is not recorded.</p></div>
+      </div>
+    </div>
+  </div>;
 }
 
 function WhatsAppView() {
@@ -509,7 +585,7 @@ function MerchantWorkspace() {
     Customers: <CustomersView businessId={businessId} />,
     Analytics: <AnalyticsView />,
     WhatsApp: <WhatsAppView />,
-    "AI assistant": <AssistantView />,
+    "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView />,
     Settings: <SettingsView />,
   };
