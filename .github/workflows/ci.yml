@@ -8,6 +8,19 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: naijashop_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -18,6 +31,22 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Generate SQL migration and snapshots from the schema
+        run: pnpm exec drizzle-kit generate
+        env:
+          DATABASE_URL: mysql://root:root@127.0.0.1:3306/naijashop_test
+      - name: Preserve generated migration artifacts for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-drizzle-migrations
+          path: |
+            drizzle/*.sql
+            drizzle/meta/*.json
+          if-no-files-found: error
+      - name: Apply all Drizzle migrations to a clean MySQL database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: mysql://root:root@127.0.0.1:3306/naijashop_test
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build

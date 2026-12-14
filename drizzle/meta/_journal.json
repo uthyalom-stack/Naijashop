@@ -11,16 +11,9 @@
     },
     {
       "idx": 1,
-      "version": "7",
-      "when": 1797258000000,
-      "tag": "0001_business_platform",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797259200000,
-      "tag": "0002_onboarding_requests",
+      "version": "5",
+      "when": 1797255963847,
+      "tag": "0001_colossal_korvac",
       "breakpoints": true
     }
   ]

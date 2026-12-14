@@ -19,3 +19,5 @@ Back up the configured MySQL database first, then run `pnpm db:migrate`. Do not 
 - Existing demo UI still uses its localStorage demo adapter; this API foundation does not make demo screens production-persistent until they are wired to these procedures.
 - Staff invitations, fine-grained permission policies, inventory movement ledgers, order line items, payment webhooks, subscriptions, background jobs and external integrations remain separate vertical slices.
 - No payment is captured and no WhatsApp message is sent by these procedures.
+
+All hand-authored SQL migrations use Drizzle statement-breakpoint markers and are applied to a clean MySQL 8.4 service in CI before code checks.
