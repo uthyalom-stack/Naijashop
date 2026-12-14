@@ -1,10 +1,8 @@
-name: Generate initial PostgreSQL migration
+name: Generate Drizzle migrations
 on:
   push:
-    branches: [infra/postgresql-migration]
+    branches: [feat/self-hosted-auth]
     paths:
-      - "package.json"
-      - "pnpm-lock.yaml"
       - "drizzle/schema.ts"
       - "drizzle.config.ts"
       - ".github/workflows/prepare-postgres-migration.yml"
@@ -25,31 +23,25 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Resolve PostgreSQL driver and update lockfile
-        run: pnpm install --no-frozen-lockfile
-      - name: Generate a clean PostgreSQL migration history
-        run: |
-          set -euo pipefail
-          rm -f drizzle/*.sql
-          rm -f drizzle/meta/*.json
-          mkdir -p drizzle/meta
-          cat > drizzle/meta/_journal.json <<'JSON'
-          {"version":"7","dialect":"postgresql","entries":[]}
-          JSON
-          pnpm exec drizzle-kit generate
+      - run: pnpm install --frozen-lockfile
+      - name: Generate incremental migration from the committed snapshot
+        run: pnpm exec drizzle-kit generate
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
-      - name: Commit generated migration and lockfile
+      - name: Commit generated migration history
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "chore: generate initial PostgreSQL migration"
+          git add drizzle
+          if git diff --cached --quiet; then
+            echo "No schema migration changes."
+            exit 0
+          fi
+          git commit -m "chore: generate incremental Drizzle migration"
           git fetch origin "${GITHUB_REF_NAME}"
           git rebase FETCH_HEAD
-          git commit --amend -m "chore: generate initial PostgreSQL migration [skip ci]"
+          git commit --amend -m "chore: generate incremental Drizzle migration [skip ci]"
           git push
-        env:
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-        

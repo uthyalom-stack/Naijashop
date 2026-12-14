@@ -10,7 +10,8 @@ type UploadData = Buffer | Uint8Array | string;
 
 type R2Config = {
   client: S3Client;
-  bucket: string;
+  publicBucket: string;
+  privateBucket: string;
   publicBaseUrl: string;
 };
 
@@ -21,11 +22,12 @@ function getR2Config(): R2Config {
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_BUCKET;
+  const publicBucket = process.env.R2_PUBLIC_BUCKET;
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
   const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.replace(/\/+$/, "");
 
-  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
-    throw new Error("Cloudflare R2 is not configured. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET.");
+  if (!accountId || !accessKeyId || !secretAccessKey || !publicBucket || !privateBucket) {
+    throw new Error("Cloudflare R2 is not configured. Set account credentials, R2_PUBLIC_BUCKET and R2_PRIVATE_BUCKET.");
   }
 
   cachedConfig = {
@@ -35,7 +37,8 @@ function getR2Config(): R2Config {
       forcePathStyle: true,
       credentials: { accessKeyId, secretAccessKey },
     }),
-    bucket,
+    publicBucket,
+    privateBucket,
     publicBaseUrl: publicBaseUrl ?? "",
   };
   return cachedConfig;
@@ -89,7 +92,7 @@ export async function storagePutPublic(
   const config = getR2Config();
   const key = appendHashSuffix(ensureSpacePrefix(relKey, "public/"));
   await config.client.send(new PutObjectCommand({
-    Bucket: config.bucket,
+    Bucket: config.publicBucket,
     Key: key,
     Body: data,
     ContentType: contentType,
@@ -107,7 +110,7 @@ export async function storagePutPrivate(
   const config = getR2Config();
   const key = appendHashSuffix(ensureSpacePrefix(relKey, "private/"));
   await config.client.send(new PutObjectCommand({
-    Bucket: config.bucket,
+    Bucket: config.privateBucket,
     Key: key,
     Body: data,
     ContentType: contentType,
@@ -139,15 +142,15 @@ export async function storageGetSignedUrl(
   const expiresIn = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
   return getSignedUrl(
     config.client,
-    new GetObjectCommand({ Bucket: config.bucket, Key: key }),
+    new GetObjectCommand({ Bucket: config.privateBucket, Key: key }),
     { expiresIn },
   );
 }
 
 export async function storageDelete(relKey: string): Promise<void> {
   const config = getR2Config();
-  await config.client.send(new DeleteObjectCommand({
-    Bucket: config.bucket,
-    Key: normalizeKey(relKey),
-  }));
+  const key = normalizeKey(relKey);
+  const bucket = key.startsWith("public/") ? config.publicBucket : key.startsWith("private/") ? config.privateBucket : null;
+  if (!bucket) throw new Error("Object key must start with public/ or private/.");
+  await config.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }

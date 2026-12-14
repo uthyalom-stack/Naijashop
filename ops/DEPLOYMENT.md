@@ -16,10 +16,14 @@ This repository is being moved away from its Manus-managed preview environment. 
 1. Choose a VPS after comparing current checkout prices, region, SLA, support, backup restore and payment options. The feasibility report's November 2026 prices are planning references, not live quotes.
 2. For initial staging/load tests, evaluate one 2 vCPU / 4 GB instance. For a pilot that runs app + PostgreSQL + Redis/workers together, the report recommends considering 4 vCPU / 8 GB. Measure before upgrading.
 3. Install Docker Engine and the Compose plugin; configure firewall to allow SSH and web traffic only.
-4. Create a strong unique PostgreSQL password and application secrets. Put them in server-side `.env`; do not commit them.
+4. Create a strong unique PostgreSQL password and application secrets. Generate the session secret with `openssl rand -base64 48`. Set `SUPER_ADMIN_EMAIL` before the first account is registered so that account receives platform-admin access. Set `SESSION_COOKIE_SAME_SITE=lax` for the first-party VPS domain. Put all values in server-side `.env`; do not commit them.
 5. Configure Caddy's hostname and a valid origin certificate. Use a Cloudflare Origin Certificate or a validated ACME DNS challenge. Store private key material only on the VPS with restrictive permissions; never commit it.
 6. In Cloudflare DNS, point the application hostname at the VPS and enable proxying. Set SSL/TLS mode to **Full (strict)**. Restrict origin ingress to Cloudflare IP ranges where operationally practical.
 7. Start the stack with `docker compose up -d --build`.
+
+## Accounts and authentication
+
+The app now supports self-hosted email/password registration and login. Passwords are stored as salted scrypt hashes; sessions are signed with `SESSION_SECRET` and use HTTP-only secure cookies. Set `SUPER_ADMIN_EMAIL` before creating the first platform administrator. Configure a real email delivery provider and implement email verification and password reset before opening registration broadly.
 
 ## Database
 
@@ -27,9 +31,9 @@ The canonical pilot database is PostgreSQL. Run reviewed Drizzle migrations befo
 
 ## R2 and backups
 
-Create a private R2 bucket. Configure S3-compatible access through server-side secrets only. Store uploads by opaque object key; keep ownership, tenant and metadata in PostgreSQL. Configure lifecycle/retention deliberately.
+Create two R2 buckets: a public-media bucket with a Cloudflare custom domain for `public/` storefront assets, and a separate private-files bucket with no public domain for private uploads and encrypted backups. Never put private documents or backups in the bucket exposed through a public custom domain. Configure S3-compatible access through server-side secrets only. Store uploads by opaque object key; keep ownership, tenant and metadata in PostgreSQL. Configure lifecycle/retention deliberately. Generate an age identity with `age-keygen -o backup-age-identity.txt`; place the private identity offline, and copy only the `# public key:` value into `BACKUP_AGE_RECIPIENT` on the server.
 
-Backups must be encrypted before upload, kept outside the VPS and periodically restored into an isolated database. VPS snapshots alone are insufficient. The automated backup job and restore rehearsal are a separate required release gate; do not claim backups are operational until an end-to-end restore has passed.
+Backups must be encrypted before upload, kept outside the VPS and periodically restored into an isolated database. VPS snapshots alone are insufficient. The repository includes `ops/backup-postgres-to-r2.sh` and `ops/restore-postgres-from-r2.sh`; install Docker and `age`, set `BACKUP_AGE_RECIPIENT`, and schedule the backup script with cron (for example, nightly). Keep the age private identity offline or in a separate secure location. Set `BACKUP_OBJECT_KEY` and a separate `RESTORE_DATABASE` when rehearsing restores. The backup job and restore rehearsal remain a release gate; do not claim backups are operational until an end-to-end restore has passed.
 
 ## Current blockers before public production
 

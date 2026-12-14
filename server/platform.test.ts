@@ -24,7 +24,8 @@ beforeEach(() => {
   vi.stubEnv("R2_ACCOUNT_ID", "test-account");
   vi.stubEnv("R2_ACCESS_KEY_ID", "test-access");
   vi.stubEnv("R2_SECRET_ACCESS_KEY", "test-secret");
-  vi.stubEnv("R2_BUCKET", "naijashop-test");
+  vi.stubEnv("R2_PUBLIC_BUCKET", "naijashop-public-test");
+  vi.stubEnv("R2_PRIVATE_BUCKET", "naijashop-private-test");
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://cdn.example");
   s3Send.mockReset().mockResolvedValue({});
   signedUrl.mockReset().mockImplementation(async (_client: unknown, _command: unknown, options: { expiresIn: number }) => "https://cdn.example/private/object?Expires=" + options.expiresIn);
@@ -66,9 +67,11 @@ describe("current platform integration", () => {
     const pub = await storagePutPublic("avatars/a.png", "ok", "image/png");
     expect(pub.key).toMatch(/^public\/avatars\/a-[0-9a-f]{10}\.png$/);
     expect(pub.url).toBe("https://cdn.example/" + pub.key);
+    expect((s3Send.mock.calls[0][0] as { input: { Bucket: string } }).input.Bucket).toBe("naijashop-public-test");
     const priv = await storagePutPrivate("invoices/inv.pdf", "secret", "application/pdf");
     expect(priv.key).toMatch(/^private\/invoices\/inv-[0-9a-f]{10}\.pdf$/);
     expect("url" in priv).toBe(false);
+    expect((s3Send.mock.calls[1][0] as { input: { Bucket: string } }).input.Bucket).toBe("naijashop-private-test");
     const signed = await storageGetSignedUrl(priv.key, 300);
     expect(signed).toBe("https://cdn.example/private/object?Expires=300");
     expect(signedUrl.mock.calls[0][2]).toMatchObject({ expiresIn: 300 });
@@ -80,6 +83,8 @@ describe("current platform integration", () => {
   it("uses a distinct secure app cookie behind the HTTPS Preview proxy", () => {
     expect(COOKIE_NAME).not.toBe("app_session_id");
     expect(getSessionCookieOptions({ protocol: "http", headers: {} } as never)).toMatchObject({ secure: true, httpOnly: true, sameSite: "none" });
+    vi.stubEnv("SESSION_COOKIE_SAME_SITE", "lax");
+    expect(getSessionCookieOptions({ protocol: "https", headers: {} } as never)).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
   });
   it("binds signed app sessions to this project and accepts an empty display name", async () => {
     vi.stubEnv("MANUS_PROJECT_ID", "project-test");

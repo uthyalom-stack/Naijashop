@@ -1,0 +1,66 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, LockKeyhole } from "lucide-react";
+import { Link, useLocation } from "wouter";
+
+export default function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "register" }) {
+  const [, setLocation] = useLocation();
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setMode(initialMode), [initialMode]);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const response = await fetch("/api/auth/" + mode, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "We couldn't complete that request.");
+      setLocation(mode === "register" ? "/onboarding" : "/merchant");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth-shell">
+      <div className="auth-editorial">
+        <Link href="/" className="auth-brand"><span>N</span><strong>NaijaShop<small>COMMERCE OS</small></strong></Link>
+        <div className="auth-editorial-copy">
+          <span className="eyebrow">YOUR BUSINESS, IN ONE PLACE</span>
+          <h1>Make room<br />for the <em>next move.</em></h1>
+          <p>Your storefront, customers, stock and orders — connected, not scattered.</p>
+        </div>
+        <div className="auth-editorial-foot"><i /> BUILT FOR THE WAY NIGERIAN BUSINESSES MOVE</div>
+      </div>
+      <div className="auth-panel">
+        <div className="auth-panel-top"><Link href="/" className="auth-back">← Back to NaijaShop</Link><span>SECURE ACCOUNT ACCESS</span></div>
+        <div className="auth-form-wrap">
+          <span className="eyebrow">{mode === "register" ? "GET STARTED" : "WELCOME BACK"}</span>
+          <h2>{mode === "register" ? "Create your account." : "Good to have you back."}</h2>
+          <p>{mode === "register" ? "Start with your details. You can set up your business next." : "Sign in to continue to your business workspace."}</p>
+          <form onSubmit={submit} className="auth-form">
+            {mode === "register" && <label>Your name<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required minLength={2} maxLength={120} placeholder="Your full name" /></label>}
+            <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required maxLength={320} placeholder="you@business.com" /></label>
+            <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 12 : 1} maxLength={128} placeholder={mode === "register" ? "At least 12 characters" : "Your password"} /></label>
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"} <ArrowUpRight size={16} /></button>
+          </form>
+          <div className="auth-switch">{mode === "register" ? "Already have an account?" : "New to NaijaShop?"} <button onClick={() => { setMode(mode === "register" ? "login" : "register"); setError(""); }}>{mode === "register" ? "Log in" : "Create an account"}</button></div>
+          <div className="auth-security"><LockKeyhole size={14} /> Your password is securely hashed. Never share it with anyone.</div>
+        </div>
+      </div>
+    </div>
+  );
+}
