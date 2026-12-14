@@ -147,13 +147,13 @@ export const productRouter = router({
       eq(products.id, input.productId), eq(products.businessId, input.businessId),
     )).limit(1);
     if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+    const plan = await getBusinessPlan(db, input.businessId);
     const updated = await db.transaction(async tx => {
       const [before] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
       )).limit(1);
       if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
       if (input.status === "active" && before.status !== "active") {
-        const plan = await getBusinessPlan(tx, input.businessId);
         const [activeCount] = await tx.select({ value: count() }).from(products).where(and(
           eq(products.businessId, input.businessId), eq(products.status, "active"),
         ));
