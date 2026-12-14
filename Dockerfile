@@ -6,6 +6,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm check && pnpm test && pnpm build
 
+FROM build AS migrate
+CMD ["pnpm", "db:migrate"]
+
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
