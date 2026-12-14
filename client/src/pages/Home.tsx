@@ -364,14 +364,14 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [error, setError] = useState("");
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
-      if (businessId) await utils.products.list.invalidate({ businessId });
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
       setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription(""); setProductStatus("active"); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
   const updateProduct = trpc.products.update.useMutation({
     onSuccess: async () => {
-      if (businessId) await utils.products.list.invalidate({ businessId });
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
       setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice("");
       setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription("");
       setProductStatus("active"); setError("");
@@ -398,7 +398,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   });
   const archiveProduct = trpc.products.archive.useMutation({
     onSuccess: async () => {
-      if (businessId) await utils.products.list.invalidate({ businessId });
+      if (businessId) await Promise.all([utils.products.list.invalidate({ businessId }), utils.categories.list.invalidate({ businessId })]);
       setError("");
     },
     onError: mutationError => setError(mutationError.message),
