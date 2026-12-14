@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { subscriptionPlans, subscriptionRequests, subscriptions } from "../drizzle/schema";
+import { getDb } from "./db";
 import { assertBusinessAccess } from "./platformRouter";
 import { getBusinessPlan, getBusinessPlanUsage } from "./subscriptions";
 import { protectedProcedure, router as createRouter } from "./_core/trpc";
@@ -9,8 +10,8 @@ import { protectedProcedure, router as createRouter } from "./_core/trpc";
 const businessInput = z.object({ businessId: z.number().int().positive() });
 
 export const subscriptionRouter = createRouter({
-  plans: protectedProcedure.query(async ({ ctx }) => {
-    const db = await (await import("./db")).getDb();
+  plans: protectedProcedure.query(async () => {
+    const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Business database is not configured." });
     return db.select().from(subscriptionPlans)
       .where(eq(subscriptionPlans.active, true)).orderBy(subscriptionPlans.sortOrder);
