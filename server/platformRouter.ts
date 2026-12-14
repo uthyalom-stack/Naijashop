@@ -147,17 +147,42 @@ export const productRouter = router({
       eq(products.id, input.productId), eq(products.businessId, input.businessId),
     )).limit(1);
     if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
-    const [updated] = await db.update(products).set({
-      name: input.name, sku: input.sku?.trim() || null, category: input.category?.trim() || null,
-      description: input.description ?? null, price: input.price.toFixed(2),
-      stockQuantity: input.stockQuantity, weightGrams: input.weightGrams,
-      options: input.options, images: input.images, status: input.status, updatedAt: new Date(),
-    }).where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
-    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Product could not be updated." });
-    await db.insert(auditLogs).values({
-      businessId: input.businessId, actorUserId: ctx.user.id,
-      action: "product.updated", entityType: "product", entityId: String(input.productId),
-      metadata: { status: input.status, price: updated.price, stockQuantity: updated.stockQuantity },
+    const updated = await db.transaction(async tx => {
+      const [before] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1);
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      if (input.status === "active" && before.status !== "active") {
+        const plan = await getBusinessPlan(tx, input.businessId);
+        const [activeCount] = await tx.select({ value: count() }).from(products).where(and(
+          eq(products.businessId, input.businessId), eq(products.status, "active"),
+        ));
+        if ((activeCount?.value ?? 0) >= plan.productLimit) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products." });
+        }
+      }
+      const [saved] = await tx.update(products).set({
+        name: input.name, sku: input.sku?.trim() || null, category: input.category?.trim() || null,
+        description: input.description ?? null, price: input.price.toFixed(2),
+        stockQuantity: input.stockQuantity, weightGrams: input.weightGrams,
+        options: input.options, images: input.images, status: input.status, updatedAt: new Date(),
+      }).where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
+      if (!saved) throw new TRPCError({ code: "NOT_FOUND", message: "Product could not be updated." });
+      const stockDelta = saved.stockQuantity - before.stockQuantity;
+      if (stockDelta !== 0) {
+        await tx.insert(inventoryTransactions).values({
+          businessId: input.businessId, productId: saved.id, actorUserId: ctx.user.id,
+          productName: saved.name, type: "adjustment", quantityChange: stockDelta,
+          quantityBefore: before.stockQuantity, quantityAfter: saved.stockQuantity,
+          note: "Stock quantity changed while editing the product.",
+        });
+      }
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "product.updated", entityType: "product", entityId: String(input.productId),
+        metadata: { status: saved.status, price: saved.price, stockQuantity: saved.stockQuantity, stockDelta },
+      });
+      return saved;
     });
     return updated;
   }),
