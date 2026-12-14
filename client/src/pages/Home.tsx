@@ -484,7 +484,7 @@ function MerchantWorkspace() {
   const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
-  const businessQuery = trpc.businesses.list.useQuery();
+  const businessQuery = trpc.businesses.list.useQuery(undefined, { enabled: Boolean(auth.data) });
   const [savedId, setSavedId] = useState<number | undefined>(() => {
     const id = Number(localStorage.getItem("naijashop-active-business-id"));
     return id > 0 ? id : undefined;
@@ -648,6 +648,7 @@ function IndustryPicker() {
 }
 
 function Onboarding() {
+  const auth = trpc.auth.me.useQuery();
   const [, setLocation] = useLocation();
   const [path, setPath] = useState<"self_service" | "assisted">("self_service");
   const [businessName, setBusinessName] = useState("");
@@ -672,6 +673,9 @@ function Onboarding() {
       setupMode: path,
     });
   };
+
+  if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
+  if (!auth.data) return <AuthPage initialMode="register" />;
 
   return <div className="onboarding-page">
     <header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header>
@@ -714,8 +718,12 @@ function Onboarding() {
 }
 
 function AdminDashboard() {
+  const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Setup requests", FileText], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", ReceiptText]] as const;
+  if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
+  if (!auth.data) return <AuthPage initialMode="login" />;
+  if (auth.data.role !== "admin") return <div className="auth-loading"><div><h2>Admin access required</h2><p>This account does not have platform administrator permissions.</p><button className="auth-submit" onClick={() => window.location.assign("/")}>Return to NaijaShop</button></div></div>;
   return <div className="admin-shell">
     <aside className="admin-rail"><Brand inverse /><div className="admin-label">PLATFORM CONTROL</div>
       {adminNav.map(([label, Icon]) => <button key={label} onClick={() => setActive(label)} className={active === label ? "active" : ""}><Icon size={16} />{label}</button>)}
