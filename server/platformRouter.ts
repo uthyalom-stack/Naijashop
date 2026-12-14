@@ -508,7 +508,7 @@ export const platformAdminRouter = router({
     features: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
     active: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(1000).optional(),
-  })).mutation(async ({ input }) => {
+  })).mutation(async ({ ctx, input }) => {
     const db = await database();
     const [existingPlan] = await db.select({ code: subscriptionPlans.code }).from(subscriptionPlans)
       .where(eq(subscriptionPlans.id, input.planId)).limit(1);
@@ -523,6 +523,11 @@ export const platformAdminRouter = router({
       updatedAt: new Date(),
     }).where(eq(subscriptionPlans.id, planId)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+    await db.insert(auditLogs).values({
+      actorUserId: ctx.user.id, action: "platform.plan_updated",
+      entityType: "subscription_plan", entityId: updated.code,
+      metadata: { monthlyPrice: updated.monthlyPrice, productLimit: updated.productLimit, staffLimit: updated.staffLimit, aiMonthlyTokenLimit: updated.aiMonthlyTokenLimit, active: updated.active },
+    });
     return updated;
   }),
 
