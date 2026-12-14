@@ -56,8 +56,6 @@ import {
   readIndustry,
   readOrders,
   saveIndustry,
-  saveTemplate,
-  readTemplate,
   saveOrders,
   type DemoOrder,
   type Product,
