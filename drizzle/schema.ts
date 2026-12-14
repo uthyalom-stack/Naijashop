@@ -331,7 +331,7 @@ export type ShipbubbleAddress = {
   formattedAddress?: string; city?: string; state?: string; postalCode?: string;
   country: "Nigeria"; addressCode: number;
 };
-export type ShipbubbleDimension = { length: number; width: number; height: number };
+export type ShipbubbleDimension = { length: number; width: number; height: number; maxWeightKg: number };
 
 export const deliveryAccounts = pgTable("deliveryAccounts", {
   id: serial("id").primaryKey(),
