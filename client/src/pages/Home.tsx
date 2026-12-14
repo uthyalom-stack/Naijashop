@@ -229,8 +229,8 @@ function WorkspaceRail({ active, onChange }: { active: string; onChange: (value:
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
-function WorkspaceTopbar({ title, onMobileMenu }: { title: string; onMobileMenu: () => void }) {
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+function WorkspaceTopbar({ title, onMobileMenu, storeHref }: { title: string; onMobileMenu: () => void; storeHref?: string }) {
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -705,7 +705,7 @@ function MerchantWorkspace() {
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
-    <div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} />
+    <div className="workspace-main"><WorkspaceTopbar title={active} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
       <main className="workspace-content">
         {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
           {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
