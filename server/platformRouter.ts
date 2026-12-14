@@ -142,7 +142,7 @@ export const productRouter = router({
         if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
       });
     }),
-    images: z.array(z.string().url()).max(12).default([]),
+    images: z.array(z.string().url().refine(value => /^https?:\\/\\//i.test(value), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -183,8 +183,15 @@ export const productRouter = router({
     options: z.array(z.object({
       name: z.string().trim().min(1).max(40),
       values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
-    })).max(10),
-    images: z.array(z.string().url()).max(12),
+    })).max(10).superRefine((groups, ctx) => {
+      const names = groups.map(group => group.name.toLowerCase());
+      if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Option group names must be unique." });
+      groups.forEach((group, index) => {
+        const values = group.values.map(value => value.toLowerCase());
+        if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
+      });
+    }),
+    images: z.array(z.string().url().refine(value => /^https?:\\/\\//i.test(value), "Images must use HTTP or HTTPS URLs.")).max(12),
     status: z.enum(["draft", "active", "archived"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
