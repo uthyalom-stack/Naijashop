@@ -1,15 +1,15 @@
 import { boolean, decimal, index, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
-const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
-const businessStatusEnum = pgEnum("business_status", ["active", "suspended", "archived"]);
-const memberRoleEnum = pgEnum("business_member_role", ["admin", "manager", "staff", "viewer"]);
-const memberStatusEnum = pgEnum("business_member_status", ["invited", "active", "disabled"]);
-const productStatusEnum = pgEnum("product_status", ["draft", "active", "archived"]);
-const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "processing", "fulfilled", "cancelled"]);
-const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded"]);
-const bookingStatusEnum = pgEnum("booking_status", ["requested", "confirmed", "completed", "cancelled", "no_show"]);
-const setupModeEnum = pgEnum("setup_mode", ["self_service", "assisted"]);
-const onboardingStatusEnum = pgEnum("onboarding_status", ["new", "reviewing", "approved", "rejected"]);
+export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
+export const businessStatusEnum = pgEnum("business_status", ["active", "suspended", "archived"]);
+export const memberRoleEnum = pgEnum("business_member_role", ["admin", "manager", "staff", "viewer"]);
+export const memberStatusEnum = pgEnum("business_member_status", ["invited", "active", "disabled"]);
+export const productStatusEnum = pgEnum("product_status", ["draft", "active", "archived"]);
+export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "processing", "fulfilled", "cancelled"]);
+export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "pending", "paid", "refunded"]);
+export const bookingStatusEnum = pgEnum("booking_status", ["requested", "confirmed", "completed", "cancelled", "no_show"]);
+export const setupModeEnum = pgEnum("setup_mode", ["self_service", "assisted"]);
+export const onboardingStatusEnum = pgEnum("onboarding_status", ["new", "reviewing", "approved", "rejected"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
