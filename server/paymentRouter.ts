@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { auditLogs, customers, orders, paymentAccounts, payments } from "../drizzle/schema";
+import { auditLogs, orders, paymentAccounts, payments } from "../drizzle/schema";
 import { assertBusinessAccess } from "./platformRouter";
 import { decryptPaymentSecret, encryptPaymentSecret, initializePaystackTransaction } from "./payments/paystack";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -140,7 +140,7 @@ export const paymentRouter = router({
       return { authorizationUrl: initialized.authorization_url, reference };
     } catch (error) {
       await db.transaction(async tx => {
-        await tx.update(payments).set({ status: "failed", updatedAt: new Date() }).where(eq(payments.id, payment.id));
+        await tx.update(payments).set({ status: "failed", updatedAt: new Date() }).where(eq(payments.id, paymentId));
         await tx.update(orders).set({ paymentStatus: "failed" }).where(and(
           eq(orders.id, order.id), eq(orders.paymentStatus, "pending"),
         ));
