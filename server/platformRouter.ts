@@ -1,9 +1,10 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
 import { getDb } from "./db";
 import { buildOrderLineSnapshots } from "./orderLineItems";
+import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
 async function database() {
@@ -51,6 +52,7 @@ export const businessRouter = router({
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
+    await ensureFreeSubscription(db, id);
     await db.insert(auditLogs).values({ businessId: id, actorUserId: ctx.user.id, action: "business.created", entityType: "business", entityId: String(id) });
     const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
     return business;
@@ -70,6 +72,13 @@ export const productRouter = router({
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const plan = await getBusinessPlan(db, input.businessId);
+    const [productCount] = await db.select({ value: count() }).from(products).where(and(
+      eq(products.businessId, input.businessId), eq(products.status, "active"),
+    ));
+    if ((productCount?.value ?? 0) >= plan.productLimit) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
+    }
     const inserted = await db.insert(products).values({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
@@ -413,6 +422,7 @@ export const onboardingRouter = router({
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
+    await ensureFreeSubscription(db, id);
     await db.insert(auditLogs).values({
       businessId: id, actorUserId: ctx.user.id, action: "business.created",
       entityType: "business", entityId: String(id),
