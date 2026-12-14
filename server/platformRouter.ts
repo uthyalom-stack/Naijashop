@@ -62,7 +62,7 @@ export const businessRouter = router({
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
     timezone: z.string().trim().min(2).max(64),
-    currency: z.enum(["NGN", "USD", "GBP", "EUR"]),
+    currency: z.literal("NGN"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     try { new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date()); }
