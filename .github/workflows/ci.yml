@@ -52,7 +52,7 @@ jobs:
             const branch = context.payload.pull_request.head.ref;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const migration = fs.readdirSync("drizzle").find(file => /^0001_.*\\.sql$/.test(file));
+            const migration = fs.readdirSync("drizzle").find(file => file.startsWith("0001_") && file.endsWith(".sql"));
             if (!migration) throw new Error("Drizzle did not generate the expected 0001 migration.");
             const paths = ["drizzle/" + migration, "drizzle/meta/0001_snapshot.json", "drizzle/meta/_journal.json"];
             for (const path of paths) {
