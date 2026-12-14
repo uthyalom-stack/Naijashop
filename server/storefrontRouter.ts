@@ -172,7 +172,7 @@ export const storefrontRouter = router({
     const catalogue = await db.select({
       id: products.id, name: products.name, sku: products.sku, category: products.category,
       description: products.description, price: products.price, stockQuantity: products.stockQuantity,
-      images: products.images,
+      weightGrams: products.weightGrams, options: products.options, images: products.images,
     }).from(products).where(and(
       eq(products.businessId, business.id), eq(products.status, "active"),
     )).orderBy(products.createdAt).limit(100);
