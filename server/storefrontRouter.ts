@@ -13,6 +13,14 @@ import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 const defaultConfig = (name: string): StorefrontConfig => ({
   templateId: null,
+  fontFamily: "sans",
+  heroLayout: "split",
+  showAnnouncement: true,
+  showProducts: true,
+  showAbout: true,
+  showContact: true,
+  ctaLabel: "Explore products",
+  footerNote: "Orders are managed directly by this business.",
   description: `Discover products and collections from ${name}.`,
   heroTitle: name,
   heroSubtitle: "Explore the latest collection and place an order directly with the business.",
@@ -26,7 +34,15 @@ const defaultConfig = (name: string): StorefrontConfig => ({
 });
 
 const configSchema = z.object({
-  templateId: z.string().trim().max(160).nullable().optional(),
+  templateId: z.string().trim().max(160).regex(/^[a-z0-9-]+$/).nullable().optional(),
+  fontFamily: z.enum(["serif", "sans", "display"]).default("sans"),
+  heroLayout: z.enum(["split", "center", "image"]).default("split"),
+  showAnnouncement: z.boolean().default(true),
+  showProducts: z.boolean().default(true),
+  showAbout: z.boolean().default(true),
+  showContact: z.boolean().default(true),
+  ctaLabel: z.string().trim().min(2).max(48).default("Explore products"),
+  footerNote: z.string().trim().max(240).default("Orders are managed directly by this business."),
   description: z.string().trim().max(1200),
   heroTitle: z.string().trim().min(2).max(160),
   heroSubtitle: z.string().trim().max(1200),
