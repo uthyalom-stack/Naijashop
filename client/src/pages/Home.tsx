@@ -1353,7 +1353,7 @@ function Storefront() {
 
   const business = store.data.business;
   const config = store.data.settings;
-  return <div className="storefront-page" data-template={(config.templateId || "").split("-").pop() || "starter"} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+  return <div className="storefront-page" data-template={(config.templateId || "").split("-").pop() || "starter"} data-font={config.fontFamily ?? "serif"} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor, fontFamily: config.fontFamily === "sans" ? "Arial, sans-serif" : config.fontFamily === "display" ? "Arial Black, sans-serif" : "Georgia, serif" } as React.CSSProperties}>
     {config.showAnnouncement !== false && <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>}
     <header className="storefront-nav">
       <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
@@ -1376,7 +1376,7 @@ function Storefront() {
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
       </section>}
       {config.showAbout !== false && <section id="store-about" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>}
-      {config.showContact !== false && <section id="store-contact" className="store-contact-strip"><div><small>HAVE A QUESTION?</small><h2>Speak with {business.name}</h2><p>Contact the business directly about availability, orders and fulfilment.</p></div><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Browse catalogue <ArrowUpRight size={16} /></Button></section>}
+      {config.showContact !== false && <section id="store-contact" className="store-contact-strip"><div><small>HAVE A QUESTION?</small><h2>Speak with {business.name}</h2><p>Contact the business directly about availability, orders and fulfilment.</p></div><Button variant="dark" onClick={() => { const target = config.showProducts !== false ? "store-products" : config.showAbout !== false ? "store-about" : null; if (target) document.getElementById(target)?.scrollIntoView({ behavior: "smooth" }); else window.scrollTo({ top: 0, behavior: "smooth" }); }}>{config.showProducts !== false ? "Browse catalogue" : config.showAbout !== false ? "Read our story" : "Back to top"} <ArrowUpRight size={16} /></Button></section>}
     </main>
     <footer className="store-footer"><strong>{business.name}</strong><span>{config.footerNote || "Orders are managed directly by this business."}</span><span>Powered by NaijaShop</span></footer>
     {variantProduct && <div className="checkout-overlay" onClick={() => setVariantProductId(null)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
