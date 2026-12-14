@@ -57,6 +57,13 @@
       "when": 1797265000000,
       "tag": "0007_subscriptions_entitlements",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797266000000,
+      "tag": "0008_product_options_weight",
+      "breakpoints": true
     }
   ]
 }
