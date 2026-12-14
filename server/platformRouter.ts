@@ -57,28 +57,6 @@ export const businessRouter = router({
     const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
     return business;
   }),
-  update: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(),
-    name: z.string().trim().min(2).max(160),
-    businessType: z.string().trim().max(120).optional().nullable(),
-    timezone: z.string().trim().min(2).max(64),
-    currency: z.literal("NGN"),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
-    try { new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date()); }
-    catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
-    const [updated] = await db.update(businesses).set({
-      name: input.name, businessType: input.businessType?.trim() || null,
-      timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
-    }).where(eq(businesses.id, input.businessId)).returning();
-    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
-    await db.insert(auditLogs).values({
-      businessId: input.businessId, actorUserId: ctx.user.id,
-      action: "business.profile_updated", entityType: "business", entityId: String(input.businessId),
-      metadata: { name: updated.name, businessType: updated.businessType, timezone: updated.timezone, currency: updated.currency },
-    });
-    return updated;
-  }),
 });
 
 export const productRouter = router({
@@ -90,7 +68,20 @@ export const productRouter = router({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(180),
     sku: z.string().trim().max(80).optional(), category: z.string().trim().max(120).optional(),
     description: z.string().max(10000).optional(), price: z.number().finite().nonnegative().max(9999999999),
-    stockQuantity: z.number().int().min(0).max(100000000).default(0), images: z.array(z.string().url()).max(12).default([]),
+    stockQuantity: z.number().int().min(0).max(100000000).default(0),
+    weightGrams: z.number().int().min(100).max(2000).refine(value => value % 50 === 0, "Weight must use 50g increments.").default(500),
+    options: z.array(z.object({
+      name: z.string().trim().min(1).max(40),
+      values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+    })).max(10).default([]).superRefine((groups, ctx) => {
+      const names = groups.map(group => group.name.toLowerCase());
+      if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Option group names must be unique." });
+      groups.forEach((group, index) => {
+        const values = group.values.map(value => value.toLowerCase());
+        if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
+      });
+    }),
+    images: z.array(z.string().url()).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -104,7 +95,7 @@ export const productRouter = router({
     const inserted = await db.insert(products).values({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
-      images: input.images, status: input.status,
+      weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
     }).returning({ id: products.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
@@ -180,14 +171,15 @@ export const orderRouter = router({
     items: z.array(z.object({
       productId: z.number().int().positive(),
       quantity: z.number().int().min(1).max(100000),
+      options: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(60)).optional(),
     })).min(1).max(100),
     deliveryFee: z.number().finite().nonnegative().max(9999999999).default(0),
     channel: z.enum(["dashboard", "storefront", "whatsapp", "instagram", "other"]).default("dashboard"),
     notes: z.string().max(10000).optional(),
   }).superRefine((value, ctx) => {
-    const ids = value.items.map(item => item.productId);
-    if (new Set(ids).size !== ids.length) {
-      ctx.addIssue({ code: "custom", message: "Add each product once and change its quantity instead of duplicating it.", path: ["items"] });
+    const keys = value.items.map(item => item.productId + ":" + JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))));
+    if (new Set(keys).size !== keys.length) {
+      ctx.addIssue({ code: "custom", message: "Add each product option combination once and change its quantity instead of duplicating it.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -200,13 +192,15 @@ export const orderRouter = router({
     const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const deliveryFeeCents = Math.round(input.deliveryFee * 100);
     const createdId = await db.transaction(async tx => {
+      const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
+        options: products.options,
       }).from(products).where(and(
         eq(products.businessId, input.businessId),
-        inArray(products.id, input.items.map(item => item.productId)),
+        inArray(products.id, uniqueProductIds),
       ));
-      if (productRows.length !== input.items.length) {
+      if (productRows.length !== uniqueProductIds.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products do not belong to this business or no longer exist." });
       }
       let snapshots: ReturnType<typeof buildOrderLineSnapshots>["items"];
