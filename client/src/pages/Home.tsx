@@ -254,14 +254,66 @@ function OverviewView({ onChange }: { onChange: (name: string) => void }) {
   return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">MONDAY, 08 DECEMBER 2026</span><h2>Good morning, Tayo <span>✦</span></h2><p>Here’s the shape of your business today.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={orders} onFulfill={handleFulfill} /></div>;
 }
 
-function ProductsView() {
-  const [products, setProducts] = useState(demoProducts);
-  const [query, setQuery] = useState("");
-  const filtered = products.filter(product => product.name.toLowerCase().includes(query.toLowerCase()) || product.category.toLowerCase().includes(query.toLowerCase()));
-  const addProduct = () => setProducts([...products, { id: `new-${products.length}`, name: "New product draft", category: "Uncategorised", price: 25000, stock: 12, image: "/assets/solemate-sneaker.webp", accent: "#f1ede8", status: "In stock", sku: `SM-NEW-${products.length}` }]);
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div><Button variant="coral" onClick={addProduct}><Plus size={15} /> Add product</Button></div><div className="subview-stats"><div><span>Total products</span><strong>{products.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{products.filter(p => p.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>₦4.7m</strong></div><div><span>Last synced</span><strong>2 mins ago</strong></div></div><div className="toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products" /></div><button className="filter-btn"><Filter size={15} /> Filters</button><button className="filter-btn">All categories <ChevronDown size={14} /></button></div><div className="product-table panel"><div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>{filtered.map(product => <div className="product-row" key={product.id}><div className="product-name-cell"><div className="table-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{product.category}</span></div></div><span className="mono">{product.sku}</span><strong>{formatNaira(product.price)}</strong><span className={product.stock < 10 ? "coral-text" : ""}>{product.stock} units</span><Pill tone={product.status === "Low stock" ? "coral" : "green"}><span className="status-dot" /> {product.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
-}
+function ProductsView({ businessId }: { businessId?: number }) {
+  const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [demoItems, setDemoItems] = useState(demoProducts);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [sku, setSku] = useState("");
+  const [category, setCategory] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("0");
+  const [error, setError] = useState("");
+  const create = trpc.products.create.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.products.list.invalidate({ businessId });
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const stored: Product[] = (query.data ?? []).map(item => ({
+    id: String(item.id), name: item.name, category: item.category ?? "Uncategorised",
+    price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "/assets/solemate-sneaker.webp",
+    accent: "#f1ede8", status: item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
+    sku: item.sku ?? "—",
+  }));
+  const items = businessId ? stored : demoItems;
+  const filtered = items.filter(item => item.name.toLowerCase().includes(search.toLowerCase()) || item.category.toLowerCase().includes(search.toLowerCase()));
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!businessId) return;
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), images: [], status: "active" });
+  };
+  const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div>
+      <Button variant="coral" onClick={() => businessId ? setOpen(value => !value) : addDemo()}><Plus size={15} /> Add product</Button>
+    </div>
+    {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <label>Product name<input required maxLength={180} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>SKU<input maxLength={80} value={sku} onChange={event => setSku(event.target.value)} /></label>
+      <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
+      <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </form>}
+    <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
+    <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
+    <div className="product-table panel">
+      <div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>
+      {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
+        <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
+        <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+      </div>)}
+      {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
+    </div>
+  </div>;
+}
 function OrdersView() {
   const [orders, setOrders] = useState(readOrders());
   const process = (id: string) => { const next = orders.map(o => o.id === id ? { ...o, status: o.status === "Paid" ? "Processing" as const : o.status } : o); setOrders(next); saveOrders(next); };
