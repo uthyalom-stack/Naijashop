@@ -397,20 +397,88 @@ function BillingView() {
   return <div className="subview billing-view"><div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan, usage and paid add-ons — in one place.</p></div><Pill tone="green"><span className="status-dot" /> Active</Pill></div><div className="billing-layout"><div className="panel current-plan-card"><div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current}</h3><p>{plans.find(p => p.id === current)?.description}</p></div><div className="plan-price">{plans.find(p => p.id === current)?.price}<small>/ month</small></div></div><div className="plan-progress"><div><span>Product limit</span><strong>{current === "FREE" ? "12 / 15" : current === "GROWTH" ? "86 / 250" : "86 / ∞"}</strong></div><div className="usage-bar"><i style={{ width: current === "FREE" ? "80%" : current === "GROWTH" ? "34%" : "14%" }} /></div></div><div className="plan-features">{plans.find(p => p.id === current)?.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div><Button variant="coral" onClick={() => setShowPlans(!showPlans)}>{showPlans ? "Close plan selector" : "Change plan"} <ChevronDown size={15} /></Button></div><div className="panel invoice-panel"><div className="panel-heading"><div><small className="eyebrow">BILLING HISTORY</small><h3>Recent invoices</h3></div><button className="text-btn">See all <ArrowUpRight size={13} /></button></div>{["Dec 01, 2026", "Nov 01, 2026", "Oct 01, 2026"].map((date, i) => <div className="invoice-row" key={date}><div className="invoice-icon"><ReceiptText size={15} /></div><div><strong>{current} plan</strong><span>{date}</span></div><strong>{plans.find(p => p.id === current)?.price}</strong><Pill tone="green">Paid</Pill><button><ExternalLink size={14} /></button></div>)}</div></div>{showPlans && <div className="plan-selector">{plans.map(plan => <button key={plan.id} className={plan.id === current ? "selected" : ""} onClick={() => changePlan(plan.id)}><div><span>{plan.id}</span><strong>{plan.price}<small>/mo</small></strong></div><p>{plan.description}</p>{plan.id === current ? <Pill tone="green">Current plan</Pill> : <ChevronRight size={16} />}</button>)}</div>}</div>;
 }
 
-function IndustryToolsView() {
+function AppointmentsView({ businessId }: { businessId: number }) {
+  const servicesQuery = trpc.services.list.useQuery({ businessId });
+  const bookingsQuery = trpc.bookings.list.useQuery({ businessId });
+  const utils = trpc.useUtils();
+  const [serviceOpen, setServiceOpen] = useState(false);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [serviceName, setServiceName] = useState("");
+  const [serviceDuration, setServiceDuration] = useState("60");
+  const [servicePrice, setServicePrice] = useState("");
+  const [selectedService, setSelectedService] = useState("");
+  const [date, setDate] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10); });
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("10:00");
+  const [serviceError, setServiceError] = useState("");
+  const [bookingError, setBookingError] = useState("");
+  const services = servicesQuery.data ?? [];
+  const bookings = bookingsQuery.data ?? [];
+  const serviceCreate = trpc.services.create.useMutation({
+    onSuccess: async () => { await utils.services.list.invalidate({ businessId }); setServiceOpen(false); setServiceName(""); setServicePrice(""); setServiceDuration("60"); setServiceError(""); },
+    onError: error => setServiceError(error.message),
+  });
+  const bookingCreate = trpc.bookings.create.useMutation({
+    onSuccess: async () => { await utils.bookings.list.invalidate({ businessId }); setBookingOpen(false); setBookingError(""); },
+    onError: error => setBookingError(error.message),
+  });
+  const submitService = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    serviceCreate.mutate({ businessId, name: serviceName.trim(), durationMinutes: Number(serviceDuration), price: Number(servicePrice) });
+  };
+  const submitBooking = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const startsAt = new Date(date + "T" + startTime);
+    const endsAt = new Date(date + "T" + endTime);
+    bookingCreate.mutate({ businessId, serviceId: selectedService ? Number(selectedService) : undefined, startsAt, endsAt });
+  };
+  return <div className="appointments-view">
+    <div className="subview-head"><div><span className="eyebrow">SERVICE OPERATIONS</span><h2>Appointments</h2><p>Manage service times and bookings from your saved business records.</p></div><Pill tone="green"><span className="status-dot" /> Live records</Pill></div>
+    <div className="subview-stats"><div><span>Services</span><strong>{services.length}</strong></div><div><span>Bookings</span><strong>{bookings.length}</strong></div><div><span>Upcoming</span><strong>{bookings.filter(item => item.startsAt > new Date() && item.status !== "cancelled").length}</strong></div><div><span>Data source</span><strong>Database</strong></div></div>
+    <div className="appointments-columns">
+      <section className="panel appointment-panel">
+        <div className="panel-heading"><div><small className="eyebrow">SERVICE MENU</small><h3>Your services</h3></div><Button variant="secondary" onClick={() => setServiceOpen(value => !value)}><Plus size={14} /> Add service</Button></div>
+        {serviceOpen && <form className="inline-create-form" onSubmit={submitService}>
+          <label>Service name<input required value={serviceName} onChange={event => setServiceName(event.target.value)} /></label>
+          <label>Duration (minutes)<input type="number" min="5" max="1440" required value={serviceDuration} onChange={event => setServiceDuration(event.target.value)} /></label>
+          <label>Price (₦)<input type="number" min="0" step="0.01" required value={servicePrice} onChange={event => setServicePrice(event.target.value)} /></label>
+          {serviceError && <p className="form-error">{serviceError}</p>}
+          <div className="form-actions"><Button type="submit" variant="coral" disabled={serviceCreate.isPending}>{serviceCreate.isPending ? "Saving…" : "Save service"}</Button></div>
+        </form>}
+        {servicesQuery.isLoading ? <div className="empty-state">Loading services…</div> : services.map(service => <div className="appointment-service-row" key={service.id}><div><strong>{service.name}</strong><span>{service.durationMinutes} minutes</span></div><strong>{formatNaira(Number(service.price))}</strong></div>)}
+        {!servicesQuery.isLoading && services.length === 0 && <div className="empty-state">No services yet. Add the services your business offers.</div>}
+      </section>
+      <section className="panel appointment-panel">
+        <div className="panel-heading"><div><small className="eyebrow">BOOKING CALENDAR</small><h3>Upcoming bookings</h3></div><Button variant="coral" onClick={() => setBookingOpen(value => !value)}><Plus size={14} /> New booking</Button></div>
+        {bookingOpen && <form className="inline-create-form" onSubmit={submitBooking}>
+          <label>Service<select value={selectedService} onChange={event => setSelectedService(event.target.value)}><option value="">No service selected</option>{services.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+          <label>Date<input type="date" required value={date} onChange={event => setDate(event.target.value)} /></label>
+          <label>Starts<input type="time" required value={startTime} onChange={event => setStartTime(event.target.value)} /></label>
+          <label>Ends<input type="time" required value={endTime} onChange={event => setEndTime(event.target.value)} /></label>
+          {bookingError && <p className="form-error">{bookingError}</p>}
+          <div className="form-actions"><Button type="submit" variant="coral" disabled={bookingCreate.isPending}>{bookingCreate.isPending ? "Saving…" : "Save booking"}</Button></div>
+        </form>}
+        {bookingsQuery.isLoading ? <div className="empty-state">Loading bookings…</div> : bookings.slice(0,8).map(booking => <div className="appointment-booking-row" key={booking.id}><div><strong>{booking.bookingNumber}</strong><span>{new Date(booking.startsAt).toLocaleString("en-NG")}</span></div><Pill>{booking.status}</Pill></div>)}
+        {!bookingsQuery.isLoading && bookings.length === 0 && <div className="empty-state">No bookings yet. Add a booking to start the calendar.</div>}
+      </section>
+    </div>
+  </div>;
+}
+
+function IndustryToolsView({ businessId }: { businessId?: number }) {
   const industry = getIndustry(readIndustry());
   const [activeModule, setActiveModule] = useState(industry.modules[0]);
   const moduleCopy: Record<string, { eyebrow: string; title: string; text: string; rows: string[] }> = {
-    Appointments: { eyebrow: "SERVICE OPERATIONS", title: "Keep the calendar moving.", text: "Manage availability, service durations and reminders without losing the customer context.", rows: ["Today · 9 bookings", "2 staff members available", "3 reminders to send"] },
-    Menu: { eyebrow: "FOOD OPERATIONS", title: "A menu that works as hard as the kitchen.", text: "Organise menus, options, opening hours and pickup or delivery orders in one view.", rows: ["Lunch menu · 18 items", "4 pickup orders today", "2 table enquiries"] },
-    "Property listings": { eyebrow: "PROPERTY OPERATIONS", title: "Turn enquiries into viewings.", text: "Keep listings, specifications, agents and viewing appointments connected to every lead.", rows: ["14 active listings", "5 viewing requests", "3 agents online"] },
-    Rooms: { eyebrow: "HOSPITALITY OPERATIONS", title: "Know what is available tonight.", text: "Manage rooms, availability, reservations and guest requests from the same operating layer.", rows: ["18 rooms available", "6 reservations today", "2 guest requests"] },
-    Projects: { eyebrow: "PROJECT OPERATIONS", title: "Make every brief feel organised.", text: "Track client enquiries, quotes, project stages and delivery without losing the creative thread.", rows: ["8 active projects", "4 enquiries to qualify", "2 quotes awaiting approval"] },
+    Appointments: { eyebrow: "SERVICE OPERATIONS", title: "Keep the calendar moving.", text: "Manage availability, service durations and reminders without losing the customer context.", rows: ["Create services", "Schedule bookings", "Keep customer history connected"] },
+    Menu: { eyebrow: "FOOD OPERATIONS", title: "A menu that works as hard as the kitchen.", text: "Organise menus, options, opening hours and pickup or delivery orders in one view.", rows: ["Menu and item management", "Pickup and delivery orders", "Opening hours and availability"] },
+    "Property listings": { eyebrow: "PROPERTY OPERATIONS", title: "Turn enquiries into viewings.", text: "Keep listings, specifications, agents and viewing appointments connected to every lead.", rows: ["Property catalogue", "Viewing requests", "Agent assignment"] },
+    Rooms: { eyebrow: "HOSPITALITY OPERATIONS", title: "Know what is available tonight.", text: "Manage rooms, availability, reservations and guest requests from the same operating layer.", rows: ["Room inventory", "Guest reservations", "Availability calendar"] },
+    Projects: { eyebrow: "PROJECT OPERATIONS", title: "Make every brief feel organised.", text: "Track client enquiries, quotes, project stages and delivery without losing the creative thread.", rows: ["Project pipeline", "Quotes and approvals", "Client communication"] },
   };
-  const copy = moduleCopy[activeModule] || { eyebrow: "BUSINESS OPERATIONS", title: `A control room for ${industry.name.toLowerCase()}.`, text: "Industry-aware modules keep the workflows that matter visible, without forcing every business into the same dashboard.", rows: [`${industry.modules.length} active modules`, "12 records need attention", "2 team members online"] };
-  return <div className="subview industry-tools-view"><div className="subview-head"><div><span className="eyebrow">{industry.group.toUpperCase()} / {industry.name.toUpperCase()}</span><h2>{copy.title}</h2><p>{copy.text}</p></div><Pill tone="green"><span className="status-dot" /> Industry mode active</Pill></div><div className="industry-tools-grid"><div className="panel industry-module-list"><div className="panel-heading"><div><small className="eyebrow">YOUR MODULES</small><h3>Built for {industry.name.toLowerCase()}</h3></div><Settings2 size={15} /></div>{industry.modules.map(module => <button key={module} className={module === activeModule ? "active" : ""} onClick={() => setActiveModule(module)}><span className="module-icon"><Sparkles size={13} /></span><span>{module}</span><ChevronRight size={14} /></button>)}<div className="module-note"><LockKeyhole size={13} /> Switch industries without losing your products, customers or records.</div></div><div className="panel industry-module-stage"><div className="industry-stage-art"><div className="stage-orbit orbit-one" /><div className="stage-orbit orbit-two" /><Sparkles size={26} /></div><span className="eyebrow">{copy.eyebrow}</span><h3>{copy.title}</h3><p>{copy.text}</p><div className="industry-rows">{copy.rows.map(row => <div key={row}><Check size={13} /><span>{row}</span><ArrowUpRight size={13} /></div>)}</div><Button variant="coral"><Plus size={14} /> Create {activeModule.toLowerCase().replace(" and ", " ")}</Button></div><div className="panel industry-profile"><small className="eyebrow">BUSINESS PROFILE</small><div className="industry-profile-mark">{industry.name.slice(0, 1)}</div><h3>{industry.name}</h3><p>{industry.subcategories.slice(0, 3).join(" · ")}</p><Button variant="secondary"><Settings2 size={14} /> Edit business type</Button><div className="industry-profile-foot"><span>Website template</span><strong>{industryTemplates.find(template => template.industryId === industry.id)?.name || "Your starting point"}</strong></div></div></div></div>;
+  const copy = moduleCopy[activeModule] || { eyebrow: "BUSINESS OPERATIONS", title: "A control room for " + industry.name.toLowerCase() + ".", text: "Industry-aware modules keep the workflows that matter visible, without forcing every business into the same dashboard.", rows: ["Your records stay connected", "Workflows match your industry", "More modules are being added"] };
+  if (businessId && activeModule === "Appointments") return <AppointmentsView businessId={businessId} />;
+  return <div className="subview industry-tools-view"><div className="subview-head"><div><span className="eyebrow">{industry.group.toUpperCase()} / {industry.name.toUpperCase()}</span><h2>{copy.title}</h2><p>{copy.text}</p></div><Pill tone="green"><span className="status-dot" /> Industry mode active</Pill></div><div className="industry-tools-grid"><div className="panel industry-module-list"><div className="panel-heading"><div><small className="eyebrow">YOUR MODULES</small><h3>Built for {industry.name.toLowerCase()}</h3></div><Settings2 size={15} /></div>{industry.modules.map(module => <button key={module} className={module === activeModule ? "active" : ""} onClick={() => setActiveModule(module)}><span className="module-icon"><Sparkles size={13} /></span><span>{module}</span><ChevronRight size={14} /></button>)}<div className="module-note"><LockKeyhole size={13} /> Your business records remain connected across modules.</div></div><div className="panel industry-module-stage"><div className="industry-stage-art"><div className="stage-orbit orbit-one" /><div className="stage-orbit orbit-two" /><Sparkles size={26} /></div><span className="eyebrow">{copy.eyebrow}</span><h3>{copy.title}</h3><p>{copy.text}</p><div className="industry-rows">{copy.rows.map(row => <div key={row}><Check size={13} /><span>{row}</span><ArrowUpRight size={13} /></div>)}</div><Button variant="coral" onClick={() => setActiveModule(industry.modules.includes("Appointments") ? "Appointments" : activeModule)}><Plus size={14} /> Explore {activeModule.toLowerCase()}</Button></div><div className="panel industry-profile"><small className="eyebrow">BUSINESS PROFILE</small><div className="industry-profile-mark">{industry.name.slice(0, 1)}</div><h3>{industry.name}</h3><p>{industry.subcategories.slice(0, 3).join(" · ")}</p><div className="industry-profile-foot"><span>Website template</span><strong>{industryTemplates.find(template => template.industryId === industry.id)?.name || "Your starting point"}</strong></div></div></div></div>;
 }
-
 function MerchantWorkspace() {
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
@@ -429,7 +497,7 @@ function MerchantWorkspace() {
   const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
   const businessId = business?.id;
   const views: Record<string, React.ReactNode> = {
-    "Industry tools": <IndustryToolsView />,
+    "Industry tools": <IndustryToolsView businessId={businessId} />,
     Overview: <OverviewView onChange={setActive} businessId={businessId} />,
     Storefront: <BuilderView />,
     Products: <ProductsView businessId={businessId} />,

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
@@ -176,6 +176,13 @@ export const bookingRouter = router({
         .where(and(eq(services.id, input.serviceId), eq(services.businessId, input.businessId))).limit(1);
       if (!service) throw new TRPCError({ code: "BAD_REQUEST", message: "Service does not belong to this business." });
     }
+    const [conflict] = await db.select({ id: bookings.id }).from(bookings).where(and(
+      eq(bookings.businessId, input.businessId),
+      lt(bookings.startsAt, input.endsAt),
+      gt(bookings.endsAt, input.startsAt),
+      ne(bookings.status, "cancelled"),
+    )).limit(1);
+    if (conflict) throw new TRPCError({ code: "CONFLICT", message: "This time overlaps an existing booking." });
     const bookingNumber = `BK-${Date.now().toString(36).toUpperCase()}`;
     const inserted = await db.insert(bookings).values({
       businessId: input.businessId, customerId: input.customerId ?? null, serviceId: input.serviceId ?? null,
