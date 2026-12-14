@@ -37,6 +37,8 @@ export const businessMembers = pgTable("businessMembers", {
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
 
+export type ProductOptionGroup = { name: string; values: string[] };
+
 export const products = pgTable("products", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
@@ -46,6 +48,8 @@ export const products = pgTable("products", {
   description: text("description"),
   price: decimal("price", { precision: 12, scale: 2 }).notNull(),
   stockQuantity: integer("stockQuantity").default(0).notNull(),
+  weightGrams: integer("weightGrams").default(500).notNull(),
+  options: jsonb("options").$type<ProductOptionGroup[]>().default([]).notNull(),
   status: varchar("status", { length: 20 }).default("active").notNull(),
   images: jsonb("images").$type<string[]>().notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
