@@ -517,5 +517,69 @@ export const platformAdminRouter = router({
     }).where(eq(subscriptionPlans.id, planId)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
     return updated;
+  }),,
+
+  subscriptions: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      businessId: subscriptions.businessId,
+      businessName: businesses.name,
+      planCode: subscriptionPlans.code,
+      planName: subscriptionPlans.name,
+      status: subscriptions.status,
+      currentPeriodStart: subscriptions.currentPeriodStart,
+      currentPeriodEnd: subscriptions.currentPeriodEnd,
+      updatedAt: subscriptions.updatedAt,
+    }).from(subscriptions)
+      .innerJoin(businesses, eq(subscriptions.businessId, businesses.id))
+      .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+      .orderBy(desc(subscriptions.updatedAt));
+  }),
+  subscriptionRequests: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: subscriptionRequests.id,
+      businessId: subscriptionRequests.businessId,
+      businessName: businesses.name,
+      userId: subscriptionRequests.userId,
+      requestedPlanCode: subscriptionPlans.code,
+      requestedPlanName: subscriptionPlans.name,
+      status: subscriptionRequests.status,
+      note: subscriptionRequests.note,
+      createdAt: subscriptionRequests.createdAt,
+    }).from(subscriptionRequests)
+      .innerJoin(businesses, eq(subscriptionRequests.businessId, businesses.id))
+      .innerJoin(subscriptionPlans, eq(subscriptionRequests.requestedPlanId, subscriptionPlans.id))
+      .orderBy(desc(subscriptionRequests.createdAt));
+  }),
+  reviewSubscriptionRequest: adminProcedure.input(z.object({
+    requestId: z.number().int().positive(),
+    status: z.enum(["approved", "rejected"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [request] = await tx.select().from(subscriptionRequests)
+        .where(eq(subscriptionRequests.id, input.requestId)).limit(1);
+      if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Plan change request not found." });
+      if (request.status !== "new") throw new TRPCError({ code: "CONFLICT", message: "This request has already been reviewed." });
+      if (input.status === "approved") {
+        await tx.insert(subscriptions).values({
+          businessId: request.businessId, planId: request.requestedPlanId, status: "active",
+          currentPeriodStart: new Date(), currentPeriodEnd: null,
+        }).onConflictDoUpdate({
+          target: subscriptions.businessId,
+          set: { planId: request.requestedPlanId, status: "active", currentPeriodStart: new Date(), currentPeriodEnd: null, updatedAt: new Date() },
+        });
+      }
+      await tx.update(subscriptionRequests).set({
+        status: input.status, reviewedBy: ctx.user.id, reviewedAt: new Date(),
+      }).where(eq(subscriptionRequests.id, request.id));
+      await tx.insert(auditLogs).values({
+        businessId: request.businessId, actorUserId: ctx.user.id,
+        action: "subscription.request_reviewed", entityType: "subscription_request",
+        entityId: String(request.id), metadata: { status: input.status, planId: request.requestedPlanId },
+      });
+      return { success: true, status: input.status };
+    });
   }),
 });
