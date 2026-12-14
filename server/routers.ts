@@ -2,6 +2,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { assistantRouter } from "./assistantRouter";
 import { paymentRouter } from "./paymentRouter";
 import { storefrontRouter } from "./storefrontRouter";
+import { subscriptionRouter } from "./subscriptionRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -37,6 +38,7 @@ export const appRouter = router({
   inventory: inventoryRouter,
   payments: paymentRouter,
   storefront: storefrontRouter,
+  billing: subscriptionRouter,
   onboarding: onboardingRouter,
   platformAdmin: platformAdminRouter,
   assistant: assistantRouter,
