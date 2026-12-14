@@ -325,6 +325,87 @@ export const storefrontRevisions = pgTable("storefrontRevisions", {
   businessCreatedIdx: index("storefront_revisions_business_created_idx").on(t.businessId, t.createdAt),
 }));
 
+
+export type ShipbubbleAddress = {
+  name: string; email: string; phone: string; address: string;
+  formattedAddress?: string; city?: string; state?: string; postalCode?: string;
+  country: "Nigeria"; addressCode: number;
+};
+export type ShipbubbleDimension = { length: number; width: number; height: number };
+
+export const deliveryAccounts = pgTable("deliveryAccounts", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 24 }).default("shipbubble").notNull(),
+  encryptedApiKey: text("encryptedApiKey").notNull(),
+  mode: varchar("mode", { length: 12 }).notNull(),
+  senderAddress: jsonb("senderAddress").$type<ShipbubbleAddress>().notNull(),
+  packageCategoryId: integer("packageCategoryId").notNull(),
+  packageDimension: jsonb("packageDimension").$type<ShipbubbleDimension>().notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({ businessUnique: uniqueIndex("delivery_accounts_business_unique").on(t.businessId) }));
+
+export const deliveryAddresses = pgTable("deliveryAddresses", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  addressHash: varchar("addressHash", { length: 64 }).notNull(),
+  addressCode: integer("addressCode").notNull(),
+  details: jsonb("details").$type<ShipbubbleAddress>().notNull(),
+  validatedAt: timestamp("validatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessAddressUnique: uniqueIndex("delivery_addresses_business_hash_unique").on(t.businessId, t.addressHash),
+}));
+
+export const deliveryQuotes = pgTable("deliveryQuotes", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  orderId: integer("orderId").references(() => orders.id, { onDelete: "set null" }),
+  requestToken: varchar("requestToken", { length: 256 }).notNull(),
+  receiverAddressCode: integer("receiverAddressCode").notNull(),
+  shippingAddress: jsonb("shippingAddress").$type<ShipbubbleAddress>().notNull(),
+  courierId: varchar("courierId", { length: 80 }).notNull(),
+  serviceCode: varchar("serviceCode", { length: 80 }).notNull(),
+  courierName: varchar("courierName", { length: 140 }).notNull(),
+  serviceType: varchar("serviceType", { length: 16 }).notNull(),
+  rateCardAmount: decimal("rateCardAmount", { precision: 12, scale: 2 }).notNull(),
+  walletAmount: decimal("walletAmount", { precision: 12, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
+  pickupEta: text("pickupEta"),
+  deliveryEta: text("deliveryEta"),
+  trackingLevel: integer("trackingLevel"),
+  packageWeightGrams: integer("packageWeightGrams").notNull(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  status: varchar("status", { length: 16 }).default("offered").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("delivery_quotes_business_created_idx").on(t.businessId, t.createdAt),
+  orderIdx: index("delivery_quotes_order_idx").on(t.orderId),
+}));
+
+export const shipments = pgTable("shipments", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  orderId: integer("orderId").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  quoteId: integer("quoteId").notNull().references(() => deliveryQuotes.id, { onDelete: "restrict" }),
+  providerOrderId: varchar("providerOrderId", { length: 80 }).notNull(),
+  courierName: varchar("courierName", { length: 140 }).notNull(),
+  trackingCode: varchar("trackingCode", { length: 120 }),
+  trackingUrl: text("trackingUrl"),
+  waybillUrl: text("waybillUrl"),
+  status: varchar("status", { length: 24 }).default("pending").notNull(),
+  shippingFee: decimal("shippingFee", { precision: 12, scale: 2 }).notNull(),
+  events: jsonb("events").$type<Array<{ status: string; datetime: string; location?: string; message?: string }>>().default([]).notNull(),
+  lastSyncedAt: timestamp("lastSyncedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  orderUnique: uniqueIndex("shipments_order_unique").on(t.orderId),
+  providerOrderUnique: uniqueIndex("shipments_provider_order_unique").on(t.providerOrderId),
+  businessCreatedIdx: index("shipments_business_created_idx").on(t.businessId, t.createdAt),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Business = typeof businesses.$inferSelect;
