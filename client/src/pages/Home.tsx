@@ -355,6 +355,27 @@ function OrdersView({ businessId }: { businessId?: number }) {
     },
     onError: mutationError => setError(mutationError.message),
   });
+  const updateStatus = trpc.orders.updateStatus.useMutation({
+    onSuccess: async () => {
+      if (businessId) {
+        await Promise.all([
+          utils.orders.list.invalidate({ businessId }),
+          utils.products.list.invalidate({ businessId }),
+          utils.inventory.history.invalidate({ businessId }),
+        ]);
+      }
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const nextStatuses: Record<string, string[]> = {
+    pending: ["confirmed", "processing", "cancelled"],
+    confirmed: ["processing", "cancelled"],
+    processing: ["shipped", "delivered", "cancelled"],
+    shipped: ["delivered"],
+    delivered: [],
+    cancelled: [],
+  };
   const addItem = () => {
     const productId = Number(selectedProductId), amount = Number(quantity);
     if (!productId || !Number.isInteger(amount) || amount < 1) return;
@@ -400,7 +421,9 @@ function OrdersView({ businessId }: { businessId?: number }) {
         <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
         <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
         <span>{order.items.length ? order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}</span>
-        <strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+        <strong>{formatNaira(Number(order.total))}</strong>
+        <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>
+        <button className="row-more"><MoreHorizontal size={16} /></button>
       </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>)}
