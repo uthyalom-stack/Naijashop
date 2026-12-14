@@ -104,6 +104,18 @@ export const bookings = mysqlTable("bookings", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, t => ({ businessIdx: index("bookings_business_idx").on(t.businessId), scheduleIdx: index("bookings_business_schedule_idx").on(t.businessId, t.startsAt), numberUnique: uniqueIndex("bookings_business_number_unique").on(t.businessId, t.bookingNumber) }));
 
+export const onboardingRequests = mysqlTable("onboardingRequests", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  businessName: varchar("businessName", { length: 160 }).notNull(),
+  industryId: varchar("industryId", { length: 80 }).notNull(),
+  businessType: varchar("businessType", { length: 120 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  setupMode: mysqlEnum("setupMode", ["self_service", "assisted"]).notNull(),
+  status: mysqlEnum("status", ["new", "reviewing", "approved", "rejected"]).default("new").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => ({ userIdx: index("onboarding_requests_user_idx").on(t.userId), statusIdx: index("onboarding_requests_status_idx").on(t.status) }));
+
 export const auditLogs = mysqlTable("auditLogs", {
   id: int("id").autoincrement().primaryKey(),
   businessId: int("businessId").references(() => businesses.id, { onDelete: "cascade" }),

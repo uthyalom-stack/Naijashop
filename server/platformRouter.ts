@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { auditLogs, businesses, businessMembers, bookings, customers, orders, products, services } from "../drizzle/schema";
+import { auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
 import { protectedProcedure, router } from "./_core/trpc";
 
@@ -186,5 +186,50 @@ export const bookingRouter = router({
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "booking.created", entityType: "booking", entityId: String(id) });
     const [booking] = await db.select().from(bookings).where(eq(bookings.id, id)).limit(1);
     return booking;
+  }),
+});
+
+
+export const onboardingRouter = router({
+  submit: protectedProcedure.input(z.object({
+    businessName: z.string().trim().min(2).max(160),
+    industryId: z.string().trim().min(2).max(80),
+    businessType: z.string().trim().max(120).optional(),
+    contactEmail: z.string().trim().email().max(320).optional(),
+    setupMode: z.enum(["self_service", "assisted"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    if (input.setupMode === "assisted") {
+      const inserted = await db.insert(onboardingRequests).values({
+        userId: ctx.user.id,
+        businessName: input.businessName,
+        industryId: input.industryId,
+        businessType: input.businessType ?? null,
+        contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+        setupMode: "assisted",
+      }).$returningId();
+      const id = inserted[0]?.id;
+      if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your assisted setup request could not be saved." });
+      return { mode: "assisted" as const, requestId: id };
+    }
+
+    const slug = `${slugify(input.businessName) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
+    const inserted = await db.insert(businesses).values({
+      ownerUserId: ctx.user.id,
+      name: input.businessName,
+      slug,
+      industryId: input.industryId,
+      businessType: input.businessType ?? null,
+      currency: "NGN",
+      timezone: "Africa/Lagos",
+    }).$returningId();
+    const id = inserted[0]?.id;
+    if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
+    await db.insert(auditLogs).values({
+      businessId: id, actorUserId: ctx.user.id, action: "business.created",
+      entityType: "business", entityId: String(id),
+    });
+    const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
+    return { mode: "self_service" as const, business };
   }),
 });
