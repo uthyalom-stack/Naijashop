@@ -1,7 +1,7 @@
-import { and, count, eq, gt, lt, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, gt, lt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
@@ -11,7 +11,7 @@ async function database() {
   return db;
 }
 
-async function assertBusinessAccess(businessId: number, userId: number, write = false) {
+export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
   const [owned] = await db.select({ id: businesses.id }).from(businesses)
     .where(and(eq(businesses.id, businessId), eq(businesses.ownerUserId, userId))).limit(1);
@@ -250,13 +250,38 @@ export const platformAdminRouter = router({
     const [productCount] = await db.select({ value: count() }).from(products);
     const [orderCount] = await db.select({ value: count() }).from(orders);
     const [requestCount] = await db.select({ value: count() }).from(onboardingRequests);
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [usage] = await db.select({
+      requests: count(),
+      totalTokens: sql<number>`COALESCE(SUM(${aiUsage.totalTokens}), 0)::int`,
+    }).from(aiUsage).where(gte(aiUsage.createdAt, thirtyDaysAgo));
     return {
       businesses: businessCount?.value ?? 0,
       activeBusinesses: activeBusinessCount?.value ?? 0,
       products: productCount?.value ?? 0,
       orders: orderCount?.value ?? 0,
       onboardingRequests: requestCount?.value ?? 0,
+      aiRequestsLast30Days: usage?.requests ?? 0,
+      aiTokensLast30Days: usage?.totalTokens ?? 0,
     };
+  }),
+  aiUsage: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      businessId: aiUsage.businessId,
+      businessName: businesses.name,
+      userId: aiUsage.userId,
+      feature: aiUsage.feature,
+      model: aiUsage.model,
+      inputTokens: aiUsage.inputTokens,
+      outputTokens: aiUsage.outputTokens,
+      totalTokens: aiUsage.totalTokens,
+      units: aiUsage.units,
+      createdAt: aiUsage.createdAt,
+    }).from(aiUsage)
+      .innerJoin(businesses, eq(aiUsage.businessId, businesses.id))
+      .orderBy(desc(aiUsage.createdAt))
+      .limit(100);
   }),
   businesses: adminProcedure.query(async () => {
     const db = await database();

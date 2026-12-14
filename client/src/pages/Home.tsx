@@ -47,7 +47,6 @@ import { trpc } from "@/lib/trpc";
 import AuthPage from "@/components/AuthPage";
 import {
   addDemoOrder,
-  askAssistant,
   demoProducts,
   formatNaira,
   getIndustry,
@@ -378,12 +377,88 @@ function BuilderView() {
 function MonitorIcon() { return <span className="monitor-icon" />; }
 function PhoneIcon() { return <span className="phone-icon" />; }
 
-function AssistantView() {
+type AssistantMessage = {
+  role: "assistant" | "user";
+  text: string;
+  sources?: string[];
+};
+
+function AssistantView({ businessId, businessName }: { businessId?: number; businessName?: string }) {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([{ role: "assistant", text: "Morning, Tayo. I’m across SoleMate’s products, orders and policies. What would you like to know?" }]);
-  const ask = (text = question) => { if (!text.trim()) return; setMessages([...messages, { role: "user", text }, { role: "assistant", text: askAssistant(text) }]); setQuestion(""); };
-  const prompts = ["How much did I sell today?", "Which products are running low?", "Show my best-selling products.", "Write a promotional message"];
-  return <div className="assistant-view"><div className="subview-head"><div><span className="eyebrow">NAIJA AI</span><h2>Your business, in plain English.</h2><p>Answers are grounded in your records. Actions always wait for your say-so.</p></div><Pill tone="blue"><Sparkles size={12} /> Business context on</Pill></div><div className="assistant-layout"><div className="assistant-chat panel"><div className="chat-head"><div className="ai-avatar"><Sparkles size={16} /></div><div><strong>Naija AI</strong><span>Grounded in SoleMate · Updated 2 mins ago</span></div><span className="chat-live"><i /> Ready</span></div><div className="chat-messages">{messages.map((message, i) => <div key={i} className={`message ${message.role}`}><div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "TO"}</div><div><p>{message.text}</p>{message.role === "assistant" && i > 0 && <span className="source-tag"><FileText size={11} /> Based on orders & inventory</span>}</div></div>)}</div><div className="quick-prompts">{prompts.map(prompt => <button key={prompt} onClick={() => ask(prompt)}>{prompt}</button>)}</div><form className="chat-input" onSubmit={e => { e.preventDefault(); ask(); }}><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask about your business..." /><button type="submit"><Send size={16} /></button></form><small className="chat-disclaimer"><LockKeyhole size={11} /> Naija AI can suggest actions. You approve before anything changes.</small></div><div className="assistant-side"><div className="panel context-panel"><div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What I can see</h3></div><Settings2 size={15} /></div>{["Products & inventory", "Orders & revenue", "Delivery policy", "Business profile"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}</div><div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Need a nudge?</h3><p>I can draft a restock list or a customer message. You’ll review it before it goes anywhere.</p><Button variant="secondary" onClick={() => ask("Write a promotional message")}>Try a safe action <ArrowUpRight size={14} /></Button></div></div></div></div>;
+  const [messages, setMessages] = useState<AssistantMessage[]>([]);
+  const askMutation = trpc.assistant.ask.useMutation();
+
+  useEffect(() => {
+    setMessages([{
+      role: "assistant",
+      text: businessName
+        ? `I’m ready to help with ${businessName}. I’ll answer from its saved products, orders, customers, services and bookings. I won’t change records or send messages.`
+        : "Choose a business to start asking questions about its records.",
+    }]);
+  }, [businessId, businessName]);
+
+  const ask = async (text = question) => {
+    const prompt = text.trim();
+    if (!prompt || !businessId || askMutation.isPending) return;
+    setQuestion("");
+    setMessages(previous => [...previous, { role: "user", text: prompt }]);
+    try {
+      const result = await askMutation.mutateAsync({ businessId, question: prompt });
+      setMessages(previous => [...previous, {
+        role: "assistant",
+        text: result.answer,
+        sources: result.sources,
+      }]);
+    } catch (error) {
+      setMessages(previous => [...previous, {
+        role: "assistant",
+        text: error instanceof Error ? error.message : "Naija AI is temporarily unavailable. Try again shortly.",
+      }]);
+    }
+  };
+
+  const prompts = [
+    "How much paid revenue came in today?",
+    "Which products are low in stock?",
+    "What orders are still pending?",
+    "Draft a promotion using my products",
+  ];
+
+  return <div className="assistant-view">
+    <div className="subview-head">
+      <div><span className="eyebrow">NAIJA AI</span><h2>Your business, in plain English.</h2><p>Answers are generated from this business’s records. Nothing changes unless you take a separate action.</p></div>
+      <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
+    </div>
+    <div className="assistant-layout">
+      <div className="assistant-chat panel">
+        <div className="chat-head">
+          <div className="ai-avatar"><Sparkles size={16} /></div>
+          <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
+          <span className="chat-live"><i /> {askMutation.isPending ? "Thinking" : "Ready"}</span>
+        </div>
+        <div className="chat-messages">
+          {messages.map((message, i) => <div key={i} className={`message ${message.role}`}>
+            <div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "YOU"}</div>
+            <div><p>{message.text}</p>{message.role === "assistant" && message.sources?.length ? <span className="source-tag"><FileText size={11} /> Sources: {message.sources.join(", ")}</span> : null}</div>
+          </div>)}
+          {askMutation.isPending && <div className="message assistant"><div className="message-avatar"><Sparkles size={13} /></div><div><p>Checking your business records…</p></div></div>}
+        </div>
+        <div className="quick-prompts">{prompts.map(prompt => <button key={prompt} disabled={!businessId || askMutation.isPending} onClick={() => void ask(prompt)}>{prompt}</button>)}</div>
+        <form className="chat-input" onSubmit={event => { event.preventDefault(); void ask(); }}>
+          <input value={question} onChange={event => setQuestion(event.target.value)} placeholder={businessId ? "Ask about this business…" : "Select a business first"} disabled={!businessId || askMutation.isPending} />
+          <button type="submit" disabled={!businessId || askMutation.isPending || !question.trim()}><Send size={16} /></button>
+        </form>
+        <small className="chat-disclaimer"><LockKeyhole size={11} /> Tenant-scoped records only. AI suggestions do not modify data or send messages.</small>
+      </div>
+      <div className="assistant-side">
+        <div className="panel context-panel">
+          <div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What Naija AI can use</h3></div><Settings2 size={15} /></div>
+          {["Products & inventory", "Orders & payment records", "Customer count (no contact details)", "Services & bookings"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}
+        </div>
+        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product-level sales rankings are unavailable until orders store individual line items. Naija AI will tell you when a requested figure is not recorded.</p></div>
+      </div>
+    </div>
+  </div>;
 }
 
 function WhatsAppView() {
@@ -509,7 +584,7 @@ function MerchantWorkspace() {
     Customers: <CustomersView businessId={businessId} />,
     Analytics: <AnalyticsView />,
     WhatsApp: <WhatsAppView />,
-    "AI assistant": <AssistantView />,
+    "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView />,
     Settings: <SettingsView />,
   };
@@ -731,7 +806,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -748,8 +823,27 @@ function AdminOverview() {
       <MetricCard label="Products" value={String(stats?.products ?? 0)} note="Across all businesses" />
       <MetricCard label="Orders" value={String(stats?.orders ?? 0)} note="Recorded platform orders" />
       <MetricCard label="Setup requests" value={String(stats?.onboardingRequests ?? 0)} note="Awaiting admin review" />
+      <MetricCard label="AI requests · 30 days" value={String(stats?.aiRequestsLast30Days ?? 0)} note="Recorded assistant calls" />
+      <MetricCard label="AI tokens · 30 days" value={Number(stats?.aiTokensLast30Days ?? 0).toLocaleString("en-NG")} note="Input and output tokens" />
     </div>}
-    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Subscriptions, MRR, AI consumption and infrastructure costs are intentionally not shown as live metrics until those records are connected.</span></div>
+    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>AI request and token usage is now recorded. Subscription revenue, provider cost estimates and infrastructure costs remain unavailable until billing and provider pricing records are connected.</span></div>
+  </div>;
+}
+
+function AdminUsage() {
+  const query = trpc.platformAdmin.aiUsage.useQuery();
+  const totalTokens = query.data?.reduce((sum, item) => sum + item.totalTokens, 0) ?? 0;
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">AI CONSUMPTION</small><h3>Recent tenant usage</h3></div><Pill>{query.data?.length ?? 0} records</Pill></div>
+    <div className="admin-usage-summary"><strong>{totalTokens.toLocaleString("en-NG")}</strong><span>tokens across the latest 100 recorded requests</span></div>
+    {query.isLoading ? <div className="empty-state">Loading AI usage…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map((item, index) => <div className="admin-record-row" key={item.businessId + "-" + item.createdAt.toString() + "-" + index}>
+      <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div>
+      <div><strong>{item.businessName}</strong><span>{item.feature} · {item.model}</span></div>
+      <small>{item.inputTokens.toLocaleString("en-NG")} in / {item.outputTokens.toLocaleString("en-NG")} out</small>
+      <Pill>{item.totalTokens.toLocaleString("en-NG")} tokens</Pill>
+      <small>{new Date(item.createdAt).toLocaleString("en-NG")}</small>
+    </div>) : <div className="empty-state">No AI usage has been recorded yet.</div>}
+    <p className="admin-data-note">Token usage is recorded per business. Monetary cost is not estimated until each provider/model has a verified price configuration.</p>
   </div>;
 }
 

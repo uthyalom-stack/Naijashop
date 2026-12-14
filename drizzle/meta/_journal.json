@@ -15,6 +15,13 @@
       "when": 1797258961138,
       "tag": "0001_faulty_lorna_dane",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797260664278,
+      "tag": "0002_simple_leopardon",
+      "breakpoints": true
     }
   ]
 }

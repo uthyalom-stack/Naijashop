@@ -1,7 +1,7 @@
 name: Generate Drizzle migrations
 on:
   push:
-    branches: [feat/self-hosted-auth]
+    branches: [feat/self-hosted-auth, feat/tenant-grounded-assistant]
     paths:
       - "drizzle/schema.ts"
       - "drizzle.config.ts"

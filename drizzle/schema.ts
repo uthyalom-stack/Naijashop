@@ -129,6 +129,26 @@ export const auditLogs = pgTable("auditLogs", {
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ businessIdx: index("audit_business_created_idx").on(t.businessId, t.createdAt) }));
 
+
+// Per-business usage ledger for tenant quotas, admin visibility and later cost reconciliation.
+export const aiUsage = pgTable("aiUsage", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").references(() => users.id, { onDelete: "set null" }),
+  feature: varchar("feature", { length: 48 }).notNull(),
+  model: varchar("model", { length: 120 }).notNull(),
+  inputTokens: integer("inputTokens").default(0).notNull(),
+  outputTokens: integer("outputTokens").default(0).notNull(),
+  totalTokens: integer("totalTokens").default(0).notNull(),
+  units: integer("units").default(1).notNull(),
+  estimatedCost: decimal("estimatedCost", { precision: 14, scale: 6 }),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("ai_usage_business_created_idx").on(t.businessId, t.createdAt),
+  userCreatedIdx: index("ai_usage_user_created_idx").on(t.userId, t.createdAt),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Business = typeof businesses.$inferSelect;

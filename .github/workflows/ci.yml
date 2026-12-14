@@ -2,7 +2,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, infra/postgresql-migration]
+    branches: [main, infra/postgresql-migration, feat/tenant-grounded-assistant]
 permissions:
   contents: read
 jobs:
