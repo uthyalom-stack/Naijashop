@@ -247,8 +247,7 @@ function TemplateLibrary() {
   const toggleFavourite = (id: string) => setFavourites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const chooseTemplate = (template: (typeof industryTemplates)[number]) => {
     saveIndustry(template.industryId);
-    saveTemplate(template.id);
-    setLocation("/merchant");
+    setLocation("/merchant?template=" + encodeURIComponent(template.id));
   };
   return <div className="template-library-page"><PublicNav /><main className="template-library-main">
     <div className="library-hero"><div><span className="eyebrow"><Sparkles size={12} /> TEMPLATE MARKETPLACE</span><h1>A real starting point<br /><em>for every business.</em></h1><p>Browse complete website directions, not colour-swapped wireframes. Choose a business type, preview a real page composition and start with a design built around the way that business works.</p></div><div className="library-count"><strong>{industries.length - 1}+</strong><span>business types<br />{industryTemplates.length.toLocaleString()} website starting points</span></div></div>
@@ -671,7 +670,7 @@ type StorefrontDraft = {
 };
 
 const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
-  templateId: readTemplate(),
+  templateId: null,
   fontFamily: "sans",
   heroLayout: "split",
   showAnnouncement: true,
@@ -702,12 +701,16 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
+    const requestedTemplate = new URLSearchParams(window.location.search).get("template");
     if (settings.data?.config) {
-      const savedTemplate = settings.data.config.templateId || readTemplate();
+      const savedTemplate = requestedTemplate || settings.data.config.templateId || null;
       const selectedTemplate = industryTemplates.find(template => template.id === savedTemplate);
       setConfig({ ...emptyStorefrontDraft(businessName), ...settings.data.config, templateId: savedTemplate, fontFamily: settings.data.config.fontFamily ?? selectedTemplate?.design.font ?? "sans", heroLayout: settings.data.config.heroLayout ?? "split", showAnnouncement: settings.data.config.showAnnouncement ?? true, showProducts: settings.data.config.showProducts ?? true, showAbout: settings.data.config.showAbout ?? true, showContact: settings.data.config.showContact ?? true, ctaLabel: settings.data.config.ctaLabel ?? "Explore products", footerNote: settings.data.config.footerNote ?? "Orders are managed directly by this business." });
     }
-    else if (businessName) setConfig(emptyStorefrontDraft(businessName));
+    else if (businessName) {
+      const selectedTemplate = industryTemplates.find(template => template.id === requestedTemplate);
+      setConfig({ ...emptyStorefrontDraft(businessName), templateId: selectedTemplate?.id ?? null, fontFamily: selectedTemplate?.design.font ?? "sans" });
+    }
   }, [settings.data?.config, businessName]);
   const saveDraft = trpc.storefront.saveDraft.useMutation({
     onSuccess: async () => {
