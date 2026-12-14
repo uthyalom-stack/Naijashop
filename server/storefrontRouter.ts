@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
-  auditLogs, businesses, customers, orderItems, orders, products,
+  auditLogs, businesses, customers, deliveryQuotes, orderItems, orders, products,
   storefrontRevisions, storefrontSettings, type StorefrontConfig,
 } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -185,6 +185,7 @@ export const storefrontRouter = router({
     customerEmail: z.string().trim().email().max(320).optional().or(z.literal("")),
     customerPhone: z.string().trim().min(7).max(32),
     fulfillmentMethod: z.enum(["delivery", "pickup"]).default("delivery"),
+    deliveryQuoteId: z.number().int().positive().optional(),
     shippingAddress: z.object({
       recipientName: z.string().trim().min(2).max(160),
       phone: z.string().trim().min(7).max(32),
@@ -200,13 +201,18 @@ export const storefrontRouter = router({
     items: z.array(z.object({
       productId: z.number().int().positive(),
       quantity: z.number().int().min(1).max(100),
+      options: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(60)).optional(),
     })).min(1).max(30),
   }).superRefine((value, ctx) => {
-    if (value.fulfillmentMethod === "delivery" && !value.shippingAddress) {
-      ctx.addIssue({ code: "custom", message: "Enter a delivery address or choose pickup.", path: ["shippingAddress"] });
+    if (value.fulfillmentMethod === "delivery" && !value.deliveryQuoteId) {
+      ctx.addIssue({ code: "custom", message: "Request and select a live delivery quote, or choose pickup.", path: ["deliveryQuoteId"] });
     }
-    if (new Set(value.items.map(item => item.productId)).size !== value.items.length) {
-      ctx.addIssue({ code: "custom", message: "Each product can only appear once. Update its quantity instead.", path: ["items"] });
+    if (value.fulfillmentMethod === "pickup" && value.deliveryQuoteId) {
+      ctx.addIssue({ code: "custom", message: "Pickup orders cannot include a delivery quote.", path: ["deliveryQuoteId"] });
+    }
+    const keys = value.items.map(item => item.productId + ":" + JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))));
+    if (new Set(keys).size !== keys.length) {
+      ctx.addIssue({ code: "custom", message: "Each product option combination can only appear once.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
     const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "unknown";
@@ -265,19 +271,31 @@ export const storefrontRouter = router({
       }
       if (!customerId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Customer details could not be saved." });
 
+      let quote: typeof deliveryQuotes.$inferSelect | undefined;
+      if (input.fulfillmentMethod === "delivery" && input.deliveryQuoteId) {
+        const [selectedQuote] = await tx.select().from(deliveryQuotes).where(and(
+          eq(deliveryQuotes.id, input.deliveryQuoteId),
+          eq(deliveryQuotes.businessId, business.id),
+          eq(deliveryQuotes.status, "offered"),
+        )).for("update").limit(1);
+        if (!selectedQuote || selectedQuote.expiresAt <= new Date() || selectedQuote.orderId) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The delivery quote is missing, expired or already used. Request a fresh quote." });
+        }
+        quote = selectedQuote;
+      }
+      const deliveryFeeCents = quote ? Math.round(Number(quote.rateCardAmount) * 100) : 0;
+      const totalCents = Math.round(Number(snapshot.subtotal) * 100) + deliveryFeeCents;
       const [order] = await tx.insert(orders).values({
         businessId: business.id, customerId, orderNumber,
-        subtotal: snapshot.subtotal, deliveryFee: "0.00", total: snapshot.subtotal,
+        subtotal: snapshot.subtotal, deliveryFee: (deliveryFeeCents / 100).toFixed(2), total: (totalCents / 100).toFixed(2),
         fulfillmentMethod: input.fulfillmentMethod,
-        shippingAddress: input.fulfillmentMethod === "delivery" && input.shippingAddress ? {
-          ...input.shippingAddress, phone: input.shippingAddress.phone.trim(),
-          email: input.shippingAddress.email?.trim().toLowerCase() || null,
-        } : null,
+        shippingAddress: quote?.shippingAddress ?? null,
         deliveryInstructions: input.deliveryInstructions?.trim() || null,
         channel: "storefront", notes: input.notes?.trim() || null,
-      }).returning({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total });
+      }).returning({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, deliveryFee: orders.deliveryFee });
       if (!order) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your order request could not be saved." });
       await tx.insert(orderItems).values(snapshot.items.map(item => ({ ...item, orderId: order.id })));
+      if (quote) await tx.update(deliveryQuotes).set({ orderId: order.id, status: "selected" }).where(eq(deliveryQuotes.id, quote.id));
       await tx.insert(auditLogs).values({
         businessId: business.id, actorUserId: null, action: "storefront.order_requested",
         entityType: "order", entityId: String(order.id),
@@ -288,7 +306,7 @@ export const storefrontRouter = router({
 
     return {
       success: true as const, orderNumber: created.orderNumber, total: created.total,
-      businessName: business.name, paymentStatus: "unpaid" as const,
+      businessName: business.name, paymentStatus: "unpaid" as const, deliveryFee: created.deliveryFee,
       message: input.fulfillmentMethod === "delivery" ? "Your order request has been sent to the business. The business will confirm delivery options and payment." : "Your pickup order request has been sent to the business. No payment was collected online.",
     };
   }),
