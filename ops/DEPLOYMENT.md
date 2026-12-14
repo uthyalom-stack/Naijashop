@@ -31,7 +31,7 @@ The canonical pilot database is PostgreSQL. Run reviewed Drizzle migrations befo
 
 ## R2 and backups
 
-Create a private R2 bucket. Configure S3-compatible access through server-side secrets only. Store uploads by opaque object key; keep ownership, tenant and metadata in PostgreSQL. Configure lifecycle/retention deliberately.
+Create a private R2 bucket. Configure S3-compatible access through server-side secrets only. Store uploads by opaque object key; keep ownership, tenant and metadata in PostgreSQL. Configure lifecycle/retention deliberately. Generate an age identity with `age-keygen -o backup-age-identity.txt`; place the private identity offline, and copy only the `# public key:` value into `BACKUP_AGE_RECIPIENT` on the server.
 
 Backups must be encrypted before upload, kept outside the VPS and periodically restored into an isolated database. VPS snapshots alone are insufficient. The repository includes `ops/backup-postgres-to-r2.sh` and `ops/restore-postgres-from-r2.sh`; install Docker and `age`, set `BACKUP_AGE_RECIPIENT`, and schedule the backup script with cron (for example, nightly). Keep the age private identity offline or in a separate secure location. Set `BACKUP_OBJECT_KEY` and a separate `RESTORE_DATABASE` when rehearsing restores. The backup job and restore rehearsal remain a release gate; do not claim backups are operational until an end-to-end restore has passed.
 
