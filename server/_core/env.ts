@@ -8,6 +8,12 @@ export const ENV = {
   get ownerOpenId() { return process.env.OWNER_OPEN_ID ?? ""; },
   get superAdminEmail() { return (process.env.SUPER_ADMIN_EMAIL ?? "").trim().toLowerCase(); },
   get isProduction() { return process.env.NODE_ENV === "production"; },
+  get aiApiBaseUrl() { return (process.env.AI_API_BASE_URL ?? "").replace(/\/+$/, ""); },
+  get aiApiKey() { return process.env.AI_API_KEY ?? ""; },
+  get aiModel() { return process.env.AI_MODEL ?? "gpt-4.1-mini"; },
+  get aiImageModel() { return process.env.AI_IMAGE_MODEL ?? "gpt-image-1"; },
+  get aiImageSize() { return process.env.AI_IMAGE_SIZE ?? "1024x1024"; },
+  // Temporary compatibility aliases for legacy Manus-backed modules.
   get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
 };
