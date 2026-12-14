@@ -987,6 +987,10 @@ function AppointmentsView({ businessId }: { businessId: number }) {
     onSuccess: async () => { await utils.services.list.invalidate({ businessId }); setServiceOpen(false); setServiceName(""); setServicePrice(""); setServiceDuration("60"); setServiceError(""); },
     onError: error => setServiceError(error.message),
   });
+  const bookingStatus = trpc.bookings.updateStatus.useMutation({
+    onSuccess: async () => { await utils.bookings.list.invalidate({ businessId }); setBookingError(""); },
+    onError: error => setBookingError(error.message),
+  });
   const bookingCreate = trpc.bookings.create.useMutation({
     onSuccess: async () => { await utils.bookings.list.invalidate({ businessId }); setBookingOpen(false); setBookingError(""); },
     onError: error => setBookingError(error.message),
@@ -1027,7 +1031,7 @@ function AppointmentsView({ businessId }: { businessId: number }) {
           {bookingError && <p className="form-error">{bookingError}</p>}
           <div className="form-actions"><Button type="submit" variant="coral" disabled={bookingCreate.isPending}>{bookingCreate.isPending ? "Saving…" : "Save booking"}</Button></div>
         </form>}
-        {bookingsQuery.isLoading ? <div className="empty-state">Loading bookings…</div> : bookings.slice(0,8).map(booking => <div className="appointment-booking-row" key={booking.id}><div><strong>{booking.bookingNumber}</strong><span>{new Date(booking.startsAt).toLocaleString("en-NG")}</span></div><Pill>{booking.status}</Pill></div>)}
+        {bookingsQuery.isLoading ? <div className="empty-state">Loading bookings…</div> : bookings.slice(0,8).map(booking => <div className="appointment-booking-row" key={booking.id}><div><strong>{booking.bookingNumber}</strong><span>{new Date(booking.startsAt).toLocaleString("en-NG")}</span></div><div className="booking-row-actions"><Pill>{booking.status}</Pill>{booking.status === "requested" && <button disabled={bookingStatus.isPending} onClick={() => bookingStatus.mutate({ businessId, bookingId: booking.id, status: "confirmed" })}>Confirm</button>}{booking.status === "confirmed" && <><button disabled={bookingStatus.isPending} onClick={() => bookingStatus.mutate({ businessId, bookingId: booking.id, status: "completed" })}>Complete</button><button disabled={bookingStatus.isPending} onClick={() => bookingStatus.mutate({ businessId, bookingId: booking.id, status: "no_show" })}>No-show</button></>}{["requested","confirmed"].includes(booking.status) && <button disabled={bookingStatus.isPending} onClick={() => bookingStatus.mutate({ businessId, bookingId: booking.id, status: "cancelled" })}>Cancel</button>}</div></div>)}
         {!bookingsQuery.isLoading && bookings.length === 0 && <div className="empty-state">No bookings yet. Add a booking to start the calendar.</div>}
       </section>
     </div>
