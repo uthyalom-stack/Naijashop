@@ -139,8 +139,8 @@ export function registerLocalAuthRoutes(app: Express) {
     }
   });
 
-  app.post("/api/auth/logout", (_req: Request, res: Response) => {
-    res.clearCookie(COOKIE_NAME, { path: "/", httpOnly: true, secure: true, sameSite: "none" });
+  app.post("/api/auth/logout", (req: Request, res: Response) => {
+    res.clearCookie(COOKIE_NAME, { ...getSessionCookieOptions(req) });
     res.status(200).json({ success: true });
   });
 }
