@@ -375,6 +375,10 @@ function ProductsView({ businessId }: { businessId?: number }) {
     },
     onError: mutationError => setError(mutationError.message),
   });
+  const uploadProductImage = trpc.products.uploadImage.useMutation({
+    onSuccess: result => setImagesText(current => [...current.split("\n").map(value => value.trim()).filter(Boolean), result.url].join("\n")),
+    onError: mutationError => setError(mutationError.message),
+  });
   const archiveProduct = trpc.products.archive.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
@@ -443,6 +447,24 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
       <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select><small className="form-hint">Packaged weight per unit, used for courier quotes.</small></label>
       <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
+      <label>Upload product images<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple disabled={uploadProductImage.isPending} onChange={async event => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        for (const file of files) {
+          if (file.size > 5 * 1024 * 1024) { setError(file.name + " is larger than 5 MB."); continue; }
+          if (!businessId) continue;
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read image."));
+            reader.onerror = () => reject(new Error("Could not read image."));
+            reader.readAsDataURL(file);
+          }).catch(error => { setError(error instanceof Error ? error.message : "Could not read image."); return ""; });
+          if (!dataUrl) continue;
+          const contentType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/avif";
+          if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(contentType)) { setError("Use a JPEG, PNG, WebP or AVIF image."); continue; }
+          uploadProductImage.mutate({ businessId, fileName: file.name, contentType, dataBase64: dataUrl });
+        }
+      }} /><small className="form-hint">{uploadProductImage.isPending ? "Uploading image…" : "JPEG, PNG, WebP or AVIF · up to 5 MB each. Upload requires configured R2 storage."}</small></label>
       <label>Product image URLs<textarea rows={2} value={imagesText} onChange={event => setImagesText(event.target.value)} placeholder={"https://… (one image URL per line)"} /></label>
       {editingProductId !== null && <label>Publication status<select value={productStatus} onChange={event => setProductStatus(event.target.value as "active" | "draft" | "archived")}><option value="active">Active — visible in storefront</option><option value="draft">Draft — hidden from storefront</option><option value="archived">Archived — hidden from storefront</option></select></label>}
       {error && <p className="form-error" role="alert">{error}</p>}
