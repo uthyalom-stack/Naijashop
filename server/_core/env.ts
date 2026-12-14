@@ -13,7 +13,4 @@ export const ENV = {
   get aiModel() { return process.env.AI_MODEL ?? "gpt-4.1-mini"; },
   get aiImageModel() { return process.env.AI_IMAGE_MODEL ?? "gpt-image-1"; },
   get aiImageSize() { return process.env.AI_IMAGE_SIZE ?? "1024x1024"; },
-  // Temporary compatibility aliases for legacy Manus-backed modules.
-  get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
-  get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
 };
