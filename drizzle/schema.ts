@@ -130,6 +130,7 @@ export const auditLogs = pgTable("auditLogs", {
 }, t => ({ businessIdx: index("audit_business_created_idx").on(t.businessId, t.createdAt) }));
 
 
+// Per-business usage ledger for tenant quotas, admin visibility and later cost reconciliation.
 export const aiUsage = pgTable("aiUsage", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
