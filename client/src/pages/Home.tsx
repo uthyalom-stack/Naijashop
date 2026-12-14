@@ -598,7 +598,7 @@ function BillingView({ businessId }: { businessId?: number }) {
   const tokenPercent = current && usage ? Math.min(100, usage.aiTokensLast30Days / Math.max(1, current.aiMonthlyTokenLimit) * 100) : 0;
   return <div className="subview billing-view">
     <div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan limits and actual usage, from the business database.</p></div><Pill tone={summary.data?.subscription.status === "active" ? "green" : "coral"}>{summary.data?.subscription.status ?? "Loading"}</Pill></div>
-    {!businessId ? <div className="panel empty-state">Create a business workspace to view its subscription.</div> : summary.isLoading ? <div className="panel empty-state">Loading subscription…</div> : current && usage ? <>
+    {!businessId ? <div className="panel empty-state">Create a business workspace to view its subscription.</div> : summary.isLoading ? <div className="panel empty-state">Loading subscription…</div> : summary.data && current && usage ? <>
       <div className="billing-layout">
         <div className="panel current-plan-card">
           <div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current.name}</h3><p>Plan limits are enforced by the server, not just displayed here.</p></div><div className="plan-price">{formatNaira(Number(current.monthlyPrice))}<small>/ month</small></div></div>
@@ -627,7 +627,7 @@ function BillingView({ businessId }: { businessId?: number }) {
       {showPlans && <div className="plan-selector">{(plansQuery.data ?? []).map(plan => <div key={plan.code} className={plan.code === current.code ? "selected" : ""}>
         <div><span>{plan.name}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/mo</small></strong></div>
         <p>{plan.features.join(" · ")}</p>
-        {plan.code === current.code ? <Pill tone="green">Current plan</Pill> : <Button size="sm" variant="secondary" disabled={request.isPending || Boolean(summary.data.pendingRequest)} onClick={() => { setRequested(false); request.mutate({ businessId, planCode: plan.code as "FREE" | "STARTER" | "GROWTH" | "PRO" | "BUSINESS" }); }}>Request this plan</Button>}
+        {plan.code === current.code ? <Pill tone="green">Current plan</Pill> : <Button variant="secondary" disabled={request.isPending || Boolean(summary.data.pendingRequest)} onClick={() => { setRequested(false); request.mutate({ businessId, planCode: plan.code as "FREE" | "STARTER" | "GROWTH" | "PRO" | "BUSINESS" }); }}>Request this plan</Button>}
       </div>)}</div>}
     </> : <div className="panel empty-state">Subscription details are unavailable.</div>}
   </div>;
@@ -1201,7 +1201,7 @@ function AdminPlans() {
         <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div>
         <div><strong>{item.businessName}</strong><span>Requested {item.requestedPlanName} · {item.note || "No note"}</span></div>
         <Pill>{item.status}</Pill>
-        {item.status === "new" ? <div className="form-actions"><Button size="sm" variant="coral" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "approved" })}>Approve</Button><Button size="sm" variant="ghost" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "rejected" })}>Reject</Button></div> : <small>{new Date(item.createdAt).toLocaleDateString("en-NG")}</small>}
+        {item.status === "new" ? <div className="form-actions"><Button variant="coral" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "approved" })}>Approve</Button><Button variant="ghost" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "rejected" })}>Reject</Button></div> : <small>{new Date(item.createdAt).toLocaleDateString("en-NG")}</small>}
       </div>) : <div className="empty-state">No plan change requests have been submitted.</div>}
     </div>
     <div className="panel admin-record-panel">
