@@ -452,7 +452,7 @@ function Onboarding() {
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
   const onboarding = trpc.onboarding.submit.useMutation({
-    onSuccess: data => setResult(data.mode),
+    onSuccess: data => { if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
   });
 
