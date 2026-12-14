@@ -477,15 +477,129 @@ function OrdersView({ businessId }: { businessId?: number }) {
     </div></div>
   </div>;
 }
-function BuilderView() {
-  const [template, setTemplate] = useState("Footwear / Atelier");
+type StorefrontDraft = {
+  description: string; heroTitle: string; heroSubtitle: string; announcement: string;
+  primaryColor: string; accentColor: string; heroImageUrl: string | null; logoUrl: string | null;
+  aboutTitle: string; aboutBody: string;
+};
+
+const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
+  description: `Discover products and collections from ${name}.`,
+  heroTitle: name,
+  heroSubtitle: "Explore the latest collection and place an order directly with the business.",
+  announcement: "Welcome to our store",
+  primaryColor: "#F05D45",
+  accentColor: "#1E3A32",
+  heroImageUrl: null,
+  logoUrl: null,
+  aboutTitle: `About ${name}`,
+  aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
+});
+
+function BuilderView({ businessId, businessName }: { businessId?: number; businessName?: string }) {
+  const utils = trpc.useUtils();
+  const settings = trpc.storefront.settings.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const revisions = trpc.storefront.revisions.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const [config, setConfig] = useState<StorefrontDraft>(() => emptyStorefrontDraft(businessName));
   const [instruction, setInstruction] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
-  const [applied, setApplied] = useState(false);
-  const suggestions: Record<string, string> = { "Footwear / Atelier": "Make product cards feel more editorial — larger imagery, quieter labels and a warm limestone canvas.", "Clothing / Editorial": "Use a sharper black-and-cream layout with more room for lookbook photography.", "Beauty / Ritual": "Bring in softer spacing, rounded product cards and a calm skincare palette." };
-  return <div className="builder-view"><div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Choose a starting point, then tune the details with your eye — or your words.</p></div><div className="builder-head-actions"><Pill tone="green"><span className="status-dot" /> Published</Pill><Button variant="secondary"><Eye size={15} /> Preview</Button><Button variant="coral" onClick={() => setApplied(true)}><Globe2 size={15} /> Publish changes</Button></div></div><div className="builder-layout"><div className="builder-controls"><div className="control-section"><div className="control-label"><span>STARTING POINT</span><MoreHorizontal size={15} /></div><div className="template-picker">{Object.keys(suggestions).map(name => <button key={name} className={template === name ? "selected" : ""} onClick={() => setTemplate(name)}><div className="picker-thumb"><img src={name.startsWith("Footwear") ? "/assets/solemate-sneaker.webp" : name.startsWith("Beauty") ? "/assets/nuru-skincare.jpeg" : "/assets/loom-editorial.jpg"} alt="" /></div><span>{name}</span>{template === name && <Check size={14} />}</button>)}</div></div><div className="control-section ai-editor"><div className="control-label"><span><WandSparkles size={14} /> ASK NAIJA AI</span><Pill tone="blue">BETA</Pill></div><p>Describe the feeling you want. Naija AI will suggest a direction — you stay in control.</p><textarea value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. Make my website look more luxurious..." /><Button variant="dark" onClick={() => setSuggestion(instruction || suggestions[template])}><Sparkles size={14} /> Suggest changes</Button>{suggestion && <div className="ai-suggestion"><div className="suggestion-head"><span><Sparkles size={13} /> Suggested direction</span><button onClick={() => setSuggestion(null)}><X size={13} /></button></div><p>{suggestion}</p><div className="suggestion-actions"><Button variant="coral" onClick={() => setApplied(true)}><Check size={13} /> Apply to preview</Button><button onClick={() => setSuggestion(null)}>Not this one</button></div>{applied && <span className="applied-note"><Check size={12} /> Applied to draft preview</span>}</div>}</div><div className="control-section brand-control"><div className="control-label"><span>BRAND SYSTEM</span><MoreHorizontal size={15} /></div><div className="color-row"><i style={{ background: "#292823" }} /><i style={{ background: "#f05d45" }} /><i style={{ background: "#efe7db" }} /><i style={{ background: "#dfe9e2" }} /><button><Plus size={14} /></button><span>Palette</span></div><div className="font-row"><span>Type system</span><strong>Manrope + DM Serif</strong><ChevronDown size={14} /></div></div></div><div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Live preview</span><button className="preview-open"><ExternalLink size={14} /> Open storefront</button></div><div className="store-preview"><div className="store-preview-nav"><strong>SOLE<span>MATE</span></strong><div><span>New arrivals</span><span>Footwear</span><span>Stories</span></div><div><Search size={14} /><ShoppingBag size={14} /></div></div><div className="store-hero-preview"><div><small>THE EVERYDAY EDIT / 2026</small><h3>Move like<br /><em>you mean it.</em></h3><p>Thoughtfully made footwear for full days and the in-between.</p><button>Shop the edit <ArrowUpRight size={14} /></button></div><div className="preview-hero-image"><img src="/assets/solemate-sneaker.webp" alt="SoleMate footwear" /></div></div><div className="preview-products"><div className="preview-section-title"><span>THE LATEST DROP</span><a>View all <ArrowUpRight size={13} /></a></div><div className="preview-product-grid">{demoProducts.slice(0, 3).map(product => <div key={product.id}><div className="preview-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><span>{product.category}</span><strong>{product.name}</strong><small>{formatNaira(product.price)}</small></div>)}</div></div></div></div></div></div>;
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (settings.data?.config) setConfig(settings.data.config);
+    else if (businessName) setConfig(emptyStorefrontDraft(businessName));
+  }, [settings.data?.config, businessName]);
+  const saveDraft = trpc.storefront.saveDraft.useMutation({
+    onSuccess: async () => {
+      setNotice("Draft saved. Your live storefront has not changed.");
+      setError("");
+      if (businessId) await utils.storefront.settings.invalidate({ businessId });
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const publish = trpc.storefront.publish.useMutation({
+    onSuccess: async result => {
+      setNotice(`Storefront published · revision ${result.revision}`);
+      setError("");
+      if (businessId) await Promise.all([
+        utils.storefront.settings.invalidate({ businessId }),
+        utils.storefront.revisions.invalidate({ businessId }),
+        utils.storefront.get.invalidate({ slug: "" }),
+      ]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const restore = trpc.storefront.restoreRevision.useMutation({
+    onSuccess: async result => {
+      setNotice(`Revision ${result.restoredRevision} restored and published.`);
+      if (businessId) await Promise.all([
+        utils.storefront.settings.invalidate({ businessId }),
+        utils.storefront.revisions.invalidate({ businessId }),
+      ]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const update = (key: keyof StorefrontDraft, value: string) => setConfig(current => ({ ...current, [key]: value }));
+  const applySuggestion = () => {
+    const prompt = instruction.trim();
+    if (!prompt) return;
+    setSuggestion(`Review this design direction before publishing: ${prompt}. Your current content and product catalogue will remain unchanged until you save and publish the edited fields.`);
+  };
+  const submit = (publishNow: boolean) => {
+    if (!businessId) return;
+    setError("");
+    (publishNow ? publish.mutate : saveDraft.mutate)({ businessId, config });
+  };
+  const busy = saveDraft.isPending || publish.isPending;
+  if (!businessId) return <div className="panel empty-state">Create or select a business before editing its storefront.</div>;
+  return <div className="builder-view">
+    <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
+      <div className="builder-head-actions"><Pill tone={settings.data?.isPublished ? "green" : "coral"}>{settings.data?.isPublished ? "Published" : "Not published"}</Pill>
+        <Button variant="secondary" onClick={() => window.open(`/store/${businessId}`, "_blank")}><Eye size={15} /> Preview</Button>
+        <Button variant="secondary" onClick={() => submit(false)} disabled={busy}>{saveDraft.isPending ? "Saving…" : "Save draft"}</Button>
+        <Button variant="coral" onClick={() => submit(true)} disabled={busy}><Globe2 size={15} /> {publish.isPending ? "Publishing…" : "Publish"}</Button>
+      </div>
+    </div>
+    {settings.isLoading ? <div className="panel empty-state">Loading storefront settings…</div> : <div className="builder-layout">
+      <div className="builder-controls">
+        <div className="control-section"><div className="control-label"><span>STORE IDENTITY</span><MoreHorizontal size={15} /></div>
+          <label>Announcement<input maxLength={180} value={config.announcement} onChange={event => update("announcement", event.target.value)} /></label>
+          <label>Store description<textarea maxLength={1200} value={config.description} onChange={event => update("description", event.target.value)} /></label>
+          <label>Hero headline<input maxLength={160} value={config.heroTitle} onChange={event => update("heroTitle", event.target.value)} /></label>
+          <label>Hero subtitle<textarea maxLength={1200} value={config.heroSubtitle} onChange={event => update("heroSubtitle", event.target.value)} /></label>
+        </div>
+        <div className="control-section"><div className="control-label"><span>BRAND SYSTEM</span><MoreHorizontal size={15} /></div>
+          <label>Primary colour<input type="color" value={config.primaryColor} onChange={event => update("primaryColor", event.target.value)} /></label>
+          <label>Accent colour<input type="color" value={config.accentColor} onChange={event => update("accentColor", event.target.value)} /></label>
+          <label>Hero image URL<input type="url" placeholder="https://…" value={config.heroImageUrl ?? ""} onChange={event => setConfig(current => ({ ...current, heroImageUrl: event.target.value || null }))} /></label>
+          <label>Logo URL<input type="url" placeholder="https://…" value={config.logoUrl ?? ""} onChange={event => setConfig(current => ({ ...current, logoUrl: event.target.value || null }))} /></label>
+        </div>
+        <div className="control-section"><div className="control-label"><span>ABOUT YOUR BUSINESS</span><MoreHorizontal size={15} /></div>
+          <label>Section heading<input maxLength={180} value={config.aboutTitle} onChange={event => update("aboutTitle", event.target.value)} /></label>
+          <label>Story<textarea maxLength={3000} value={config.aboutBody} onChange={event => update("aboutBody", event.target.value)} /></label>
+        </div>
+        <div className="control-section ai-editor"><div className="control-label"><span><WandSparkles size={14} /> DESIGN DIRECTION</span><Pill tone="blue">DRAFT</Pill></div>
+          <p>Write the direction you want to explore. Review the suggestion, edit the fields above, then save or publish.</p>
+          <textarea value={instruction} onChange={event => setInstruction(event.target.value)} placeholder="e.g. Make the brand feel more premium and minimal…" />
+          <Button variant="dark" onClick={applySuggestion}><Sparkles size={14} /> Prepare suggestion</Button>
+          {suggestion && <div className="ai-suggestion"><p>{suggestion}</p><button onClick={() => setSuggestion(null)}>Dismiss</button></div>}
+        </div>
+        <div className="control-section"><div className="control-label"><span>VERSION HISTORY</span><MoreHorizontal size={15} /></div>
+          {revisions.data?.length ? revisions.data.map(revision => <div className="revision-row" key={revision.id}><span>Revision {revision.revision}<small>{new Date(revision.createdAt).toLocaleString("en-NG")}</small></span><button onClick={() => restore.mutate({ businessId, revisionId: revision.id })} disabled={restore.isPending}>Restore</button></div>) : <p>No published revisions yet.</p>}
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="form-hint" role="status">{notice}</p>}
+      </div>
+      <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
+        <div className="store-preview" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+          <div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
+          <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><button>Explore products <ArrowUpRight size={14} /></button></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
+          <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div>
+        </div>
+      </div>
+    </div>}
+  </div>;
 }
-
 function MonitorIcon() { return <span className="monitor-icon" />; }
 function PhoneIcon() { return <span className="phone-icon" />; }
 
