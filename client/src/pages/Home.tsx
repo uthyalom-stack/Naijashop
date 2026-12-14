@@ -1064,6 +1064,12 @@ function Storefront() {
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<"delivery" | "pickup">("delivery");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryState, setDeliveryState] = useState("");
+  const [deliveryPostalCode, setDeliveryPostalCode] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [notes, setNotes] = useState("");
   const [orderResult, setOrderResult] = useState<{ orderNumber: string; total: string; message: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
@@ -1096,7 +1102,15 @@ function Storefront() {
     setCheckoutError("");
     checkout.mutate({
       slug, customerName: customerName.trim(), customerEmail: customerEmail.trim(),
-      customerPhone: customerPhone.trim(), notes: notes.trim() || undefined, items: cart,
+      customerPhone: customerPhone.trim(), fulfillmentMethod,
+      shippingAddress: fulfillmentMethod === "delivery" ? {
+        recipientName: customerName.trim(), phone: customerPhone.trim(),
+        email: customerEmail.trim() || null, address: deliveryAddress.trim(),
+        city: deliveryCity.trim(), state: deliveryState.trim(),
+        postalCode: deliveryPostalCode.trim(), country: "Nigeria" as const,
+      } : undefined,
+      deliveryInstructions: deliveryInstructions.trim() || undefined,
+      notes: notes.trim() || undefined, items: cart,
     });
   };
 
@@ -1132,15 +1146,22 @@ function Storefront() {
     <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
-      {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setNotes(""); }}>Continue shopping</Button></div> : <>
+      {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setFulfillmentMethod("delivery"); setDeliveryAddress(""); setDeliveryCity(""); setDeliveryState(""); setDeliveryPostalCode(""); setDeliveryInstructions(""); setNotes(""); }}>Continue shopping</Button></div> : <>
         <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
         {cartLines.length ? <form onSubmit={submitOrder}>
           <div className="cart-lines">{cartLines.map(line => <div className="cart-line" key={line.productId}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
-          <div className="cart-total"><span>Order total</span><strong>{formatNaira(total)}</strong></div>
+          <div className="cart-total"><span>Items subtotal</span><strong>{formatNaira(total)}</strong></div>
           <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
           <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
           <label>Email (optional)<input type="email" maxLength={320} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
-          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area, size or other details" /></label>
+          <div className="fulfillment-choice"><span>How would you like to receive this order?</span><div><button type="button" className={fulfillmentMethod === "delivery" ? "active" : ""} onClick={() => setFulfillmentMethod("delivery")}>Delivery</button><button type="button" className={fulfillmentMethod === "pickup" ? "active" : ""} onClick={() => setFulfillmentMethod("pickup")}>Pickup</button></div></div>
+          {fulfillmentMethod === "delivery" && <div className="delivery-address-fields">
+            <label>Street address<input required minLength={5} maxLength={500} value={deliveryAddress} onChange={event => setDeliveryAddress(event.target.value)} placeholder="House number, street and landmark" /></label>
+            <div className="address-grid"><label>City / area<input required minLength={2} maxLength={120} value={deliveryCity} onChange={event => setDeliveryCity(event.target.value)} /></label><label>State<input required minLength={2} maxLength={120} value={deliveryState} onChange={event => setDeliveryState(event.target.value)} placeholder="Lagos" /></label></div>
+            <label>Postal code (optional)<input maxLength={24} value={deliveryPostalCode} onChange={event => setDeliveryPostalCode(event.target.value)} /></label>
+            <label>Delivery instructions (optional)<textarea maxLength={1000} value={deliveryInstructions} onChange={event => setDeliveryInstructions(event.target.value)} placeholder="Gate details, nearby landmark or preferred delivery time" /></label>
+          </div>}
+          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Size, colour or other product details" /></label>
           {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
           <Button type="submit" variant="dark" disabled={checkout.isPending || !cart.length} className="full-btn">{checkout.isPending ? "Sending order…" : "Send order request"} <ArrowUpRight size={16} /></Button>
           <small className="simulation-note"><CreditCard size={12} /> No payment is collected online in this checkout.</small>
