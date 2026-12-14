@@ -463,6 +463,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
   const prompts = [
     "How much paid revenue came in today?",
     "Which products are low in stock?",
+    "Which products are selling best?",
     "What orders are still pending?",
     "Draft a promotion using my products",
   ];
@@ -498,7 +499,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
           <div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What Naija AI can use</h3></div><Settings2 size={15} /></div>
           {["Products & inventory", "Orders & payment records", "Customer count (no contact details)", "Services & bookings"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}
         </div>
-        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product-level sales rankings are unavailable until orders store individual line items. Naija AI will tell you when a requested figure is not recorded.</p></div>
+        <div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Record coverage</h3><p>Product rankings use saved line items from paid orders. Older orders without item breakdowns are excluded from those rankings.</p></div>
       </div>
     </div>
   </div>;
@@ -625,7 +626,7 @@ function MerchantWorkspace() {
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
-    Analytics: <AnalyticsView />,
+    Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView />,
@@ -683,10 +684,46 @@ function CustomersView({ businessId }: { businessId?: number }) {
     </div>
   </div>;
 }
-function AnalyticsView() {
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Actual recorded revenue stays separate from estimates.</p></div><button className="select-btn">01 Dec — 31 Dec 2026 <ChevronDown size={14} /></button></div><div className="metrics-grid analytics-metrics"><MetricCard label="Recorded revenue" value="₦1.18m" change="18.4%" tone="coral" /><MetricCard label="Est. gross profit" value="₦432k" note="36.6% margin" /><MetricCard label="Products sold" value="326" change="24.6%" tone="green" /><MetricCard label="Repeat purchase rate" value="42.8%" change="5.2%" /></div><div className="analytics-grid"><SalesChart /><div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>{demoProducts.map((product, i) => <div className="best-row" key={product.id}><span className="rank">0{i + 1}</span><div className="best-image"><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{[34, 21, 16, 9][i]} units sold</span></div><strong>{formatNaira(product.price * [34, 21, 16, 9][i])}</strong></div>)}</div></div></div>;
+function AnalyticsView({ businessId }: { businessId?: number }) {
+  const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const orders = query.data ?? [];
+  const paidOrders = orders.filter(order => order.paymentStatus === "paid");
+  const paidRevenue = paidOrders.reduce((sum, order) => sum + Number(order.total), 0);
+  const unitsSold = paidOrders.reduce((sum, order) => sum + order.items.reduce((lineSum, item) => lineSum + item.quantity, 0), 0);
+  const productSales = new Map<string, { units: number; revenue: number }>();
+  for (const order of paidOrders) {
+    for (const item of order.items) {
+      const current = productSales.get(item.productName) ?? { units: 0, revenue: 0 };
+      current.units += item.quantity;
+      current.revenue += Number(item.lineTotal);
+      productSales.set(item.productName, current);
+    }
+  }
+  const bestSellers = [...productSales.entries()].sort((left, right) => right[1].units - left[1].units).slice(0, 8);
+  const legacyPaidOrders = paidOrders.filter(order => order.items.length === 0).length;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Product performance is calculated from recorded items in paid orders.</p></div><Pill tone="blue">{businessId ? "Database records" : "No business selected"}</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create or select a business workspace to see its recorded analytics.</div> : query.isLoading ? <div className="panel empty-state">Loading recorded sales…</div> : <>
+      <div className="metrics-grid analytics-metrics">
+        <MetricCard label="Recorded paid revenue" value={formatNaira(paidRevenue)} note="Includes delivery fees" tone="coral" />
+        <MetricCard label="Paid orders" value={String(paidOrders.length)} note="Orders marked paid" />
+        <MetricCard label="Products sold" value={unitsSold.toLocaleString("en-NG")} note="Units in paid orders" tone="green" />
+        <MetricCard label="Products represented" value={String(productSales.size)} note="Distinct product names" />
+      </div>
+      <div className="analytics-grid">
+        <div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>
+          {bestSellers.length ? bestSellers.map(([name, stats], index) => <div className="best-row" key={name}><span className="rank">{String(index + 1).padStart(2, "0")}</span><div><strong>{name}</strong><span>{stats.units.toLocaleString("en-NG")} units sold</span></div><strong>{formatNaira(stats.revenue)}</strong></div>) : <div className="empty-state">No paid order line items have been recorded yet. Best sellers will appear after an order containing saved products is marked paid.</div>}
+        </div>
+        <div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">DATA COVERAGE</small><h3>What these numbers include</h3></div><FileText size={16} /></div>
+          <div className="context-row"><span className="context-icon c-0"><Check size={13} /></span><span>{paidOrders.length} paid orders in the current record set</span></div>
+          <div className="context-row"><span className="context-icon c-1"><Check size={13} /></span><span>{unitsSold} units from saved order line items</span></div>
+          <div className="context-row"><span className="context-icon c-2"><Check size={13} /></span><span>{legacyPaidOrders} older paid orders have no item breakdown and are excluded from product rankings</span></div>
+          <p className="form-hint">This view does not estimate gross profit, repeat purchase rate or growth trends because the required cost and historical time-series records are not yet available.</p>
+        </div>
+      </div>
+    </>}
+  </div>;
 }
-
 function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
 
 function Storefront() {
