@@ -180,14 +180,15 @@ export const orderRouter = router({
     items: z.array(z.object({
       productId: z.number().int().positive(),
       quantity: z.number().int().min(1).max(100000),
+      options: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(60)).optional(),
     })).min(1).max(100),
     deliveryFee: z.number().finite().nonnegative().max(9999999999).default(0),
     channel: z.enum(["dashboard", "storefront", "whatsapp", "instagram", "other"]).default("dashboard"),
     notes: z.string().max(10000).optional(),
   }).superRefine((value, ctx) => {
-    const ids = value.items.map(item => item.productId);
-    if (new Set(ids).size !== ids.length) {
-      ctx.addIssue({ code: "custom", message: "Add each product once and change its quantity instead of duplicating it.", path: ["items"] });
+    const keys = value.items.map(item => item.productId + ":" + JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))));
+    if (new Set(keys).size !== keys.length) {
+      ctx.addIssue({ code: "custom", message: "Add each product option combination once and change its quantity instead of duplicating it.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -200,13 +201,14 @@ export const orderRouter = router({
     const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const deliveryFeeCents = Math.round(input.deliveryFee * 100);
     const createdId = await db.transaction(async tx => {
+      const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status, weightGrams: products.weightGrams,
       }).from(products).where(and(
         eq(products.businessId, input.businessId),
-        inArray(products.id, input.items.map(item => item.productId)),
+        inArray(products.id, uniqueProductIds),
       ));
-      if (productRows.length !== input.items.length) {
+      if (productRows.length !== uniqueProductIds.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products do not belong to this business or no longer exist." });
       }
       let snapshots: ReturnType<typeof buildOrderLineSnapshots>["items"];
