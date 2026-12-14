@@ -1239,7 +1239,7 @@ function Storefront() {
 
   const business = store.data.business;
   const config = store.data.settings;
-  return <div className="storefront-page" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+  return <div className="storefront-page" data-template={(config.templateId || "").split("-").pop() || "starter"} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
     <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>
     <header className="storefront-nav">
       <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
