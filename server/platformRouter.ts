@@ -236,6 +236,9 @@ export const orderRouter = router({
       if (!transitions[order.status]?.includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `An order cannot move from ${order.status} to ${input.status}.` });
       }
+      if (input.status === "cancelled" && order.paymentStatus === "pending") {
+        throw new TRPCError({ code: "CONFLICT", message: "This order has a payment in progress. Verify or resolve the payment before cancelling it." });
+      }
       const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)).orderBy(orderItems.id);
       const shouldDeduct = input.status === "processing" && order.status !== "processing";
       const shouldRestock = input.status === "cancelled" && order.status === "processing";
