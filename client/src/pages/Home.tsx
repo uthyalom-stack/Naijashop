@@ -611,7 +611,7 @@ function Onboarding() {
         <p>{result === "assisted"
           ? "Your assisted setup request has been saved. Our team can now review the business details you submitted."
           : "Your business profile has been saved to your account. Storefront publishing and day-to-day workspace setup are the next steps."}</p>
-        <Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop <ArrowUpRight size={16} /></Button>
+        <Button variant="coral" onClick={() => setLocation(result === "self_service" ? "/merchant" : "/")}>{result === "self_service" ? "Open my workspace" : "Back to NaijaShop"} <ArrowUpRight size={16} /></Button>
       </div> : <>
         <div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Choose your<br /><em>starting line.</em></h1><p>Start hands-on in minutes, or let our team build the first version with you.</p></div>
         <div className="path-grid">
