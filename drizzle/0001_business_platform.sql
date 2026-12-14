@@ -7,8 +7,9 @@ CREATE TABLE IF NOT EXISTS `businesses` (
  CONSTRAINT `businesses_id` PRIMARY KEY(`id`), CONSTRAINT `businesses_slug_unique` UNIQUE(`slug`),
  CONSTRAINT `businesses_owner_fk` FOREIGN KEY (`ownerUserId`) REFERENCES `users`(`id`) ON DELETE RESTRICT
 );
+--> statement-breakpoint
 CREATE INDEX `businesses_owner_idx` ON `businesses` (`ownerUserId`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `businessMembers` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `userId` int NOT NULL,
  `role` enum('admin','manager','staff','viewer') NOT NULL DEFAULT 'staff',
@@ -17,8 +18,9 @@ CREATE TABLE IF NOT EXISTS `businessMembers` (
  CONSTRAINT `business_members_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE,
  CONSTRAINT `business_members_user_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
+--> statement-breakpoint
 CREATE INDEX `business_members_user_idx` ON `businessMembers` (`userId`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `products` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `name` varchar(180) NOT NULL,
  `sku` varchar(80), `category` varchar(120), `description` text, `price` decimal(12,2) NOT NULL,
@@ -28,9 +30,11 @@ CREATE TABLE IF NOT EXISTS `products` (
  CONSTRAINT `products_id` PRIMARY KEY(`id`),
  CONSTRAINT `products_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE
 );
+--> statement-breakpoint
 CREATE INDEX `products_business_idx` ON `products` (`businessId`);
+--> statement-breakpoint
 CREATE UNIQUE INDEX `products_business_sku_unique` ON `products` (`businessId`,`sku`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `customers` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `name` varchar(160) NOT NULL,
  `email` varchar(320), `phone` varchar(32), `notes` text,
@@ -38,8 +42,9 @@ CREATE TABLE IF NOT EXISTS `customers` (
  CONSTRAINT `customers_id` PRIMARY KEY(`id`),
  CONSTRAINT `customers_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE
 );
+--> statement-breakpoint
 CREATE INDEX `customers_business_idx` ON `customers` (`businessId`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `services` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `name` varchar(180) NOT NULL,
  `description` text, `durationMinutes` int NOT NULL DEFAULT 60, `price` decimal(12,2) NOT NULL,
@@ -48,8 +53,9 @@ CREATE TABLE IF NOT EXISTS `services` (
  CONSTRAINT `services_id` PRIMARY KEY(`id`),
  CONSTRAINT `services_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE
 );
+--> statement-breakpoint
 CREATE INDEX `services_business_idx` ON `services` (`businessId`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `orders` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `customerId` int,
  `orderNumber` varchar(48) NOT NULL, `status` enum('pending','confirmed','processing','fulfilled','cancelled') NOT NULL DEFAULT 'pending',
@@ -62,8 +68,9 @@ CREATE TABLE IF NOT EXISTS `orders` (
  CONSTRAINT `orders_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE,
  CONSTRAINT `orders_customer_fk` FOREIGN KEY (`customerId`) REFERENCES `customers`(`id`) ON DELETE SET NULL
 );
+--> statement-breakpoint
 CREATE INDEX `orders_business_idx` ON `orders` (`businessId`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bookings` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int NOT NULL, `customerId` int, `serviceId` int,
  `bookingNumber` varchar(48) NOT NULL, `status` enum('requested','confirmed','completed','cancelled','no_show') NOT NULL DEFAULT 'requested',
@@ -74,9 +81,11 @@ CREATE TABLE IF NOT EXISTS `bookings` (
  CONSTRAINT `bookings_customer_fk` FOREIGN KEY (`customerId`) REFERENCES `customers`(`id`) ON DELETE SET NULL,
  CONSTRAINT `bookings_service_fk` FOREIGN KEY (`serviceId`) REFERENCES `services`(`id`) ON DELETE SET NULL
 );
+--> statement-breakpoint
 CREATE INDEX `bookings_business_idx` ON `bookings` (`businessId`);
+--> statement-breakpoint
 CREATE INDEX `bookings_business_schedule_idx` ON `bookings` (`businessId`,`startsAt`);
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `auditLogs` (
  `id` int AUTO_INCREMENT NOT NULL, `businessId` int, `actorUserId` int, `action` varchar(100) NOT NULL,
  `entityType` varchar(80) NOT NULL, `entityId` varchar(80), `metadata` json,
@@ -84,4 +93,6 @@ CREATE TABLE IF NOT EXISTS `auditLogs` (
  CONSTRAINT `audit_logs_business_fk` FOREIGN KEY (`businessId`) REFERENCES `businesses`(`id`) ON DELETE CASCADE,
  CONSTRAINT `audit_logs_actor_fk` FOREIGN KEY (`actorUserId`) REFERENCES `users`(`id`) ON DELETE SET NULL
 );
+--> statement-breakpoint
 CREATE INDEX `audit_business_created_idx` ON `auditLogs` (`businessId`,`createdAt`);
+--> statement-breakpoint

@@ -11,5 +11,8 @@ CREATE TABLE IF NOT EXISTS `onboardingRequests` (
   CONSTRAINT `onboardingRequests_id` PRIMARY KEY(`id`),
   CONSTRAINT `onboarding_requests_user_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE CASCADE
 );
+--> statement-breakpoint
 CREATE INDEX `onboarding_requests_user_idx` ON `onboardingRequests` (`userId`);
+--> statement-breakpoint
 CREATE INDEX `onboarding_requests_status_idx` ON `onboardingRequests` (`status`);
+--> statement-breakpoint
