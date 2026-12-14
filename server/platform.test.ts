@@ -3,7 +3,7 @@ import { jwtVerify } from "jose";
 import { publicPlatformConfig, publicPlatformScript } from "./_core/publicConfig";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
-import { listLLMModels } from "./_core/llm";
+import { invokeLLM, listLLMModels } from "./_core/llm";
 import { generateImage } from "./_core/imageGeneration";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { COOKIE_NAME } from "../shared/const";
@@ -49,6 +49,24 @@ describe("current platform integration", () => {
     const request = vi.fn(); vi.stubGlobal("fetch", request);
     await expect(listLLMModels()).rejects.toThrow("AI_API_BASE_URL");
     expect(request).not.toHaveBeenCalled();
+  });
+  it("sends text requests through the configured OpenAI-compatible provider", async () => {
+    vi.stubEnv("AI_API_BASE_URL", "https://gateway.example/v1");
+    vi.stubEnv("AI_API_KEY", "provider-secret");
+    vi.stubEnv("AI_MODEL", "small-business-model");
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      id: "chat-test",
+      created: 1,
+      model: "small-business-model",
+      choices: [{ index: 0, message: { role: "assistant", content: "Hello" }, finish_reason: "stop" }],
+    })));
+    vi.stubGlobal("fetch", request);
+    const result = await invokeLLM({ messages: [{ role: "user", content: "Hello" }] });
+    expect(result.choices[0].message.content).toBe("Hello");
+    expect(request).toHaveBeenCalledWith("https://gateway.example/v1/chat/completions", expect.objectContaining({
+      headers: expect.objectContaining({ authorization: "Bearer provider-secret" }),
+    }));
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ model: "small-business-model" });
   });
   it("persists generated images through Cloudflare R2", async () => {
     vi.stubEnv("AI_API_BASE_URL", "https://api.example/v1");
