@@ -18,9 +18,9 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: userRoleEnum("role").default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const businesses = pgTable("businesses", {
@@ -33,8 +33,8 @@ export const businesses = pgTable("businesses", {
   status: businessStatusEnum("status").default("active").notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   timezone: varchar("timezone", { length: 64 }).default("Africa/Lagos").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ slugUnique: uniqueIndex("businesses_slug_unique").on(t.slug), ownerIdx: index("businesses_owner_idx").on(t.ownerUserId) }));
 
 export const businessMembers = pgTable("businessMembers", {
@@ -43,7 +43,7 @@ export const businessMembers = pgTable("businessMembers", {
   userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: memberRoleEnum("role").default("staff").notNull(),
   status: memberStatusEnum("status").default("active").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
 
 export const products = pgTable("products", {
@@ -57,8 +57,8 @@ export const products = pgTable("products", {
   stockQuantity: integer("stockQuantity").default(0).notNull(),
   status: productStatusEnum("status").default("active").notNull(),
   images: jsonb("images").$type<string[]>().notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("products_business_idx").on(t.businessId), skuUnique: uniqueIndex("products_business_sku_unique").on(t.businessId, t.sku) }));
 
 export const customers = pgTable("customers", {
@@ -68,8 +68,8 @@ export const customers = pgTable("customers", {
   email: varchar("email", { length: 320 }),
   phone: varchar("phone", { length: 32 }),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("customers_business_idx").on(t.businessId) }));
 
 export const services = pgTable("services", {
@@ -80,8 +80,8 @@ export const services = pgTable("services", {
   durationMinutes: integer("durationMinutes").default(60).notNull(),
   price: decimal("price", { precision: 12, scale: 2 }).notNull(),
   active: boolean("active").default(true).notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("services_business_idx").on(t.businessId) }));
 
 export const orders = pgTable("orders", {
@@ -97,8 +97,8 @@ export const orders = pgTable("orders", {
   total: decimal("total", { precision: 12, scale: 2 }).notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("orders_business_idx").on(t.businessId), numberUnique: uniqueIndex("orders_business_number_unique").on(t.businessId, t.orderNumber) }));
 
 export const bookings = pgTable("bookings", {
@@ -108,11 +108,11 @@ export const bookings = pgTable("bookings", {
   serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
   bookingNumber: varchar("bookingNumber", { length: 48 }).notNull(),
   status: bookingStatusEnum("status").default("requested").notNull(),
-  startsAt: timestamp("startsAt").notNull(),
-  endsAt: timestamp("endsAt").notNull(),
+  startsAt: timestamp("startsAt", { withTimezone: true }).notNull(),
+  endsAt: timestamp("endsAt", { withTimezone: true }).notNull(),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("bookings_business_idx").on(t.businessId), scheduleIdx: index("bookings_business_schedule_idx").on(t.businessId, t.startsAt), numberUnique: uniqueIndex("bookings_business_number_unique").on(t.businessId, t.bookingNumber) }));
 
 export const onboardingRequests = pgTable("onboardingRequests", {
@@ -124,7 +124,7 @@ export const onboardingRequests = pgTable("onboardingRequests", {
   contactEmail: varchar("contactEmail", { length: 320 }),
   setupMode: setupModeEnum("setupMode").notNull(),
   status: onboardingStatusEnum("status").default("new").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ userIdx: index("onboarding_requests_user_idx").on(t.userId), statusIdx: index("onboarding_requests_status_idx").on(t.status) }));
 
 export const auditLogs = pgTable("auditLogs", {
@@ -135,7 +135,7 @@ export const auditLogs = pgTable("auditLogs", {
   entityType: varchar("entityType", { length: 80 }).notNull(),
   entityId: varchar("entityId", { length: 80 }),
   metadata: jsonb("metadata").$type<Record<string, unknown>>(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ businessIdx: index("audit_business_created_idx").on(t.businessId, t.createdAt) }));
 
 export type User = typeof users.$inferSelect;
