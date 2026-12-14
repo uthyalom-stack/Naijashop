@@ -172,7 +172,7 @@ export const storefrontRouter = router({
     const catalogue = await db.select({
       id: products.id, name: products.name, sku: products.sku, category: products.category,
       description: products.description, price: products.price, stockQuantity: products.stockQuantity,
-      images: products.images,
+      weightGrams: products.weightGrams, options: products.options, images: products.images,
     }).from(products).where(and(
       eq(products.businessId, business.id), eq(products.status, "active"),
     )).orderBy(products.createdAt).limit(100);
@@ -188,10 +188,12 @@ export const storefrontRouter = router({
     items: z.array(z.object({
       productId: z.number().int().positive(),
       quantity: z.number().int().min(1).max(100),
+      options: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(60)).optional(),
     })).min(1).max(30),
   }).superRefine((value, ctx) => {
-    if (new Set(value.items.map(item => item.productId)).size !== value.items.length) {
-      ctx.addIssue({ code: "custom", message: "Each product can only appear once. Update its quantity instead.", path: ["items"] });
+    const keys = value.items.map(item => item.productId + ":" + JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))));
+    if (new Set(keys).size !== keys.length) {
+      ctx.addIssue({ code: "custom", message: "Each product option combination can only appear once.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
     const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "unknown";
@@ -217,9 +219,11 @@ export const storefrontRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products are unavailable." });
       }
       const productById = new Map(productRows.map(product => [product.id, product]));
-      for (const line of input.items) {
-        const product = productById.get(line.productId);
-        if (!product || product.stockQuantity < line.quantity) {
+      const requestedByProduct = new Map<number, number>();
+      for (const line of input.items) requestedByProduct.set(line.productId, (requestedByProduct.get(line.productId) ?? 0) + line.quantity);
+      for (const [productId, quantity] of requestedByProduct) {
+        const product = productById.get(productId);
+        if (!product || product.stockQuantity < quantity) {
           throw new TRPCError({ code: "CONFLICT", message: "There is not enough stock for " + (product?.name ?? "one of your selected products") + "." });
         }
       }
