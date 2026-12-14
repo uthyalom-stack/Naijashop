@@ -3,7 +3,7 @@ import { assistantRouter } from "./assistantRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { businessRouter, productRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
+import { businessRouter, productRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -32,6 +32,7 @@ export const appRouter = router({
   services: serviceRouter,
   orders: orderRouter,
   bookings: bookingRouter,
+  inventory: inventoryRouter,
   onboarding: onboardingRouter,
   platformAdmin: platformAdminRouter,
   assistant: assistantRouter,
