@@ -281,6 +281,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
+  const [weightGrams, setWeightGrams] = useState("500");
+  const [optionsText, setOptionsText] = useState("");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
@@ -288,7 +290,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setError("");
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -318,7 +320,16 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!businessId) return;
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), images: [], status: "active" });
+    const options = optionsText.split("\n").map(line => line.trim()).filter(Boolean).map(line => {
+      const separator = line.indexOf(":");
+      if (separator < 1) return null;
+      return { name: line.slice(0, separator).trim(), values: line.slice(separator + 1).split(",").map(value => value.trim()).filter(Boolean) };
+    });
+    if (options.some(option => !option || !option.name || !option.values.length)) {
+      setError("Enter product options one per line, for example: Size: 40, 41, 42.");
+      return;
+    }
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options, images: [], status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -332,6 +343,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
+      <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select></label>
+      <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>}
