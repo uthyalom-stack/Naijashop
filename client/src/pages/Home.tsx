@@ -418,7 +418,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
     }
     const payload = { businessId, name: name.trim(), sku: sku.trim() || null, category: category.trim() || null, description: description.trim() || null, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images, status: productStatus };
     if (editingProductId !== null) updateProduct.mutate({ ...payload, productId: editingProductId });
-    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, status: "active" });
+    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, description: payload.description ?? undefined, status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
