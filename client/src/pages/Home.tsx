@@ -53,15 +53,11 @@ import {
   industries,
   industryTemplates,
   initialOrders,
-  plans,
   readIndustry,
   readOrders,
   saveIndustry,
-  readPlan,
   saveOrders,
-  savePlan,
   type DemoOrder,
-  type PlanId,
   type Product,
 } from "@/lib/demoData";
 
