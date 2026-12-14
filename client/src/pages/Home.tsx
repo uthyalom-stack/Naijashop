@@ -281,6 +281,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
+  const [weightGrams, setWeightGrams] = useState("500");
+  const [optionsText, setOptionsText] = useState("");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
@@ -288,7 +290,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setError("");
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -318,7 +320,17 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!businessId) return;
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), images: [], status: "active" });
+    const options = optionsText.split("\n").map(line => line.trim()).filter(Boolean).map(line => {
+      const separator = line.indexOf(":");
+      if (separator < 1) return null;
+      return { name: line.slice(0, separator).trim(), values: line.slice(separator + 1).split(",").map(value => value.trim()).filter(Boolean) };
+    });
+    if (options.some(option => !option || !option.name || !option.values.length)) {
+      setError("Enter product options one per line, for example: Size: 40, 41, 42.");
+      return;
+    }
+    const validOptions = options.filter((option): option is { name: string; values: string[] } => option !== null);
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images: [], status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -332,6 +344,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
+      <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select></label>
+      <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>}
@@ -364,12 +378,14 @@ function OrdersView({ businessId }: { businessId?: number }) {
   const [deliveryFee, setDeliveryFee] = useState("0");
   const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [items, setItems] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [items, setItems] = useState<Array<{ productId: number; quantity: number; options?: Record<string, string> }>>([]);
   const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
   const [paymentEmail, setPaymentEmail] = useState("");
   const [paymentLink, setPaymentLink] = useState("");
   const [error, setError] = useState("");
   const availableProducts = productsQuery.data ?? [];
+  const selectedProduct = availableProducts.find(product => product.id === Number(selectedProductId));
   const selectedItems = items.map(item => ({
     ...item,
     product: availableProducts.find(product => product.id === item.productId),
@@ -414,15 +430,30 @@ function OrdersView({ businessId }: { businessId?: number }) {
     event.preventDefault();
     if (businessId && paymentOrderId) initializePayment.mutate({ businessId, orderId: paymentOrderId, customerEmail: paymentEmail.trim() });
   };
+  const removeItem = (productId: number, options?: Record<string, string>) => {
+    const key = JSON.stringify(Object.entries(options ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+    setItems(current => current.filter(line => line.productId !== productId ||
+      JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) !== key));
+  };
   const addItem = () => {
     const productId = Number(selectedProductId), amount = Number(quantity);
     if (!productId || !Number.isInteger(amount) || amount < 1) return;
+    const product = availableProducts.find(item => item.id === productId);
+    if (!product) return;
+    if (product.options.length && product.options.some(group => !selectedOptions[group.name])) {
+      setError("Choose every required product option before adding the item.");
+      return;
+    }
+    const options = product.options.length ? selectedOptions : {};
+    const optionKey = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setItems(current => {
-      const existing = current.find(item => item.productId === productId);
-      if (existing) return current.map(item => item.productId === productId ? { ...item, quantity: item.quantity + amount } : item);
-      return [...current, { productId, quantity: amount }];
+      const existing = current.find(item => item.productId === productId &&
+        JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === optionKey);
+      if (existing) return current.map(item => item === existing ? { ...item, quantity: item.quantity + amount } : item);
+      return [...current, { productId, quantity: amount, options }];
     });
     setSelectedProductId("");
+    setSelectedOptions({});
     setQuantity("1");
     setError("");
   };
@@ -441,11 +472,12 @@ function OrdersView({ businessId }: { businessId?: number }) {
     <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
       <div className="form-row">
-        <label>Product<select value={selectedProductId} onChange={event => setSelectedProductId(event.target.value)} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
+        <label>Product<select value={selectedProductId} onChange={event => { const id = event.target.value; setSelectedProductId(id); const product = availableProducts.find(item => item.id === Number(id)); setSelectedOptions(Object.fromEntries((product?.options ?? []).map(group => [group.name, group.values[0] ?? ""]))); }} disabled={!availableProducts.length}><option value="">Choose a saved product</option>{availableProducts.filter(product => product.status === "active").map(product => <option key={product.id} value={product.id}>{product.name} · {formatNaira(Number(product.price))}</option>)}</select></label>
         <label>Quantity<input type="number" min="1" max="100000" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
         <Button type="button" variant="secondary" onClick={addItem} disabled={!selectedProductId || !Number.isInteger(Number(quantity)) || Number(quantity) < 1}><Plus size={14} /> Add item</Button>
       </div>
-      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map(item => <div className="order-line-edit" key={item.productId}><span>{item.product.name}<small>{formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => line.productId !== item.productId))}>Remove</button></div>)}</div>}
+      {selectedProduct?.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map((item, index) => <div className="order-line-edit" key={item.productId + ":" + JSON.stringify(item.options) + ":" + index}><span>{item.product.name}<small>{Object.entries(item.options ?? {}).map(([key, value]) => key + ": " + value).join(" · ") || "Standard"} · {formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => removeItem(item.productId, item.options)}>Remove</button></div>)}</div>}
       <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={deliveryFee} onChange={event => setDeliveryFee(event.target.value)} /></label>
       <div className="order-create-total"><span>Items subtotal</span><strong>{formatNaira(subtotal)}</strong><span>Order total</span><strong>{formatNaira(subtotal + Number(deliveryFee || 0))}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -860,7 +892,7 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Settings: <SettingsView business={business} />,
+    Settings: <SettingsView />,
   };
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
@@ -1003,64 +1035,17 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   </div>;
 }
 
-function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; timezone: string; currency: string } }) {
-  const utils = trpc.useUtils();
-  const [name, setName] = useState("");
-  const [businessType, setBusinessType] = useState("");
-  const [timezone, setTimezone] = useState("Africa/Lagos");
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!business) return;
-    setName(business.name); setBusinessType(business.businessType ?? "");
-    setTimezone(business.timezone);
-  }, [business?.id, business?.name, business?.businessType, business?.timezone]);
-  const update = trpc.businesses.update.useMutation({
-    onSuccess: async () => {
-      setNotice("Business profile saved."); setError("");
-      await utils.businesses.list.invalidate();
-    },
-    onError: mutationError => setError(mutationError.message),
-  });
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!business) return;
-    setNotice(""); setError("");
-    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: "NGN" });
-  };
-  if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
-  return <div className="subview">
-    <div className="subview-head"><div><span className="eyebrow">BUSINESS CONTROL ROOM</span><h2>Business settings</h2><p>Manage the business profile used across your workspace and customer-facing store.</p></div></div>
-    <form className="settings-grid" onSubmit={submit}>
-      <div className="panel settings-card">
-        <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
-        <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
-        <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
-        <label>Store address<div className="input-with-suffix"><input value={business.slug} readOnly /><span>Public slug</span></div></label>
-        <p className="form-hint">Your public store URL is /store/{business.slug}. The slug stays stable when you rename the business.</p>
-      </div>
-      <div className="panel settings-card">
-        <div className="panel-heading"><div><small className="eyebrow">REGIONAL SETTINGS</small><h3>Time and currency</h3></div><Globe2 size={16} /></div>
-        <label>Timezone<input required maxLength={64} value={timezone} onChange={event => setTimezone(event.target.value)} placeholder="Africa/Lagos" /></label>
-        <p className="form-hint">Use an IANA timezone such as Africa/Lagos or Europe/London. This controls business-day analytics and booking dates.</p>
-        <label>Business currency<input value="NGN · Nigerian naira" readOnly /></label>
-        <p className="form-hint">NGN is the current supported currency for Nigerian pilot businesses.</p>
-      </div>
-      <div className="settings-save-row">
-        {notice && <p className="form-hint">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
-        <Button type="submit" variant="coral" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save business settings"}</Button>
-      </div>
-    </form>
-    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">DELIVERY & PAYMENTS</small><h3>Connected operations</h3></div><Settings2 size={16} /></div><p className="form-hint">Payment account connection is managed in Payments. Delivery rates and shipment tracking will appear here after a supported delivery provider is connected; no delivery fee is currently assumed or simulated.</p></div>
-  </div>;
-}
+function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
+
 function Storefront() {
   const [path, setLocation] = useLocation();
   const slug = path.split("/")[2] ?? "";
   const store = trpc.storefront.get.useQuery({ slug }, { enabled: Boolean(slug), retry: false });
   const utils = trpc.useUtils();
-  const [cart, setCart] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [cart, setCart] = useState<Array<{ productId: number; quantity: number; options?: Record<string, string> }>>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [variantProductId, setVariantProductId] = useState<number | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -1077,18 +1062,30 @@ function Storefront() {
     onError: error => setCheckoutError(error.message),
   });
   const products = store.data?.products ?? [];
+  const variantProduct = products.find(product => product.id === variantProductId);
   const cartLines = cart.map(line => ({ ...line, product: products.find(product => product.id === line.productId) }))
     .filter((line): line is typeof line & { product: NonNullable<typeof line.product> } => Boolean(line.product));
   const total = cartLines.reduce((sum, line) => sum + Math.round(Number(line.product.price) * 100) * line.quantity, 0) / 100;
-  const addToCart = (productId: number) => {
+  const addToCart = (productId: number, options: Record<string, string> = {}) => {
     const product = products.find(item => item.id === productId);
     if (!product || product.stockQuantity <= 0) return;
+    const key = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setCart(current => {
-      const existing = current.find(line => line.productId === productId);
-      if (existing) return current.map(line => line.productId === productId
-        ? { ...line, quantity: Math.min(line.quantity + 1, product.stockQuantity) } : line);
-      return [...current, { productId, quantity: 1 }];
+      const alreadyInCart = current.filter(line => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
+      if (alreadyInCart >= product.stockQuantity) return current;
+      const existing = current.find(line => line.productId === productId &&
+        JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === key);
+      if (existing) return current.map(line => line === existing ? { ...line, quantity: line.quantity + 1 } : line);
+      return [...current, { productId, quantity: 1, options }];
     });
+  };
+  const beginAdd = (productId: number) => {
+    const product = products.find(item => item.id === productId);
+    if (!product || product.stockQuantity <= 0) return;
+    if (product.options.length) {
+      setVariantProductId(productId);
+      setSelectedOptions(Object.fromEntries(product.options.map(group => [group.name, group.values[0] ?? ""])));
+    } else addToCart(productId);
   };
   const submitOrder = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1101,7 +1098,7 @@ function Storefront() {
   };
 
   if (store.isLoading) return <div className="auth-loading">Loading storefront…</div>;
-  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published a storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
+  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published its storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
 
   const business = store.data.business;
   const config = store.data.settings;
@@ -1119,28 +1116,33 @@ function Storefront() {
       </section>
       <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
         {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
-          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => addToCart(product.id)} disabled={product.stockQuantity <= 0}>
+          <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => beginAdd(product.id)} disabled={product.stockQuantity <= 0}>
             {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
-            <span className="quick-add">{product.stockQuantity > 0 ? "Add to bag" : "Out of stock"} <Plus size={14} /></span>
+            <span className="quick-add">{product.stockQuantity > 0 ? (product.options.length ? "Choose options" : "Add to bag") : "Out of stock"} <Plus size={14} /></span>
           </button>
           <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
-          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
+          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"} · {product.weightGrams} g</span>
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
       </section>
       <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
     </main>
     <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
+    {variantProduct && <div className="checkout-overlay" onClick={() => setVariantProductId(null)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
+      <button className="drawer-close" onClick={() => setVariantProductId(null)}><X size={17} /></button><small className="eyebrow">PRODUCT OPTIONS</small><h2>{variantProduct.name}</h2>
+      {variantProduct.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      <Button variant="dark" className="full-btn" onClick={() => { addToCart(variantProduct.id, selectedOptions); setVariantProductId(null); }}>Add selected option to bag</Button>
+    </div></div>}
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
       {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setNotes(""); }}>Continue shopping</Button></div> : <>
-        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
+        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? cartLines.reduce((sum, line) => sum + line.quantity, 0) + " item(s)" : "Your bag is empty"}</h2>
         {cartLines.length ? <form onSubmit={submitOrder}>
-          <div className="cart-lines">{cartLines.map(line => <div className="cart-line" key={line.productId}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
+          <div className="cart-lines">{cartLines.map((line, index) => <div className="cart-line" key={line.productId + ":" + JSON.stringify(line.options) + ":" + index}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}{line.options && Object.keys(line.options).length ? " · " + Object.entries(line.options).map(([key, value]) => key + ": " + value).join(", ") : ""}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
           <div className="cart-total"><span>Order total</span><strong>{formatNaira(total)}</strong></div>
           <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
           <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
           <label>Email (optional)<input type="email" maxLength={320} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
-          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area, size or other details" /></label>
+          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area or other details" /></label>
           {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
           <Button type="submit" variant="dark" disabled={checkout.isPending || !cart.length} className="full-btn">{checkout.isPending ? "Sending order…" : "Send order request"} <ArrowUpRight size={16} /></Button>
           <small className="simulation-note"><CreditCard size={12} /> No payment is collected online in this checkout.</small>
