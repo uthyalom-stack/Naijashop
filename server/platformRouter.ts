@@ -264,6 +264,57 @@ export const productRouter = router({
   }),
 });
 
+export const categoryRouter = router({
+  list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const rows = await db.selectDistinct({ name: products.category }).from(products)
+      .where(eq(products.businessId, input.businessId)).orderBy(products.category);
+    return rows.map(row => row.name).filter((name): name is string => Boolean(name?.trim()));
+  }),
+  rename: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    currentName: z.string().trim().min(1).max(120),
+    newName: z.string().trim().min(1).max(120),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    if (input.currentName.toLowerCase() === input.newName.toLowerCase()) return { success: true as const, updated: 0 };
+    return db.transaction(async tx => {
+      const [existing] = await tx.select({ id: products.id }).from(products).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.newName),
+      )).limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "A category with that name already exists." });
+      const changed = await tx.update(products).set({ category: input.newName, updatedAt: new Date() }).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.currentName),
+      )).returning({ id: products.id });
+      if (!changed.length) throw new TRPCError({ code: "NOT_FOUND", message: "Category not found." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "category.renamed",
+        entityType: "product_category", entityId: input.currentName,
+        metadata: { newName: input.newName, affectedProducts: changed.length },
+      });
+      return { success: true as const, updated: changed.length };
+    });
+  }),
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(120),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const changed = await tx.update(products).set({ category: null, updatedAt: new Date() }).where(and(
+        eq(products.businessId, input.businessId), eq(products.category, input.name),
+      )).returning({ id: products.id });
+      if (!changed.length) throw new TRPCError({ code: "NOT_FOUND", message: "Category not found." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "category.removed",
+        entityType: "product_category", entityId: input.name,
+        metadata: { affectedProducts: changed.length },
+      });
+      return { success: true as const, updated: changed.length };
+    });
+  }),
+});
+
 export const customerRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
