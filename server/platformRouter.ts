@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
+import { buildOrderLineSnapshots } from "./orderLineItems";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
 async function database() {
@@ -177,32 +178,24 @@ export const orderRouter = router({
       if (productRows.length !== input.items.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products do not belong to this business or no longer exist." });
       }
-      const productById = new Map(productRows.map(product => [product.id, product]));
-      const snapshots = input.items.map(item => {
-        const product = productById.get(item.productId);
-        if (!product || product.status !== "active") {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "Only active products can be added to an order." });
-        }
-        const unitCents = Math.round(Number(product.price) * 100);
-        if (!Number.isSafeInteger(unitCents) || unitCents < 0) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `The saved price for ${product.name} is invalid.` });
-        }
-        const lineCents = unitCents * item.quantity;
-        if (!Number.isSafeInteger(lineCents)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "The order total is too large." });
-        }
-        return {
-          productId: product.id, productName: product.name, sku: product.sku,
-          unitPrice: (unitCents / 100).toFixed(2), quantity: item.quantity,
-          lineTotal: (lineCents / 100).toFixed(2),
-        };
-      });
-      const subtotalCents = snapshots.reduce((sum, item) => sum + Math.round(Number(item.lineTotal) * 100), 0);
+      let snapshots: ReturnType<typeof buildOrderLineSnapshots>["items"];
+      let subtotal: string;
+      try {
+        const calculated = buildOrderLineSnapshots(productRows, input.items);
+        snapshots = calculated.items;
+        subtotal = calculated.subtotal;
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: error instanceof Error ? error.message : "Order items are invalid.",
+        });
+      }
+      const subtotalCents = Math.round(Number(subtotal) * 100);
       const totalCents = subtotalCents + deliveryFeeCents;
       if (!Number.isSafeInteger(totalCents)) throw new TRPCError({ code: "BAD_REQUEST", message: "The order total is too large." });
       const [inserted] = await tx.insert(orders).values({
         businessId: input.businessId, customerId: input.customerId ?? null, orderNumber,
-        subtotal: (subtotalCents / 100).toFixed(2),
+        subtotal,
         deliveryFee: (deliveryFeeCents / 100).toFixed(2),
         total: (totalCents / 100).toFixed(2),
         channel: input.channel, notes: input.notes ?? null,
