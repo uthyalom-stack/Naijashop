@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { subscriptionPlans, subscriptionRequests, subscriptions } from "../drizzle/schema";
+import { auditLogs, subscriptionPlans, subscriptionRequests, subscriptions } from "../drizzle/schema";
 import { getDb } from "./db";
 import { assertBusinessAccess } from "./platformRouter";
 import { getBusinessPlan, getBusinessPlanUsage } from "./subscriptions";
@@ -58,6 +58,11 @@ export const subscriptionRouter = createRouter({
       requestedPlanId: requestedPlan.id, note: input.note ?? null,
     }).returning({ id: subscriptionRequests.id });
     if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your plan change request could not be saved." });
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: "subscription.change_requested", entityType: "subscription_request",
+      entityId: String(created.id), metadata: { requestedPlanCode: requestedPlan.code },
+    });
     return { requestId: created.id, status: "new" as const };
   }),
 });
