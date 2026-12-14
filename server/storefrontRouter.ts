@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -226,7 +226,7 @@ export const storefrontRouter = router({
       const phone = input.customerPhone.trim();
       const existing = await tx.select({ id: customers.id }).from(customers).where(and(
         eq(customers.businessId, business.id),
-        email ? (await import("drizzle-orm")).or(eq(customers.email, email), eq(customers.phone, phone)) : eq(customers.phone, phone),
+        email ? or(eq(customers.email, email), eq(customers.phone, phone)) : eq(customers.phone, phone),
       )).limit(1);
       let customerId = existing[0]?.id;
       if (!customerId) {
