@@ -12,7 +12,7 @@ function localDateKey(date: Date, timeZone: string): string {
   }).format(date);
 }
 
-function startOfLocalDay(date: Date, timeZone: string, dayOffset = 0): Date {
+export function startOfLocalDay(date: Date, timeZone: string, dayOffset = 0): Date {
   const [year, month, day] = localDateKey(date, timeZone).split("-").map(Number);
   const shifted = new Date(Date.UTC(year, month - 1, day + dayOffset));
   const targetKey = localDateKey(shifted, "UTC");
