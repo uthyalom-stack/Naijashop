@@ -47,7 +47,7 @@ export const businessRouter = router({
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
       businessType: input.businessType ?? null, currency: "NGN", timezone: "Africa/Lagos",
-    }).$returningId();
+    }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
     await db.insert(auditLogs).values({ businessId: id, actorUserId: ctx.user.id, action: "business.created", entityType: "business", entityId: String(id) });
@@ -73,7 +73,7 @@ export const productRouter = router({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
       images: input.images, status: input.status,
-    }).$returningId();
+    }).returning({ id: products.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "product.created", entityType: "product", entityId: String(id) });
@@ -94,7 +94,7 @@ export const customerRouter = router({
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     const inserted = await db.insert(customers).values({
       businessId: input.businessId, name: input.name, email: input.email ?? null, phone: input.phone ?? null, notes: input.notes ?? null,
-    }).$returningId();
+    }).returning({ id: customers.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Customer could not be created." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "customer.created", entityType: "customer", entityId: String(id) });
@@ -116,7 +116,7 @@ export const serviceRouter = router({
     const inserted = await db.insert(services).values({
       businessId: input.businessId, name: input.name, description: input.description ?? null,
       durationMinutes: input.durationMinutes, price: input.price.toFixed(2),
-    }).$returningId();
+    }).returning({ id: services.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Service could not be created." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "service.created", entityType: "service", entityId: String(id) });
@@ -147,7 +147,7 @@ export const orderRouter = router({
       businessId: input.businessId, customerId: input.customerId ?? null, orderNumber,
       subtotal: subtotal.toFixed(2), deliveryFee: deliveryFee.toFixed(2), total: total.toFixed(2),
       channel: input.channel, notes: input.notes ?? null,
-    }).$returningId();
+    }).returning({ id: orders.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Order could not be created." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "order.created", entityType: "order", entityId: String(id) });
@@ -187,7 +187,7 @@ export const bookingRouter = router({
     const inserted = await db.insert(bookings).values({
       businessId: input.businessId, customerId: input.customerId ?? null, serviceId: input.serviceId ?? null,
       bookingNumber, startsAt: input.startsAt, endsAt: input.endsAt, notes: input.notes ?? null,
-    }).$returningId();
+    }).returning({ id: bookings.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Booking could not be created." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "booking.created", entityType: "booking", entityId: String(id) });
@@ -214,7 +214,7 @@ export const onboardingRouter = router({
         businessType: input.businessType ?? null,
         contactEmail: input.contactEmail ?? ctx.user.email ?? null,
         setupMode: "assisted",
-      }).$returningId();
+      }).returning({ id: onboardingRequests.id });
       const id = inserted[0]?.id;
       if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your assisted setup request could not be saved." });
       return { mode: "assisted" as const, requestId: id };
@@ -229,7 +229,7 @@ export const onboardingRouter = router({
       businessType: input.businessType ?? null,
       currency: "NGN",
       timezone: "Africa/Lagos",
-    }).$returningId();
+    }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
     await db.insert(auditLogs).values({
