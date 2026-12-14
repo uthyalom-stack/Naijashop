@@ -245,3 +245,15 @@ img { display: block; max-width: 100%; }
   .order-line-edit { grid-template-columns: minmax(0, 1fr) auto; }
   .order-line-edit > strong:nth-of-type(2), .order-line-edit > button { grid-column: 2; }
 }
+
+
+/* Inventory controls */
+.product-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.stock-adjust-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 1fr) auto; align-items: end; gap: 12px; margin: 12px 0; }
+.stock-adjust-form > strong { align-self: center; }
+.order-status-actions { display: flex; align-items: center; gap: 8px; }
+.order-status-actions select { max-width: 112px; min-height: 32px; font-size: 11px; }
+@media (max-width: 640px) {
+  .stock-adjust-form { grid-template-columns: 1fr; }
+  .product-row-actions { justify-content: flex-start; }
+}

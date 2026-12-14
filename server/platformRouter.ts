@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
 import { getDb } from "./db";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -213,6 +213,81 @@ export const orderRouter = router({
     const items = await db.select().from(orderItems).where(eq(orderItems.orderId, createdId)).orderBy(orderItems.id);
     return { ...order, items };
   }),
+
+  updateStatus: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    orderId: z.number().int().positive(),
+    status: z.enum(["confirmed", "processing", "shipped", "delivered", "cancelled"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [order] = await tx.select().from(orders).where(and(
+        eq(orders.id, input.orderId), eq(orders.businessId, input.businessId),
+      )).limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      const transitions: Record<string, string[]> = {
+        pending: ["confirmed", "processing", "cancelled"],
+        confirmed: ["processing", "cancelled"],
+        processing: ["shipped", "delivered", "cancelled"],
+        shipped: ["delivered"],
+        delivered: [],
+        cancelled: [],
+      };
+      if (!transitions[order.status]?.includes(input.status)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `An order cannot move from ${order.status} to ${input.status}.` });
+      }
+      const lines = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id)).orderBy(orderItems.id);
+      const shouldDeduct = input.status === "processing" && order.status !== "processing";
+      const shouldRestock = input.status === "cancelled" && order.status === "processing";
+      if ((shouldDeduct || shouldRestock) && !lines.length) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order has no recorded product items, so inventory cannot be changed automatically." });
+      }
+      for (const line of lines) {
+        if (!shouldDeduct && !shouldRestock) break;
+        if (!line.productId) {
+          throw new TRPCError({ code: "CONFLICT", message: `${line.productName} is no longer linked to an inventory product. Resolve the catalogue record before changing this order.` });
+        }
+        if (shouldDeduct) {
+          const [changed] = await tx.update(products).set({
+            stockQuantity: sql`${products.stockQuantity} - ${line.quantity}`,
+          }).where(and(
+            eq(products.id, line.productId), eq(products.businessId, input.businessId),
+            gte(products.stockQuantity, line.quantity),
+          )).returning({ stockQuantity: products.stockQuantity });
+          if (!changed) throw new TRPCError({ code: "CONFLICT", message: `Not enough stock for ${line.productName}. Adjust stock or reduce the order quantity.` });
+          await tx.insert(inventoryTransactions).values({
+            businessId: input.businessId, productId: line.productId, orderId: order.id,
+            actorUserId: ctx.user.id, productName: line.productName, type: "sale",
+            quantityChange: -line.quantity, quantityBefore: changed.stockQuantity + line.quantity,
+            quantityAfter: changed.stockQuantity, note: `Stock deducted when ${order.orderNumber} moved to processing.`,
+          });
+        } else if (shouldRestock) {
+          const [changed] = await tx.update(products).set({
+            stockQuantity: sql`${products.stockQuantity} + ${line.quantity}`,
+          }).where(and(eq(products.id, line.productId), eq(products.businessId, input.businessId)))
+            .returning({ stockQuantity: products.stockQuantity });
+          if (!changed) throw new TRPCError({ code: "CONFLICT", message: `Could not restore stock for ${line.productName}.` });
+          await tx.insert(inventoryTransactions).values({
+            businessId: input.businessId, productId: line.productId, orderId: order.id,
+            actorUserId: ctx.user.id, productName: line.productName, type: "restock",
+            quantityChange: line.quantity, quantityBefore: changed.stockQuantity - line.quantity,
+            quantityAfter: changed.stockQuantity, note: `Stock restored after ${order.orderNumber} was cancelled.`,
+          });
+        }
+      }
+      const [updated] = await tx.update(orders).set({ status: input.status }).where(and(
+        eq(orders.id, order.id), eq(orders.businessId, input.businessId), eq(orders.status, order.status),
+      )).returning();
+      if (!updated) throw new TRPCError({ code: "CONFLICT", message: "This order was updated by someone else. Refresh and try again." });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "order.status_changed",
+        entityType: "order", entityId: String(order.id),
+        metadata: { from: order.status, to: input.status, inventoryAdjusted: shouldDeduct || shouldRestock },
+      });
+      return updated;
+    });
+  }),
+
 });
 
 export const bookingRouter = router({
@@ -255,6 +330,50 @@ export const bookingRouter = router({
   }),
 });
 
+
+export const inventoryRouter = router({
+  history: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    return db.select().from(inventoryTransactions)
+      .where(eq(inventoryTransactions.businessId, input.businessId))
+      .orderBy(desc(inventoryTransactions.createdAt)).limit(100);
+  }),
+  adjustStock: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+    quantityChange: z.number().int().min(-100000000).max(100000000).refine(value => value !== 0, "Stock change cannot be zero."),
+    note: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    return db.transaction(async tx => {
+      const [product] = await tx.select().from(products).where(and(
+        eq(products.id, input.productId), eq(products.businessId, input.businessId),
+      )).limit(1);
+      if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+      const conditions = [
+        eq(products.id, input.productId),
+        eq(products.businessId, input.businessId),
+        ...(input.quantityChange < 0 ? [gte(products.stockQuantity, Math.abs(input.quantityChange))] : []),
+      ];
+      const [updated] = await tx.update(products).set({
+        stockQuantity: sql`${products.stockQuantity} + ${input.quantityChange}`,
+      }).where(and(...conditions)).returning();
+      if (!updated) throw new TRPCError({ code: "CONFLICT", message: "This adjustment would make stock negative. Check the available quantity and try again." });
+      await tx.insert(inventoryTransactions).values({
+        businessId: input.businessId, productId: product.id, actorUserId: ctx.user.id,
+        productName: product.name, type: "adjustment", quantityChange: input.quantityChange,
+        quantityBefore: updated.stockQuantity - input.quantityChange,
+        quantityAfter: updated.stockQuantity, note: input.note,
+      });
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "inventory.adjusted", entityType: "product", entityId: String(product.id),
+        metadata: { quantityChange: input.quantityChange, quantityBefore: updated.stockQuantity - input.quantityChange, quantityAfter: updated.stockQuantity, note: input.note },
+      });
+      return updated;
+    });
+  }),
+});
 
 export const onboardingRouter = router({
   submit: protectedProcedure.input(z.object({

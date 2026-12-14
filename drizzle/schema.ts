@@ -166,6 +166,26 @@ export const aiUsage = pgTable("aiUsage", {
   userCreatedIdx: index("ai_usage_user_created_idx").on(t.userId, t.createdAt),
 }));
 
+
+export const inventoryTransactions = pgTable("inventoryTransactions", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  productId: integer("productId").references(() => products.id, { onDelete: "set null" }),
+  orderId: integer("orderId").references(() => orders.id, { onDelete: "set null" }),
+  actorUserId: integer("actorUserId").references(() => users.id, { onDelete: "set null" }),
+  productName: varchar("productName", { length: 180 }).notNull(),
+  type: varchar("type", { length: 24 }).notNull(),
+  quantityChange: integer("quantityChange").notNull(),
+  quantityBefore: integer("quantityBefore").notNull(),
+  quantityAfter: integer("quantityAfter").notNull(),
+  note: text("note").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("inventory_business_created_idx").on(t.businessId, t.createdAt),
+  productCreatedIdx: index("inventory_product_created_idx").on(t.productId, t.createdAt),
+  orderIdx: index("inventory_order_idx").on(t.orderId),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Business = typeof businesses.$inferSelect;
