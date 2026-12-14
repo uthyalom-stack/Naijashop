@@ -770,8 +770,8 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
           <Button variant="secondary" onClick={() => window.location.assign("/templates")}>Browse website designs <ArrowUpRight size={14} /></Button>
         </div>
         <div className="control-section"><div className="control-label"><span>LAYOUT & PAGE SECTIONS</span><LayoutDashboard size={15} /></div>
-          <label>Hero layout<select value={config.heroLayout} onChange={event => update("heroLayout", event.target.value)}><option value="split">Split image and text</option><option value="center">Centered headline</option><option value="image">Image-led hero</option></select></label>
-          <label>Typography<select value={config.fontFamily} onChange={event => update("fontFamily", event.target.value)}><option value="sans">Modern sans-serif</option><option value="serif">Editorial serif</option><option value="display">Bold display</option></select></label>
+          <label>Hero layout<select value={config.heroLayout} onChange={event => update("heroLayout", event.target.value as StorefrontDraft["heroLayout"])}><option value="split">Split image and text</option><option value="center">Centered headline</option><option value="image">Image-led hero</option></select></label>
+          <label>Typography<select value={config.fontFamily} onChange={event => update("fontFamily", event.target.value as StorefrontDraft["fontFamily"])}><option value="sans">Modern sans-serif</option><option value="serif">Editorial serif</option><option value="display">Bold display</option></select></label>
           <label>Primary call-to-action<input maxLength={48} value={config.ctaLabel} onChange={event => update("ctaLabel", event.target.value)} /></label>
           <div className="builder-section-toggles">
             <label><input type="checkbox" checked={config.showAnnouncement} onChange={event => setConfig(current => ({ ...current, showAnnouncement: event.target.checked }))} /> Announcement bar</label>
