@@ -1,64 +1,58 @@
 # NaijaShop — Nigeria-first business operating system
 
-NaijaShop is a multi-industry business platform for Nigerian merchants and service businesses. It combines professional storefronts, industry-aware operations, bookings and orders, customer management, an AI assistant, WhatsApp handover, billing, and platform administration in one responsive product.
+NaijaShop is a multi-industry business platform for Nigerian merchants and service businesses. It is being built as a responsive, tenant-aware operating system for storefronts, commerce, bookings, customer management, AI assistance and platform administration.
 
-## Current Preview
+## Preview
 
-The managed Preview is available at [naijashop-hbbcqaqh.manus.space](https://naijashop-hbbcqaqh.manus.space).
+The managed design preview is available at [naijashop-hbbcqaqh.manus.space](https://naijashop-hbbcqaqh.manus.space).
 
-The current demo includes 34 named industries plus an extensible **Other business** option and 350 generated template records: 10 style directions for each industry entry. The template library supports search, filters, favourites, previews, desktop/mobile modes, live demos, selection and customization flows.
-
-## Demo access
-
-- Merchant workspace: `owner@solemate.demo` / `demo123`
-- Super-admin workspace: `admin@naijashop.demo` / `demo123`
-- Storefront: `/store/solemate`
-- Template library: `/templates`
-- Onboarding: `/onboarding`
+The preview currently presents 34 named industries plus an extensible Other business option and 350 generated template/style-direction records. Those records are not yet 350 independently implemented, production-ready website themes; the template library and industry-specific experiences remain under active development.
 
 ## Local development
 
-Requirements: Node.js, pnpm, and access to the project’s configured database/services when exercising production-backed integrations.
+Requirements: Node.js, pnpm and a PostgreSQL database.
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-The development server uses port 3000 by default and honours `PORT`. Useful commands:
+The development server uses port 3000 by default and honours `PORT`.
 
 ```bash
 pnpm check       # TypeScript validation
-pnpm test        # Vitest application and catalog tests
+pnpm test        # Vitest tests
 pnpm build       # Vite client and Express production bundle
 pnpm start       # Serve the production bundle
-pnpm db:migrate  # Apply checked-in database migrations
-pnpm db:push     # Generate and apply schema changes when configured
+pnpm db:migrate  # Apply checked-in PostgreSQL migrations
 ```
 
 ## Architecture
 
-The project is a TypeScript modular monolith. The client uses React 19, Vite, Tailwind CSS, Wouter, Lucide React and chart surfaces. The server uses Express with tRPC and Drizzle ORM. The pilot database target is PostgreSQL; the Manus-exported MySQL adapter is being retired. Cloudflare R2 is the media-storage target. `client/public` contains Vite-served public assets. `client/public/manus-routes.json` is the user-facing route manifest, and `/api/health` is the deployment health endpoint.
+The repository is a TypeScript modular monolith:
+- Client: React 19, Vite, Tailwind CSS, Wouter and Lucide.
+- Server: Express, tRPC and Drizzle ORM.
+- Database: PostgreSQL as the canonical transactional store.
+- Auth: self-hosted email/password flow with secure session cookies.
+- Payments: merchant-owned Paystack credentials and webhook verification.
+- Media: storage abstraction prepared for Cloudflare R2.
 
-The current Preview keeps the walkthrough immediately usable with seeded records and localStorage persistence for demo orders, preferences and selections. The intended pilot deployment is Docker Compose on one VPS, with PostgreSQL and Caddy, fronted by Cloudflare DNS/proxy/SSL and using R2 for media and off-server backups. See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) and `docs/architecture/0001-pilot-hosting-database-cloudflare.md`. The current Manus OAuth dependency still needs replacement before independent production deployment.
+The accepted pilot deployment design is Docker Compose on a single VPS with PostgreSQL and a reverse proxy, fronted by Cloudflare DNS/proxy/SSL. R2 is the target for customer media and off-server backups. This is an architecture decision, not a claim that hosting or Cloudflare resources have been provisioned. See [the hosting decision](docs/architecture/0001-pilot-hosting-database-cloudflare.md).
 
-## Industry operations
+## Current database-backed capabilities
 
-The workspace activates reusable modules for appointments, food menus, property listings, hotel rooms, projects and general business operations. Product businesses use product, inventory and order concepts; food, beauty, real-estate, hospitality and professional-service businesses receive more relevant navigation and workflows instead of being forced into one ecommerce-only dashboard.
+The repository includes tenant-scoped business onboarding and profile settings, catalogue/customer/service records, orders and order-line snapshots, inventory movements, appointment bookings, merchant-owned Paystack payment flows, editable/published storefront settings with revisions, central subscription plans and entitlements, and a record-grounded AI assistant with usage metering.
 
-## Integrations and demo boundaries
+The storefront can record guest order requests and delivery/pickup details. Product option selections and packaged weights are captured on order lines. These are foundations for courier fulfilment, not a claim that Shipbubble is already connected.
 
-Payment, delivery, WhatsApp Business Cloud API, email, storage and custom-domain integrations are represented with explicit simulated states until credentials and provider configuration are supplied. Demo checkout is an internal test flow and is not real payment collection. The intended production seams include Paystack, Flutterwave, official WhatsApp Cloud API, delivery providers such as Shipbubble, transactional email, Cloudflare R2 and DNS/CDN infrastructure.
+## External integration status
 
-## Repository hygiene
+- Paystack: implemented in the server; merchant API credentials are still required to collect real payments.
+- Shipbubble: delivery address and weight capture are implemented; live validation, rates, shipment labels and tracking remain outstanding.
+- WhatsApp: the current interface is not a live WhatsApp connection. Production messaging must use the official WhatsApp Business Cloud API.
+- Flutterwave, R2 uploads, transactional email, custom domains and durable background jobs remain outstanding or require provider credentials.
+- No Cloudflare deployment or production cutover is claimed.
 
-Do not commit `.env` files, API keys, passwords, private certificates or generated credentials. Use environment variables and local secret management. The repository’s tracked source is the complete NaijaShop project, including frontend, backend, assets, documentation, configuration and tests.
+## Security and repository hygiene
 
-## Project documents
-
-- [`requirements.md`](requirements.md) — product requirements, acceptance bar and honest limitations.
-- [`architecture.md`](architecture.md) — design system, modular architecture, tenancy and production mapping.
-
-## License and ownership
-
-This repository is owned and maintained by `uthyalom-stack`. Add a project-specific license before distributing the code publicly.
+Never commit `.env` files, API keys, passwords, private certificates or generated credentials. Keep secrets in deployment environment variables or a secret manager. Tenant ownership must be checked server-side for every business record read or write. All schema changes require reviewed, numbered PostgreSQL migrations.
