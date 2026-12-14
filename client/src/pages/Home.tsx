@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
 import {
   addDemoOrder,
   askAssistant,
@@ -341,16 +342,134 @@ function Storefront() {
 
 function IndustryPicker() {
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(getIndustry(readIndustry()));
-  const matches = industries.filter(industry => industry.name.toLowerCase().includes(query.toLowerCase()) || industry.subcategories.some(item => item.toLowerCase().includes(query.toLowerCase()))).slice(0, 8);
-  return <div className="industry-picker"><label>What kind of business are you building?<div className="industry-search"><Search size={14} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search 34 industries" /></div></label><div className="selected-industry"><span><strong>{selected.name}</strong><small>{selected.subcategories.slice(0, 3).join(" · ")}</small></span><Pill tone="coral">{selected.group}</Pill></div>{query && <div className="industry-results">{matches.map(industry => <button key={industry.id} onClick={() => { setSelected(industry); saveIndustry(industry.id); setQuery(""); }}><span><strong>{industry.name}</strong><small>{industry.subcategories.join(" · ")}</small></span><ChevronRight size={14} /></button>)}{matches.length === 0 && <span className="industry-empty">No exact match yet — choose Other business or keep searching.</span>}</div>}<label>Specific business type<select value={selected.subcategories[0]} onChange={event => setSelected({ ...selected, subcategories: [event.target.value, ...selected.subcategories.filter(item => item !== event.target.value)] })}>{selected.subcategories.map(item => <option key={item}>{item}</option>)}</select></label></div>;
+  const [businessType, setBusinessType] = useState(() => localStorage.getItem("naijashop-business-type") || getIndustry(readIndustry()).subcategories[0]);
+  const groups = ["Commerce", "Food & hospitality", "Services", "Property & mobility", "Creative & professional"] as const;
+  const matches = industries.filter(industry =>
+    industry.name.toLowerCase().includes(query.toLowerCase()) ||
+    industry.subcategories.some(item => item.toLowerCase().includes(query.toLowerCase()))
+  );
+  const chooseIndustry = (industry: typeof industries[number]) => {
+    setSelected(industry);
+    saveIndustry(industry.id);
+    const firstType = industry.subcategories[0] ?? industry.name;
+    setBusinessType(firstType);
+    localStorage.setItem("naijashop-business-type", firstType);
+    setQuery("");
+    setOpen(false);
+  };
+
+  return (
+    <div className="industry-picker">
+      <label>What kind of business are you building?
+        <div className="industry-search">
+          <Search size={14} />
+          <input
+            value={query}
+            onFocus={() => setOpen(true)}
+            onChange={event => { setQuery(event.target.value); setOpen(true); }}
+            onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}
+            placeholder="Search or choose an industry"
+            aria-expanded={open}
+            aria-controls="industry-options"
+          />
+          <button type="button" onClick={() => setOpen(value => !value)} aria-label={open ? "Close industry list" : "Open industry list"}>
+            <ChevronDown size={14} />
+          </button>
+        </div>
+      </label>
+      <div className="selected-industry">
+        <span><strong>{selected.name}</strong><small>{selected.subcategories.slice(0, 3).join(" · ")}</small></span>
+        <Pill tone="coral">{selected.group}</Pill>
+      </div>
+      {open && <div className="industry-results" id="industry-options" role="listbox" aria-label="Business industries">
+        {groups.map(group => {
+          const groupMatches = matches.filter(industry => industry.group === group);
+          if (!groupMatches.length) return null;
+          return <div className="industry-result-group" key={group}>
+            <span className="industry-group-label">{group}</span>
+            {groupMatches.map(industry => <button type="button" role="option" aria-selected={selected.id === industry.id} key={industry.id} onClick={() => chooseIndustry(industry)}>
+              <span><strong>{industry.name}</strong><small>{industry.subcategories.join(" · ")}</small></span>
+              {selected.id === industry.id ? <Check size={14} /> : <ChevronRight size={14} />}
+            </button>)}
+          </div>;
+        })}
+        {matches.length === 0 && <span className="industry-empty">No exact match. Try another term or choose Other business.</span>}
+      </div>}
+      <label>Specific business type
+        <select value={businessType} onChange={event => { setBusinessType(event.target.value); localStorage.setItem("naijashop-business-type", event.target.value); }}>
+          {selected.subcategories.map(item => <option key={item} value={item}>{item}</option>)}
+        </select>
+      </label>
+    </div>
+  );
 }
 
 function Onboarding() {
   const [, setLocation] = useLocation();
-  const [path, setPath] = useState<"self" | "assisted">("self");
-  const [submitted, setSubmitted] = useState(false);
-  return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header><main className="onboarding-main">{submitted ? <div className="onboarding-success"><div className="success-mark"><Check size={26} /></div><span className="eyebrow">YOU’RE ON YOUR WAY</span><h1>Let’s make your<br /><em>next chapter live.</em></h1><p>Your workspace is ready to explore. We’ve loaded a SoleMate demo so you can see the full product before connecting your own business.</p><Button variant="coral" onClick={() => setLocation("/merchant")}>Open my workspace <ArrowUpRight size={16} /></Button></div> : <><div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Choose your<br /><em>starting line.</em></h1><p>Start hands-on in minutes, or let our team build the first version with you.</p></div><div className="path-grid"><button className={`path-card ${path === "self" ? "selected" : ""}`} onClick={() => setPath("self")}><div className="path-card-icon"><WandSparkles size={21} /></div><div className="path-card-top"><span>01 / SELF-SERVICE</span>{path === "self" && <Check size={17} />}</div><h3>Build it yourself</h3><p>Choose a template, add your products and publish a store you’re proud of.</p><span className="path-time"><Clock3 size={14} /> Go live today</span></button><button className={`path-card ${path === "assisted" ? "selected" : ""}`} onClick={() => setPath("assisted")}><div className="path-card-icon assisted"><Headphones size={21} /></div><div className="path-card-top"><span>02 / ASSISTED SETUP</span>{path === "assisted" && <Check size={17} />}</div><h3>Build it with us</h3><p>Our team configures your store, uploads your catalogue and gets your payments ready.</p><span className="path-time"><WalletCards size={14} /> From ₦75,000</span></button></div><div className="onboarding-form"><div className="form-line"><label>What should we call your business?<input placeholder="e.g. SoleMate" /></label><IndustryPicker /></div><label>Your email address<input type="email" placeholder="you@yourbusiness.ng" /></label><div className="form-actions"><button className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button><Button variant="coral" onClick={() => setSubmitted(true)}>{path === "assisted" ? "Request assisted setup" : "Create my workspace"} <ArrowUpRight size={16} /></Button></div></div></>}</main></div>;
+  const [path, setPath] = useState<"self_service" | "assisted">("self_service");
+  const [businessName, setBusinessName] = useState("");
+  const [email, setEmail] = useState("");
+  const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
+  const [error, setError] = useState("");
+  const onboarding = trpc.onboarding.submit.useMutation({
+    onSuccess: data => setResult(data.mode),
+    onError: mutationError => setError(mutationError.message),
+  });
+
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    const industryId = readIndustry();
+    const businessType = localStorage.getItem("naijashop-business-type") || getIndustry(industryId).subcategories[0];
+    onboarding.mutate({
+      businessName: businessName.trim(),
+      industryId,
+      businessType,
+      contactEmail: email.trim() || undefined,
+      setupMode: path,
+    });
+  };
+
+  return <div className="onboarding-page">
+    <header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header>
+    <main className="onboarding-main">
+      {result ? <div className="onboarding-success">
+        <div className="success-mark"><Check size={26} /></div>
+        <span className="eyebrow">{result === "assisted" ? "REQUEST RECORDED" : "BUSINESS CREATED"}</span>
+        <h1>{result === "assisted" ? <>We’ll help you<br /><em>get set up.</em></> : <>Your business<br /><em>has a home.</em></>}</h1>
+        <p>{result === "assisted"
+          ? "Your assisted setup request has been saved. Our team can now review the business details you submitted."
+          : "Your business profile has been saved to your account. Storefront publishing and day-to-day workspace setup are the next steps."}</p>
+        <Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop <ArrowUpRight size={16} /></Button>
+      </div> : <>
+        <div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Choose your<br /><em>starting line.</em></h1><p>Start hands-on in minutes, or let our team build the first version with you.</p></div>
+        <div className="path-grid">
+          <button type="button" className={`path-card ${path === "self_service" ? "selected" : ""}`} onClick={() => setPath("self_service")}>
+            <div className="path-card-icon"><WandSparkles size={21} /></div><div className="path-card-top"><span>01 / SELF-SERVICE</span>{path === "self_service" && <Check size={17} />}</div>
+            <h3>Build it yourself</h3><p>Choose a template, add your products and publish a store you’re proud of.</p><span className="path-time"><Clock3 size={14} /> Go live today</span>
+          </button>
+          <button type="button" className={`path-card ${path === "assisted" ? "selected" : ""}`} onClick={() => setPath("assisted")}>
+            <div className="path-card-icon assisted"><Headphones size={21} /></div><div className="path-card-top"><span>02 / ASSISTED SETUP</span>{path === "assisted" && <Check size={17} />}</div>
+            <h3>Build it with us</h3><p>Our team configures your store, uploads your catalogue and gets your payments ready.</p><span className="path-time"><WalletCards size={14} /> From ₦75,000</span>
+          </button>
+        </div>
+        <form className="onboarding-form" onSubmit={submit}>
+          <div className="form-line">
+            <label>What should we call your business?<input value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="e.g. SoleMate" required minLength={2} maxLength={160} /></label>
+            <IndustryPicker />
+          </div>
+          <label>Your email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@yourbusiness.ng" /></label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="form-actions">
+            <button type="button" className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button>
+            <Button type="submit" variant="coral" disabled={onboarding.isPending}>{onboarding.isPending ? "Saving..." : path === "assisted" ? "Request assisted setup" : "Create my workspace"} <ArrowUpRight size={16} /></Button>
+          </div>
+        </form>
+      </>}
+    </main>
+  </div>;
 }
 
 function AdminDashboard() {
