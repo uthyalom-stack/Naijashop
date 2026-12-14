@@ -192,14 +192,15 @@ export const orderRouter = router({
     const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const deliveryFeeCents = Math.round(input.deliveryFee * 100);
     const createdId = await db.transaction(async tx => {
+      const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
         options: products.options,
       }).from(products).where(and(
         eq(products.businessId, input.businessId),
-        inArray(products.id, input.items.map(item => item.productId)),
+        inArray(products.id, uniqueProductIds),
       ));
-      if (productRows.length !== input.items.length) {
+      if (productRows.length !== uniqueProductIds.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products do not belong to this business or no longer exist." });
       }
       let snapshots: ReturnType<typeof buildOrderLineSnapshots>["items"];
