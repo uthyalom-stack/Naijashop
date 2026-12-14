@@ -290,6 +290,7 @@ export const inventoryTransactions = pgTable("inventoryTransactions", {
 
 
 export type StorefrontConfig = {
+  templateId?: string | null;
   description: string;
   heroTitle: string;
   heroSubtitle: string;

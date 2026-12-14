@@ -12,6 +12,7 @@ import { assertBusinessAccess } from "./platformRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 const defaultConfig = (name: string): StorefrontConfig => ({
+  templateId: null,
   description: `Discover products and collections from ${name}.`,
   heroTitle: name,
   heroSubtitle: "Explore the latest collection and place an order directly with the business.",
@@ -25,6 +26,7 @@ const defaultConfig = (name: string): StorefrontConfig => ({
 });
 
 const configSchema = z.object({
+  templateId: z.string().trim().max(160).nullable().optional(),
   description: z.string().trim().max(1200),
   heroTitle: z.string().trim().min(2).max(160),
   heroSubtitle: z.string().trim().max(1200),

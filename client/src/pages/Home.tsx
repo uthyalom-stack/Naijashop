@@ -56,6 +56,8 @@ import {
   readIndustry,
   readOrders,
   saveIndustry,
+  saveTemplate,
+  readTemplate,
   saveOrders,
   type DemoOrder,
   type Product,
@@ -183,6 +185,50 @@ function ProductSection() {
   return <section id="product" className="product-section"><div className="product-copy"><div className="eyebrow"><span className="pulse-dot" /> THE DAILY VIEW</div><h2>See the signal<br />in the noise.</h2><p>Every important number, one clear view. No more stitching together WhatsApp, bank alerts and spreadsheets to figure out how the day is going.</p><div className="product-list"><div className="product-list-item active"><span>01</span><div><strong>Know your numbers</strong><p>Actual revenue, not vanity metrics.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>02</span><div><strong>Move faster</strong><p>Turn low stock into a next action.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>03</span><div><strong>Stay in the loop</strong><p>Orders, people and payments in one place.</p></div><ChevronRight size={16} /></div></div><Button variant="dark" onClick={() => setLocation("/merchant")}>Open the workspace <ArrowUpRight size={16} /></Button></div><div className="product-visual"><div className="visual-sticker">LIVE<br /><span>01</span></div><div className="visual-card main-visual-card"><div className="visual-card-head"><span>Revenue</span><small>DEC 01 — 31, 2026</small></div><strong>₦1,181,000</strong><span className="visual-growth"><ArrowUpRight size={13} /> 18.4% vs last month</span><div className="large-chart"><div className="chart-grid-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 520 180" preserveAspectRatio="none"><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30 V180 H0Z" fill="url(#area)" opacity=".16" /><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg></div><div className="visual-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div><div className="visual-float float-orders"><div className="float-icon green"><ShoppingBag size={15} /></div><div><small>Orders today</small><strong>24 <span>+12%</span></strong></div></div><div className="visual-float float-ai"><div className="float-icon coral"><Sparkles size={15} /></div><div><small>Naija AI says</small><strong>Restock Atlas Runner</strong></div></div></div></section>;
 }
 
+function TemplateSitePreview({ template, compact = false, mobile = false, businessName, headline, subtitle }: { template: (typeof industryTemplates)[number]; compact?: boolean; mobile?: boolean; businessName?: string; headline?: string; subtitle?: string }) {
+  const design = template.design;
+  const [ink, paper, accent, surface] = design.palette;
+  const brand = businessName || template.industryName.split(/[&,]/)[0].trim();
+  const title = headline || (design.composition === "menu" ? "Good food. Good company." : design.composition === "booking" ? "Make time for yourself." : design.composition === "listing" ? "Find a place to call yours." : design.composition === "portfolio" ? "Ideas made tangible." : design.composition === "editorial" ? "Stories worth staying for." : design.composition === "catalogue" ? "Find your next favourite." : "A better way to do business.");
+  const action = design.composition === "booking" ? "Book an appointment" : design.composition === "listing" ? "Explore listings" : design.composition === "portfolio" ? "View selected work" : design.composition === "menu" ? "Explore the menu" : design.composition === "editorial" ? "Read the latest" : "Explore collection";
+  const sectionTitle = design.composition === "booking" ? "Our services" : design.composition === "portfolio" ? "Selected projects" : design.composition === "menu" ? "From our kitchen" : design.composition === "listing" ? "Featured spaces" : design.composition === "editorial" ? "The latest stories" : "Explore the collection";
+  return (
+    <div className={"template-site-preview " + (compact ? "is-compact " : "") + (mobile ? "is-mobile " : "") + "composition-" + design.composition} style={{ background: surface, color: ink, fontFamily: design.font === "serif" ? "Georgia, serif" : design.font === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" }}>
+      <div className="site-preview-topline" style={{ background: ink, color: paper }}>LAGOS · MADE FOR WHAT'S NEXT <span>ENQUIRIES OPEN</span></div>
+      <header className="site-preview-nav" style={{ borderColor: ink + "22" }}>
+        <strong>{brand.toUpperCase()}<i style={{ background: accent }} /></strong>
+        <nav><span>Discover</span><span>About</span><span>Contact</span></nav>
+        <b style={{ background: ink, color: paper }}>{design.composition === "catalogue" ? "BAG (0)" : "GET IN TOUCH"}</b>
+      </header>
+      <section className={"site-preview-hero hero-" + design.hero} style={{ background: design.hero === "editorial" || design.hero === "banner" ? ink : paper, color: design.hero === "editorial" || design.hero === "banner" ? surface : ink }}>
+        <div className="site-preview-copy">
+          <small style={{ color: accent }}>{template.industryName.toUpperCase()} · EST. 2020</small>
+          <h3>{title}</h3>
+          <p>{subtitle || "Thoughtfully made, carefully selected and ready when you are. Discover the details that make the difference."}</p>
+          <span style={{ background: accent, color: ink }}>{action} ↗</span>
+        </div>
+        <div className={"site-preview-art art-" + design.composition} style={{ background: "linear-gradient(140deg, " + paper + ", " + accent + " 56%, " + ink + ")" }}>
+          <div className="art-orbit" style={{ borderColor: surface + "88" }} />
+          <div className="art-product" style={{ background: surface, color: ink }}><b>N° 01</b><span>FEATURED</span></div>
+        </div>
+      </section>
+      <section className={"site-preview-content content-" + design.composition}>
+        <div className="site-preview-section-heading"><small style={{ color: accent }}>CURATED FOR YOU</small><strong>{sectionTitle}</strong></div>
+        <div className="site-preview-cards">
+          {Array.from({ length: design.density === "dense" ? 4 : 3 }, (_, index) => (
+            <article key={index} style={{ background: index === 1 ? paper : accent + "55", borderColor: ink + "12" }}>
+              <div className="site-preview-card-art" style={{ background: "linear-gradient(" + (120 + index * 25) + "deg, " + accent + ", " + paper + ")" }} />
+              <small>{design.composition === "booking" ? "SERVICE" : design.composition === "menu" ? "HOUSE FAVOURITE" : design.composition === "listing" ? "AVAILABLE" : "DISCOVER"}</small>
+              <b>{design.composition === "booking" ? ["Consultation","Signature service","Personal session","Express"][index] : design.composition === "menu" ? ["The signature","Seasonal plate","Something sweet","House special"][index] : design.composition === "listing" ? ["The residence","Garden suite","City apartment","The penthouse"][index] : ["The essentials","New arrivals","Made for you","The edit"][index]}</b>
+            </article>
+          ))}
+        </div>
+      </section>
+      <footer style={{ background: ink, color: surface }}><strong>{brand.toUpperCase()}</strong><span>Thoughtfully considered · Lagos, Nigeria</span></footer>
+    </div>
+  );
+}
+
 function TemplateLibrary() {
   const [, setLocation] = useLocation();
   const [query, setQuery] = useState("");
@@ -190,16 +236,38 @@ function TemplateLibrary() {
   const [group, setGroup] = useState("all");
   const [favourites, setFavourites] = useState<string[]>([]);
   const [preview, setPreview] = useState<(typeof industryTemplates)[number] | null>(null);
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [visibleCount, setVisibleCount] = useState(36);
   const filtered = industryTemplates.filter(template => {
-    const matchesQuery = `${template.name} ${template.industryName} ${template.style}`.toLowerCase().includes(query.toLowerCase());
+    const matchesQuery = (template.name + " " + template.industryName + " " + template.style + " " + template.description).toLowerCase().includes(query.toLowerCase());
     const matchesIndustry = industryId === "all" || template.industryId === industryId;
-    const matchesGroup = group === "all" || getIndustry(template.industryId).group === group;
+    const matchesGroup = group === "all" || template.design.composition === group;
     return matchesQuery && matchesIndustry && matchesGroup;
   });
   const toggleFavourite = (id: string) => setFavourites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
-  return <div className="template-library-page"><PublicNav /><main className="template-library-main"><div className="library-hero"><div><span className="eyebrow"><Sparkles size={12} /> TEMPLATE LIBRARY</span><h1>Start with a point<br /><em>of view.</em></h1><p>340 industry-aware starting points, built to keep your products, services and customer records intact when you switch direction.</p></div><div className="library-count"><strong>{industryTemplates.length}</strong><span>templates<br />across {industries.length - 1} industries</span></div></div><div className="library-toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search templates, industries or styles" /></div><select value={industryId} onChange={e => setIndustryId(e.target.value)}><option value="all">All industries</option>{industries.filter(industry => industry.id !== "other").map(industry => <option key={industry.id} value={industry.id}>{industry.name}</option>)}</select><select value={group} onChange={e => setGroup(e.target.value)}><option value="all">All business groups</option>{["Commerce", "Food & hospitality", "Services", "Property & mobility", "Creative & professional"].map(item => <option key={item}>{item}</option>)}</select><span className="library-results">Showing {filtered.length} results</span></div><div className="template-library-grid">{filtered.slice(0, 60).map(template => <article className="library-card" key={template.id}><div className="library-card-art" style={{ background: template.accent }}><div className={`library-wireframe wire-${template.style.toLowerCase()}`}><span /><span /><i /><i /><i /></div><button className="favourite-btn" onClick={() => toggleFavourite(template.id)} aria-label="Favourite template">{favourites.includes(template.id) ? "★" : "☆"}</button><button className="preview-template-btn" onClick={() => setPreview(template)}><Eye size={13} /> Preview</button></div><div className="library-card-meta"><div><span>{template.industryName}</span><h3>{template.name}</h3></div><Pill tone={template.featured ? "coral" : "neutral"}>{template.style}</Pill></div><p>{template.description}</p><div className="library-card-actions"><button onClick={() => setPreview(template)}>Desktop / mobile <ChevronRight size={13} /></button><button onClick={() => { saveIndustry(template.industryId); setLocation("/merchant"); }}>Select & customize <ArrowUpRight size={13} /></button></div></article>)}</div>{filtered.length > 60 && <div className="library-more"><span>Showing the first 60 matches so the library stays quick to browse.</span><Button variant="secondary" onClick={() => setQuery("")}>Clear filters</Button></div>}</main>{preview && <div className="template-modal" onClick={() => setPreview(null)}><div className="template-modal-card" onClick={event => event.stopPropagation()}><button className="drawer-close" onClick={() => setPreview(null)}><X size={17} /></button><div className="modal-preview-art" style={{ background: preview.accent }}><div className="library-wireframe wire-modal"><span /><span /><i /><i /><i /><i /></div></div><div className="template-modal-copy"><span className="eyebrow">{preview.industryName} / {preview.style}</span><h2>{preview.name}</h2><p>{preview.description}</p><div className="modal-layout-note"><LayoutDashboard size={14} /> Layout: {preview.layout}<span /><MonitorIcon /> <PhoneIcon /> Desktop, tablet and mobile ready</div><Button variant="coral" onClick={() => { saveIndustry(preview.industryId); setLocation("/merchant"); }}>Select & customize <ArrowUpRight size={15} /></Button></div></div></div>}</div>;
+  const chooseTemplate = (template: (typeof industryTemplates)[number]) => {
+    saveIndustry(template.industryId);
+    saveTemplate(template.id);
+    setLocation("/merchant");
+  };
+  return <div className="template-library-page"><PublicNav /><main className="template-library-main">
+    <div className="library-hero"><div><span className="eyebrow"><Sparkles size={12} /> TEMPLATE MARKETPLACE</span><h1>A real starting point<br /><em>for every business.</em></h1><p>Browse complete website directions, not colour-swapped wireframes. Choose a business type, preview a real page composition and start with a design built around the way that business works.</p></div><div className="library-count"><strong>{industries.length - 1}+</strong><span>business types<br />{industryTemplates.length.toLocaleString()} website starting points</span></div></div>
+    <div className="library-toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => { setQuery(e.target.value); setVisibleCount(36); }} placeholder="Search a business, industry or design" /></div><select value={industryId} onChange={e => { setIndustryId(e.target.value); setVisibleCount(36); }}><option value="all">All business types</option>{industries.filter(industry => industry.id !== "other").map(industry => <option key={industry.id} value={industry.id}>{industry.name}</option>)}</select><select value={group} onChange={e => { setGroup(e.target.value); setVisibleCount(36); }}><option value="all">All design layouts</option>{["catalogue","portfolio","booking","editorial","bento","menu","listing","service"].map(item => <option key={item} value={item}>{item[0].toUpperCase()+item.slice(1)}</option>)}</select><span className="library-results">{filtered.length.toLocaleString()} designs</span></div>
+    <div className="template-library-grid">{filtered.slice(0, visibleCount).map(template => <article className="library-card" key={template.id}>
+      <div className="library-card-art real-template-art"><TemplateSitePreview template={template} compact /><button className="favourite-btn" onClick={() => toggleFavourite(template.id)} aria-label="Favourite template">{favourites.includes(template.id) ? "★" : "☆"}</button><button className="preview-template-btn" onClick={() => { setDevice("desktop"); setPreview(template); }}><Eye size={13} /> Live preview</button></div>
+      <div className="library-card-meta"><div><span>{template.industryName}</span><h3>{template.name}</h3></div><Pill tone={template.featured ? "coral" : "neutral"}>{template.style}</Pill></div>
+      <p>{template.description}</p>
+      <div className="library-card-actions"><button onClick={() => { setDevice("desktop"); setPreview(template); }}>Preview website <ChevronRight size={13} /></button><button onClick={() => chooseTemplate(template)}>Use this design <ArrowUpRight size={13} /></button></div>
+    </article>)}</div>
+    {filtered.length > visibleCount && <div className="library-more"><span>Showing {visibleCount} of {filtered.length.toLocaleString()} designs.</span><Button variant="secondary" onClick={() => setVisibleCount(value => value + 36)}>Load more designs</Button></div>}
+    {filtered.length === 0 && <div className="empty-state">No designs match that search. Try another business type or style.</div>}
+  </main>
+  {preview && <div className="template-modal" onClick={() => setPreview(null)}><div className="template-modal-card real-template-modal" onClick={event => event.stopPropagation()}>
+    <button className="drawer-close" onClick={() => setPreview(null)}><X size={17} /></button>
+    <div className="modal-preview-art real-modal-preview"><div className={"template-device-frame " + device}><TemplateSitePreview template={preview} mobile={device === "mobile"} /></div></div>
+    <div className="template-modal-copy"><span className="eyebrow">{preview.industryName} / {preview.style}</span><h2>{preview.name}</h2><p>{preview.description}</p><div className="template-device-switch"><button className={device === "desktop" ? "active" : ""} onClick={() => setDevice("desktop")}><MonitorIcon /> Desktop</button><button className={device === "mobile" ? "active" : ""} onClick={() => setDevice("mobile")}><PhoneIcon /> Mobile</button></div><div className="modal-layout-note"><LayoutDashboard size={14} /> {preview.layout} <span /> {preview.design.sections.length} planned page sections</div><div className="template-section-chips">{preview.design.sections.map(section => <span key={section}>{section}</span>)}</div><Button variant="coral" onClick={() => chooseTemplate(preview)}>Use this design <ArrowUpRight size={15} /></Button></div>
+  </div></div>}</div>;
 }
-
 function TemplatesSection() {
   const [, setLocation] = useLocation();
   const templates = [{ name: "SoleMate", type: "Footwear", image: "/assets/solemate-sneaker.webp", color: "#292823" }, { name: "Loom & Line", type: "Clothing", image: "/assets/loom-editorial.jpg", color: "#dfe9e2" }, { name: "Nuru Skin", type: "Beauty", image: "/assets/nuru-skincare.jpeg", color: "#e8ddd2" }];
@@ -504,12 +572,14 @@ function OrdersView({ businessId }: { businessId?: number }) {
   </div>;
 }
 type StorefrontDraft = {
+  templateId?: string | null;
   description: string; heroTitle: string; heroSubtitle: string; announcement: string;
   primaryColor: string; accentColor: string; heroImageUrl: string | null; logoUrl: string | null;
   aboutTitle: string; aboutBody: string;
 };
 
 const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
+  templateId: readTemplate(),
   description: `Discover products and collections from ${name}.`,
   heroTitle: name,
   heroSubtitle: "Explore the latest collection and place an order directly with the business.",
@@ -532,7 +602,11 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
-    if (settings.data?.config) setConfig(settings.data.config);
+    if (settings.data?.config) {
+      const savedTemplate = settings.data.config.templateId || readTemplate();
+      const selectedTemplate = industryTemplates.find(template => template.id === savedTemplate);
+      setConfig({ ...settings.data.config, templateId: savedTemplate, ...(selectedTemplate ? { primaryColor: selectedTemplate.design.palette[2], accentColor: selectedTemplate.design.palette[0] } : {}) });
+    }
     else if (businessName) setConfig(emptyStorefrontDraft(businessName));
   }, [settings.data?.config, businessName]);
   const saveDraft = trpc.storefront.saveDraft.useMutation({
@@ -577,6 +651,7 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
     (publishNow ? publish.mutate : saveDraft.mutate)({ businessId, config });
   };
   const busy = saveDraft.isPending || publish.isPending;
+  const activeTemplate = industryTemplates.find(template => template.id === config.templateId);
   if (!businessId) return <div className="panel empty-state">Create or select a business before editing its storefront.</div>;
   return <div className="builder-view">
     <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
@@ -588,6 +663,10 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
     </div>
     {settings.isLoading ? <div className="panel empty-state">Loading storefront settings…</div> : <div className="builder-layout">
       <div className="builder-controls">
+        <div className="control-section"><div className="control-label"><span>SELECTED WEBSITE DESIGN</span><Pill tone="green">{activeTemplate ? activeTemplate.design.name : "Starter"}</Pill></div>
+          <p className="form-hint">{activeTemplate ? activeTemplate.description : "Choose a design from the template marketplace to apply its page structure and visual direction."}</p>
+          <Button variant="secondary" onClick={() => window.location.assign("/templates")}>Browse website designs <ArrowUpRight size={14} /></Button>
+        </div>
         <div className="control-section"><div className="control-label"><span>STORE IDENTITY</span><MoreHorizontal size={15} /></div>
           <label>Announcement<input maxLength={180} value={config.announcement} onChange={event => update("announcement", event.target.value)} /></label>
           <label>Store description<textarea maxLength={1200} value={config.description} onChange={event => update("description", event.target.value)} /></label>
@@ -618,9 +697,9 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
       </div>
       <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
         <div className="store-preview" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
-          <div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
+          {activeTemplate ? <TemplateSitePreview template={activeTemplate} businessName={businessName} headline={config.heroTitle} subtitle={config.heroSubtitle} /> : <><div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
           <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><button>Explore products <ArrowUpRight size={14} /></button></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
-          <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div>
+          <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div></>}
         </div>
       </div>
     </div>}
@@ -1160,7 +1239,7 @@ function Storefront() {
 
   const business = store.data.business;
   const config = store.data.settings;
-  return <div className="storefront-page" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
+  return <div className="storefront-page" data-template={(config.templateId || "").split("-").pop() || "starter"} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
     <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>
     <header className="storefront-nav">
       <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
