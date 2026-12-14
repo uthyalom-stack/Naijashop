@@ -75,18 +75,18 @@ export async function transcribeAudio(
 ): Promise<TranscriptionResponse | TranscriptionError> {
   try {
     // Step 1: Validate environment configuration
-    if (!ENV.forgeApiUrl) {
+    if (!ENV.aiApiBaseUrl || !ENV.r2PublicBaseUrl) {
       return {
         error: "Voice transcription service is not configured",
         code: "SERVICE_ERROR",
-        details: "MANUS_API_URL is not set"
+        details: "AI_API_BASE_URL and R2_PUBLIC_BASE_URL must be set"
       };
     }
-    if (!ENV.forgeApiKey) {
+    if (!ENV.aiApiKey) {
       return {
         error: "Voice transcription service authentication is missing",
         code: "SERVICE_ERROR",
-        details: "MANUS_API_KEY is not set"
+        details: "AI_API_KEY is not set"
       };
     }
 
@@ -94,7 +94,12 @@ export async function transcribeAudio(
     let audioBuffer: Buffer;
     let mimeType: string;
     try {
-      const response = await fetch(options.audioUrl);
+      const audioUrl = new URL(options.audioUrl);
+      const allowedOrigin = new URL(ENV.r2PublicBaseUrl).origin;
+      if (audioUrl.protocol !== "https:" || audioUrl.origin !== allowedOrigin) {
+        return { error: "Audio must be hosted on the configured public media domain", code: "INVALID_FORMAT" };
+      }
+      const response = await fetch(audioUrl, { redirect: "error" });
       if (!response.ok) {
         return {
           error: "Failed to download audio file",
@@ -131,7 +136,7 @@ export async function transcribeAudio(
     const audioBlob = new Blob([new Uint8Array(audioBuffer)], { type: mimeType });
     formData.append("file", audioBlob, filename);
 
-    formData.append("model", "whisper-1");
+    formData.append("model", ENV.aiTranscriptionModel);
     formData.append("response_format", "verbose_json");
 
     // Add prompt - use custom prompt if provided, otherwise generate based on language
@@ -143,19 +148,12 @@ export async function transcribeAudio(
     formData.append("prompt", prompt);
 
     // Step 4: Call the transcription service
-    const baseUrl = ENV.forgeApiUrl.endsWith("/")
-      ? ENV.forgeApiUrl
-      : `${ENV.forgeApiUrl}/`;
-
-    const fullUrl = new URL(
-      "v1/audio/transcriptions",
-      baseUrl
-    ).toString();
+    const fullUrl = `${ENV.aiApiBaseUrl}/audio/transcriptions`;
 
     const response = await fetch(fullUrl, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${ENV.forgeApiKey}`,
+        authorization: `Bearer ${ENV.aiApiKey}`,
         "Accept-Encoding": "identity",
       },
       body: formData,

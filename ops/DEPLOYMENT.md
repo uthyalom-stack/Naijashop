@@ -35,6 +35,10 @@ Create two R2 buckets: a public-media bucket with a Cloudflare custom domain for
 
 Backups must be encrypted before upload, kept outside the VPS and periodically restored into an isolated database. VPS snapshots alone are insufficient. The repository includes `ops/backup-postgres-to-r2.sh` and `ops/restore-postgres-from-r2.sh`; install Docker and `age`, set `BACKUP_AGE_RECIPIENT`, and schedule the backup script with cron (for example, nightly). Keep the age private identity offline or in a separate secure location. Set `BACKUP_OBJECT_KEY` and a separate `RESTORE_DATABASE` when rehearsing restores. The backup job and restore rehearsal remain a release gate; do not claim backups are operational until an end-to-end restore has passed.
 
+## AI and email providers
+
+Set `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_IMAGE_MODEL` and `AI_TRANSCRIPTION_MODEL` for an OpenAI-compatible provider or gateway. This keeps chat, image generation and transcription provider-neutral. Audio transcription accepts files hosted on the configured public R2 media domain only. Track token/image spend by tenant before enabling AI on paid plans. Owner notifications use Resend; set `RESEND_API_KEY`, `NOTIFICATION_FROM_EMAIL` and `PLATFORM_OWNER_EMAIL` when email is configured. Direct Google Maps calls use `GOOGLE_MAPS_API_KEY`; restrict that key to the required APIs and the server origin/IP. `LEGACY_MANUS_API_URL` and `LEGACY_MANUS_API_KEY` are optional compatibility settings for old helper modules, not required by the core product paths.
+
 ## Current blockers before public production
 
 - Replace the remaining Manus OAuth dependency with a self-hostable authentication/session flow or a deliberately selected provider.

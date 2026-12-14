@@ -3,7 +3,7 @@ import { jwtVerify } from "jose";
 import { publicPlatformConfig, publicPlatformScript } from "./_core/publicConfig";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
-import { listLLMModels } from "./_core/llm";
+import { invokeLLM, listLLMModels } from "./_core/llm";
 import { generateImage } from "./_core/imageGeneration";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { COOKIE_NAME } from "../shared/const";
@@ -45,23 +45,41 @@ describe("current platform integration", () => {
     expect(appended).toHaveLength(0);
   });
   it("does not guess a production API when the project environment is absent", async () => {
-    vi.stubEnv("MANUS_API_URL", ""); vi.stubEnv("MANUS_API_KEY", "test-only");
+    vi.stubEnv("AI_API_BASE_URL", ""); vi.stubEnv("AI_API_KEY", "test-only");
     const request = vi.fn(); vi.stubGlobal("fetch", request);
-    await expect(listLLMModels()).rejects.toThrow("MANUS_API_URL");
+    await expect(listLLMModels()).rejects.toThrow("AI_API_BASE_URL");
     expect(request).not.toHaveBeenCalled();
   });
+  it("sends text requests through the configured OpenAI-compatible provider", async () => {
+    vi.stubEnv("AI_API_BASE_URL", "https://gateway.example/v1");
+    vi.stubEnv("AI_API_KEY", "provider-secret");
+    vi.stubEnv("AI_MODEL", "small-business-model");
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      id: "chat-test",
+      created: 1,
+      model: "small-business-model",
+      choices: [{ index: 0, message: { role: "assistant", content: "Hello" }, finish_reason: "stop" }],
+    })));
+    vi.stubGlobal("fetch", request);
+    const result = await invokeLLM({ messages: [{ role: "user", content: "Hello" }] });
+    expect(result.choices[0].message.content).toBe("Hello");
+    expect(request).toHaveBeenCalledWith("https://gateway.example/v1/chat/completions", expect.objectContaining({
+      headers: expect.objectContaining({ authorization: "Bearer provider-secret" }),
+    }));
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ model: "small-business-model" });
+  });
   it("persists generated images through Cloudflare R2", async () => {
-    vi.stubEnv("MANUS_API_URL", "https://api.example");
-    vi.stubEnv("MANUS_API_KEY", "test-only");
+    vi.stubEnv("AI_API_BASE_URL", "https://api.example/v1");
+    vi.stubEnv("AI_API_KEY", "test-only");
+    vi.stubEnv("AI_IMAGE_MODEL", "test-image-model");
     const request = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ image: { url: "https://image.example/result.png", mimeType: "image/png" } })))
-      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ b64_json: "AQID" }] })));
     vi.stubGlobal("fetch", request);
     const image = await generateImage({ prompt: "test", originalImages: [] });
     expect(image.url).toMatch(/^https:\/\/cdn\.example\/public\/generated\//);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
     expect(s3Send).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(request.mock.calls[0][1].body)).toHaveProperty("originalImages");
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ prompt: "test", model: "test-image-model" });
   });
   it("routes public/private storage helpers and short-lived R2 signed URLs cleanly", async () => {
     const pub = await storagePutPublic("avatars/a.png", "ok", "image/png");
