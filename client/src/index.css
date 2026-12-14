@@ -352,3 +352,44 @@ img { display: block; max-width: 100%; }
   .library-toolbar { position:static; }
   .library-results { margin-left:0; }
 }
+
+
+/* Published storefronts inherit their selected design system while keeping the same live catalogue and checkout data. */
+.storefront-page[data-template="atelier"] .storefront-hero { grid-template-columns:1.15fr .85fr; background:#211f1b; color:#faf7f1; }
+.storefront-page[data-template="atelier"] .storefront-hero-copy h1 { font-family:'DM Serif Display',serif; font-size:clamp(54px,7vw,94px); letter-spacing:-.075em; }
+.storefront-page[data-template="atelier"] .storefront-hero-art { border-radius:0; background:#a88a6a; }
+.storefront-page[data-template="atelier"] .store-product-card { border:0; background:#faf7f1; }
+.storefront-page[data-template="market"] .storefront-hero { grid-template-columns:1fr 1fr; background:#f7f8f4; }
+.storefront-page[data-template="market"] .store-product-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.storefront-page[data-template="market"] .store-product-card { border:1px solid #dce9df; padding:12px; }
+.storefront-page[data-template="studio"] .storefront-hero { grid-template-columns:1fr; background:#24232a; color:#faf9fc; }
+.storefront-page[data-template="studio"] .storefront-hero-art { display:none; }
+.storefront-page[data-template="studio"] .store-product-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.storefront-page[data-template="local"] .storefront-hero { background:#e5eee8; color:#293b36; }
+.storefront-page[data-template="local"] .storefront-hero-copy { max-width:720px; }
+.storefront-page[data-template="local"] .store-product-card { border-radius:12px; overflow:hidden; }
+.storefront-page[data-template="reserve"] .storefront-hero { background:#fffaf6; color:#332b28; }
+.storefront-page[data-template="reserve"] .storefront-hero-copy h1 { font-family:'DM Serif Display',serif; }
+.storefront-page[data-template="reserve"] .storefront-hero-copy .btn { border-radius:30px; }
+.storefront-page[data-template="menu"] .storefront-hero { background:#2d241f; color:#fcf7ef; }
+.storefront-page[data-template="menu"] .storefront-hero-copy h1 { font-family:'DM Serif Display',serif; }
+.storefront-page[data-template="menu"] .store-product-card { background:#fcf7ef; border:0; }
+.storefront-page[data-template="estate"] .storefront-hero { background:#1e2b38; color:#f7f9fa; }
+.storefront-page[data-template="estate"] .store-product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.storefront-page[data-template="estate"] .store-product-card { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:12px; background:#fff; }
+.storefront-page[data-template="journal"] .storefront-hero { background:#29251f; color:#fcfaf5; }
+.storefront-page[data-template="journal"] .store-product-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.storefront-page[data-template="journal"] .store-product-card { border:0; background:transparent; }
+.storefront-page[data-template="bento"] .storefront-hero { background:#17191c; color:#f8f8f6; }
+.storefront-page[data-template="bento"] .storefront-hero-copy h1 { font-family:'Arial Black',sans-serif; letter-spacing:-.07em; }
+.storefront-page[data-template="bento"] .store-product-card { border:1px solid #e4e7eb; border-radius:10px; overflow:hidden; }
+.storefront-page[data-template="wholesale"] .storefront-hero { background:#24323a; color:#f5f8f8; }
+.storefront-page[data-template="wholesale"] .store-product-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.storefront-page[data-template="wholesale"] .store-product-card { border:1px solid #dce6e8; }
+@media(max-width:760px) {
+ .storefront-page[data-template="market"] .store-product-grid,
+ .storefront-page[data-template="wholesale"] .store-product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .storefront-page[data-template="estate"] .store-product-grid { grid-template-columns:1fr; }
+ .storefront-page[data-template="estate"] .store-product-card { grid-template-columns:1fr; }
+ .storefront-page[data-template="atelier"] .storefront-hero { background:#211f1b; }
+}
