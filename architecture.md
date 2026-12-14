@@ -1,7 +1,7 @@
 # NaijaShop architecture
 
 ## Product shape
-NaijaShop is a Nigeria-first, multi-industry business operating system. The first release is a modular monolith: a React + TypeScript client served by the Express runtime, with tRPC procedures and Drizzle-backed MySQL persistence where available. Demo-mode records are designed to work immediately in Preview, while localStorage provides a resilient client-side fallback for the walkthrough.
+NaijaShop is a Nigeria-first, multi-industry business operating system. The first release is a modular monolith: a React + TypeScript client served by the Express runtime, with tRPC procedures and Drizzle-backed persistence. The current Manus-exported database adapter is MySQL and is transitional; the accepted pilot target is PostgreSQL. See `docs/architecture/0001-pilot-hosting-database-cloudflare.md`. Demo-mode records are designed to work immediately in Preview, while localStorage provides a resilient client-side fallback for the walkthrough.
 
 ## Core modules
 
@@ -17,18 +17,20 @@ NaijaShop is a Nigeria-first, multi-industry business operating system. The firs
 
 ## Persistence and tenancy
 
-The existing `users` table remains the auth anchor. Business-domain tables are added in Drizzle as tenant-scoped records: businesses, products, services, orders, bookings, customers, enquiries, subscriptions, plans, conversations, onboarding requests and audit logs. Every domain query takes a business id; RBAC is represented by the user role and staff records. Until external credentials and migrations are connected, the UI uses honest `SIMULATED` state and seeded demo records rather than pretending to have live gateway delivery.
+The existing `users` table remains the auth anchor. Business-domain tables are defined in Drizzle as tenant-scoped records: businesses, products, services, orders, bookings, customers, enquiries, subscriptions, plans, conversations, onboarding requests and audit logs. Every domain query takes a business id; RBAC is represented by the user role and staff records. Until external credentials and migrations are connected, the UI uses honest `SIMULATED` state and seeded demo records rather than pretending to have live gateway delivery.
 
 The current Preview walkthrough persists demo orders, selections, favourites and business preferences in localStorage so the experience remains usable without credentials. Production mapping is documented as a follow-up seam: database migrations, tenant isolation, validation, audit logs, background jobs, webhook verification, rate limiting and secure authentication remain required before production launch.
 
 ## Runtime and delivery
 
-- Managed Webdev project with Server, Database and Redis enabled.
-- `pnpm dev` through the managed runtime on port 3000.
-- `public/manus-routes.json` lists user-facing routes.
+- Local development: `pnpm dev` on port 3000.
+- Pilot target: one Dockerized modular monolith on a VPS, behind Caddy or Nginx; PostgreSQL and Redis run as separate services in the same Compose deployment initially.
+- Cloudflare provides DNS, proxy/CDN, SSL/TLS, baseline edge security and R2 object storage. The current Express runtime is not deployed to Workers.
+- Keep staging and production separated. Store secrets in deployment environment configuration, never in Git.
 - `/api/health` remains unauthenticated and suitable for deployment checks.
-- Explicit route-manifest handling prevents SPA fallback from corrupting JSON responses.
-- The release is a functional product walkthrough; production credentials, OAuth edge cases, webhook signatures and worker hardening are documented follow-up seams rather than hidden behind fake success states.
+- `public/manus-routes.json` lists user-facing routes.
+- Backups must be encrypted, stored off-server in R2 and regularly restored in a test environment.
+- The current Manus Preview is a demonstration environment, not the production hosting architecture.
 
 ## Design direction
 
