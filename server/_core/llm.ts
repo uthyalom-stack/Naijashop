@@ -307,7 +307,8 @@ const fetchWithBackoff = async (
   for (let attempt = 0; attempt <= RETRY_MAX_RETRIES; attempt++) {
     try {
       const response = await fetch(url, init);
-      if (response.ok || attempt === RETRY_MAX_RETRIES) {
+      const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
+      if (response.ok || !retryableStatus || attempt === RETRY_MAX_RETRIES) {
         return response;
       }
 
@@ -380,12 +381,8 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.max_tokens = resolvedMaxTokens;
   }
 
-  if (thinking) {
-    payload.thinking = thinking;
-  }
-  if (reasoning) {
-    payload.reasoning = reasoning;
-  }
+  // Provider-specific reasoning extensions are intentionally omitted from
+  // the generic OpenAI-compatible payload to keep cross-provider requests valid.
 
   const normalizedResponseFormat = normalizeResponseFormat({
     responseFormat,
