@@ -90,7 +90,7 @@ export const productRouter = router({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(180),
     sku: z.string().trim().max(80).optional(), category: z.string().trim().max(120).optional(),
     description: z.string().max(10000).optional(), price: z.number().finite().nonnegative().max(9999999999),
-    stockQuantity: z.number().int().min(0).max(100000000).default(0), images: z.array(z.string().url()).max(12).default([]),
+    stockQuantity: z.number().int().min(0).max(100000000).default(0), weightGrams: z.number().int().min(50).max(100000).default(500), images: z.array(z.string().url()).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -104,7 +104,7 @@ export const productRouter = router({
     const inserted = await db.insert(products).values({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
-      images: input.images, status: input.status,
+      weightGrams: input.weightGrams, images: input.images, status: input.status,
     }).returning({ id: products.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
