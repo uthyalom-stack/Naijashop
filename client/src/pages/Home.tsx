@@ -329,7 +329,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
       setError("Enter product options one per line, for example: Size: 40, 41, 42.");
       return;
     }
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options, images: [], status: "active" });
+    const validOptions = options.filter((option): option is { name: string; values: string[] } => option !== null);
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images: [], status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
