@@ -1127,10 +1127,90 @@ function AdminSetupRequests() {
 }
 
 function AdminPlans() {
-  const [selected, setSelected] = useState<PlanId>("GROWTH");
-  return <div className="admin-plans"><div className="admin-welcome"><div><span className="eyebrow">ENTITLEMENT CONTROL</span><h2>Plans that flex with the business.</h2><p>Edit pricing, limits and feature access without touching page code.</p></div><Button variant="coral"><Plus size={15} /> Create plan</Button></div><div className="admin-plan-layout"><div className="admin-plan-list">{plans.map(plan => <button key={plan.id} className={selected === plan.id ? "selected" : ""} onClick={() => setSelected(plan.id)}><span>{plan.id}</span><strong>{plan.price}<small>/ mo</small></strong><span>{plan.limit}</span><ChevronRight size={15} /></button>)}</div><div className="panel plan-editor"><div className="panel-heading"><div><small className="eyebrow">EDITING PLAN</small><h3>{selected}</h3></div><Pill tone="green"><Check size={12} /> Published</Pill></div><label>Display price<input defaultValue={plans.find(p => p.id === selected)?.price} /></label><label>Product limit<input defaultValue={plans.find(p => p.id === selected)?.limit} /></label><div className="feature-toggle-list"><span>FEATURE ACCESS</span>{["Advanced analytics", "Custom domains", "WhatsApp AI", "Staff management", "Priority support"].map((item, i) => <div key={item}><span>{item}</span><i className={`toggle ${i < (selected === "FREE" ? 0 : selected === "STARTER" ? 1 : selected === "GROWTH" ? 3 : 5) ? "on" : ""}`} /></div>)}</div><Button variant="coral"><Check size={14} /> Save plan changes</Button></div></div></div>;
+  const query = trpc.platformAdmin.plans.useQuery();
+  const requests = trpc.platformAdmin.subscriptionRequests.useQuery();
+  const subscriptionsQuery = trpc.platformAdmin.subscriptions.useQuery();
+  const utils = trpc.useUtils();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("0");
+  const [productLimit, setProductLimit] = useState("15");
+  const [staffLimit, setStaffLimit] = useState("1");
+  const [aiLimit, setAiLimit] = useState("20000");
+  const [whatsapp, setWhatsapp] = useState(false);
+  const [customDomain, setCustomDomain] = useState(false);
+  const [active, setActive] = useState(true);
+  const [features, setFeatures] = useState("");
+  const [error, setError] = useState("");
+  const selected = query.data?.find(plan => plan.id === selectedId) ?? query.data?.[0];
+  useEffect(() => {
+    if (!selected) return;
+    setSelectedId(selected.id); setName(selected.name); setPrice(String(Number(selected.monthlyPrice)));
+    setProductLimit(String(selected.productLimit)); setStaffLimit(String(selected.staffLimit));
+    setAiLimit(String(selected.aiMonthlyTokenLimit)); setWhatsapp(selected.whatsappEnabled);
+    setCustomDomain(selected.customDomain); setActive(selected.active); setFeatures(selected.features.join("\n"));
+  }, [selected?.id]);
+  const save = trpc.platformAdmin.updatePlan.useMutation({
+    onSuccess: async () => { setError(""); await utils.platformAdmin.plans.invalidate(); },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const review = trpc.platformAdmin.reviewSubscriptionRequest.useMutation({
+    onSuccess: async () => {
+      setError("");
+      await Promise.all([utils.platformAdmin.subscriptionRequests.invalidate(), utils.platformAdmin.subscriptions.invalidate()]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selected) return;
+    save.mutate({
+      planId: selected.id, name: name.trim(), monthlyPrice: Number(price),
+      productLimit: Number(productLimit), staffLimit: Number(staffLimit),
+      aiMonthlyTokenLimit: Number(aiLimit), whatsappEnabled: whatsapp,
+      customDomain, active, features: features.split("\n").map(item => item.trim()).filter(Boolean),
+    });
+  };
+  return <div className="admin-plans">
+    <div className="admin-welcome"><div><span className="eyebrow">ENTITLEMENT CONTROL</span><h2>Plans that flex with the business.</h2><p>Prices, product limits and feature access are stored centrally and enforced by the server.</p></div></div>
+    <div className="admin-plan-layout">
+      <div className="admin-plan-list">{query.data?.map(plan => <button key={plan.id} className={selected?.id === plan.id ? "selected" : ""} onClick={() => setSelectedId(plan.id)}><span>{plan.code}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/ mo</small></strong><span>{plan.productLimit.toLocaleString("en-NG")} products</span><ChevronRight size={15} /></button>)}</div>
+      <form className="panel plan-editor" onSubmit={submit}>
+        <div className="panel-heading"><div><small className="eyebrow">EDITING PLAN</small><h3>{selected?.code ?? "Loading plans"}</h3></div><Pill tone={active ? "green" : "coral"}>{active ? "Published" : "Hidden"}</Pill></div>
+        {selected ? <>
+          <label>Display name<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
+          <label>Monthly price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
+          <label>Active product limit<input type="number" min="1" step="1" required value={productLimit} onChange={event => setProductLimit(event.target.value)} /></label>
+          <label>Staff seats<input type="number" min="1" step="1" required value={staffLimit} onChange={event => setStaffLimit(event.target.value)} /></label>
+          <label>AI token allowance · rolling 30 days<input type="number" min="0" step="1" required value={aiLimit} onChange={event => setAiLimit(event.target.value)} /></label>
+          <label>Included features<textarea rows={5} value={features} onChange={event => setFeatures(event.target.value)} placeholder="One feature per line" /></label>
+          <div className="feature-toggle-list"><span>FEATURE ACCESS</span>
+            <label><span>WhatsApp integration</span><input type="checkbox" checked={whatsapp} onChange={event => setWhatsapp(event.target.checked)} /></label>
+            <label><span>Custom domains</span><input type="checkbox" checked={customDomain} onChange={event => setCustomDomain(event.target.checked)} /></label>
+            <label><span>Plan visible to merchants</span><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} /></label>
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <Button type="submit" variant="coral" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save plan changes"}</Button>
+        </> : <div className="empty-state">Loading subscription plans…</div>}
+      </form>
+    </div>
+    <div className="panel admin-record-panel">
+      <div className="panel-heading"><div><small className="eyebrow">MERCHANT REQUESTS</small><h3>Plan change approvals</h3></div><Pill>{requests.data?.filter(item => item.status === "new").length ?? 0} pending</Pill></div>
+      {requests.isLoading ? <div className="empty-state">Loading plan requests…</div> : requests.data?.length ? requests.data.map(item => <div className="admin-record-row request-row" key={item.id}>
+        <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div>
+        <div><strong>{item.businessName}</strong><span>Requested {item.requestedPlanName} · {item.note || "No note"}</span></div>
+        <Pill>{item.status}</Pill>
+        {item.status === "new" ? <div className="form-actions"><Button size="sm" variant="coral" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "approved" })}>Approve</Button><Button size="sm" variant="ghost" disabled={review.isPending} onClick={() => review.mutate({ requestId: item.id, status: "rejected" })}>Reject</Button></div> : <small>{new Date(item.createdAt).toLocaleDateString("en-NG")}</small>}
+      </div>) : <div className="empty-state">No plan change requests have been submitted.</div>}
+    </div>
+    <div className="panel admin-record-panel">
+      <div className="panel-heading"><div><small className="eyebrow">ACTIVE ENTITLEMENTS</small><h3>Business subscriptions</h3></div><Pill>{subscriptionsQuery.data?.length ?? 0} records</Pill></div>
+      {subscriptionsQuery.isLoading ? <div className="empty-state">Loading subscriptions…</div> : subscriptionsQuery.data?.map(item => <div className="admin-record-row" key={item.businessId}>
+        <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div><div><strong>{item.businessName}</strong><span>{item.planName} · {item.planCode}</span></div><Pill tone={item.status === "active" ? "green" : "coral"}>{item.status}</Pill><small>Updated {new Date(item.updatedAt).toLocaleDateString("en-NG")}</small>
+      </div>)}
+    </div>
+  </div>;
 }
-
 export default function Home() {
   const [path] = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [path]);
