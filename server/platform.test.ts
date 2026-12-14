@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jwtVerify } from "jose";
 import { publicPlatformConfig, publicPlatformScript } from "./_core/publicConfig";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -8,6 +8,27 @@ import { generateImage } from "./_core/imageGeneration";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { COOKIE_NAME } from "../shared/const";
 
+const { s3Send, signedUrl } = vi.hoisted(() => ({ s3Send: vi.fn(), signedUrl: vi.fn() }));
+vi.mock("@aws-sdk/client-s3", () => {
+  class S3Client { send(...args: unknown[]) { return s3Send(...args); } }
+  class PutObjectCommand { constructor(public input: unknown) {} }
+  class GetObjectCommand { constructor(public input: unknown) {} }
+  class DeleteObjectCommand { constructor(public input: unknown) {} }
+  return { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand };
+});
+vi.mock("@aws-sdk/s3-request-presigner", () => ({
+  getSignedUrl: (...args: unknown[]) => signedUrl(...args),
+}));
+
+beforeEach(() => {
+  vi.stubEnv("R2_ACCOUNT_ID", "test-account");
+  vi.stubEnv("R2_ACCESS_KEY_ID", "test-access");
+  vi.stubEnv("R2_SECRET_ACCESS_KEY", "test-secret");
+  vi.stubEnv("R2_BUCKET", "naijashop-test");
+  vi.stubEnv("R2_PUBLIC_BASE_URL", "https://cdn.example");
+  s3Send.mockReset().mockResolvedValue({});
+  signedUrl.mockReset().mockImplementation(async (_client: unknown, _command: unknown, options: { expiresIn: number }) => "https://cdn.example/private/object?Expires=" + options.expiresIn);
+});
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 describe("current platform integration", () => {
   it("exposes only named public runtime configuration", () => {
@@ -28,45 +49,33 @@ describe("current platform integration", () => {
     await expect(listLLMModels()).rejects.toThrow("MANUS_API_URL");
     expect(request).not.toHaveBeenCalled();
   });
-  it("persists URL-only image results through current managed storage", async () => {
-    vi.stubEnv("MANUS_API_URL", "https://api.example"); vi.stubEnv("MANUS_API_KEY", "test-only");
+  it("persists generated images through Cloudflare R2", async () => {
+    vi.stubEnv("MANUS_API_URL", "https://api.example");
+    vi.stubEnv("MANUS_API_KEY", "test-only");
     const request = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ image: { url: "https://image.example/result.png", mimeType: "image/png" } })))
-      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://upload.example/object" })))
-      .mockResolvedValueOnce(new Response(""));
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
     vi.stubGlobal("fetch", request);
     const image = await generateImage({ prompt: "test", originalImages: [] });
-    expect(image.url).toMatch(/^\/manus-storage\/public\/generated\//);
-    expect(request).toHaveBeenCalledTimes(4);
+    expect(image.url).toMatch(/^https:\/\/cdn\.example\/public\/generated\//);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(s3Send).toHaveBeenCalledTimes(1);
     expect(JSON.parse(request.mock.calls[0][1].body)).toHaveProperty("originalImages");
   });
-  it("routes public/private storage helpers and short-lived signed URLs cleanly", async () => {
-    vi.stubEnv("MANUS_API_URL", "https://api.example"); vi.stubEnv("MANUS_API_KEY", "test-only");
-    const request = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://upload.example/pub" })))
-      .mockResolvedValueOnce(new Response(""))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://upload.example/priv" })))
-      .mockResolvedValueOnce(new Response(""))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://cdn.example/priv?Expires=300" })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://cdn.example/priv?Expires=60" })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ url: "https://cdn.example/priv?Expires=3600" })));
-    vi.stubGlobal("fetch", request);
+  it("routes public/private storage helpers and short-lived R2 signed URLs cleanly", async () => {
     const pub = await storagePutPublic("avatars/a.png", "ok", "image/png");
-    expect(pub.key).toMatch(/^public\/avatars\/a_[0-9a-f]{8}\.png$/);
-    expect(pub.url).toBe(`/manus-storage/${pub.key}`);
+    expect(pub.key).toMatch(/^public\/avatars\/a-[0-9a-f]{10}\.png$/);
+    expect(pub.url).toBe("https://cdn.example/" + pub.key);
     const priv = await storagePutPrivate("invoices/inv.pdf", "secret", "application/pdf");
-    expect(priv.key).toMatch(/^private\/invoices\/inv_[0-9a-f]{8}\.pdf$/);
+    expect(priv.key).toMatch(/^private\/invoices\/inv-[0-9a-f]{10}\.pdf$/);
     expect("url" in priv).toBe(false);
     const signed = await storageGetSignedUrl(priv.key, 300);
-    expect(signed).toBe("https://cdn.example/priv?Expires=300");
-    const signUrl = new URL(String(request.mock.calls[4][0]));
-    expect(signUrl.searchParams.get("path")).toBe(priv.key);
-    expect(signUrl.searchParams.get("expires")).toBe("300");
+    expect(signed).toBe("https://cdn.example/private/object?Expires=300");
+    expect(signedUrl.mock.calls[0][2]).toMatchObject({ expiresIn: 300 });
     await storageGetSignedUrl(priv.key, 30);
-    expect(new URL(String(request.mock.calls[5][0])).searchParams.get("expires")).toBe("60");
+    expect(signedUrl.mock.calls[1][2]).toMatchObject({ expiresIn: 60 });
     await storageGetSignedUrl(priv.key, 86400);
-    expect(new URL(String(request.mock.calls[6][0])).searchParams.get("expires")).toBe("3600");
+    expect(signedUrl.mock.calls[2][2]).toMatchObject({ expiresIn: 3600 });
   });
   it("uses a distinct secure app cookie behind the HTTPS Preview proxy", () => {
     expect(COOKIE_NAME).not.toBe("app_session_id");
