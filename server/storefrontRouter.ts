@@ -209,13 +209,14 @@ export const storefrontRouter = router({
 
     const orderNumber = `NS-${Date.now().toString(36).toUpperCase()}-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
     const created = await db.transaction(async tx => {
+      const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status, stockQuantity: products.stockQuantity,
       }).from(products).where(and(
         eq(products.businessId, business.id),
-        inArray(products.id, input.items.map(item => item.productId)),
+        inArray(products.id, uniqueProductIds),
       ));
-      if (productRows.length !== input.items.length) {
+      if (productRows.length !== uniqueProductIds.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "One or more selected products are unavailable." });
       }
       const productById = new Map(productRows.map(product => [product.id, product]));
