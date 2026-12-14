@@ -424,3 +424,12 @@ img { display: block; max-width: 100%; }
  .storefront-hero[data-hero-layout="center"] { text-align:left; }
  .storefront-hero[data-hero-layout="image"] { min-height:360px; }
 }
+
+.builder-preview-mobile .template-site-preview { width:100%; min-height:0; }
+.builder-preview-mobile .site-preview-nav nav { display:none; }
+.builder-preview-mobile .site-preview-hero { grid-template-columns:1fr; }
+.builder-preview-mobile .site-preview-art { min-height:120px; }
+.builder-preview-mobile .site-preview-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.builder-preview-mobile .site-preview-cards article:last-child { display:none; }
+.site-preview-art img { width:100%; height:100%; min-height:100px; object-fit:cover; }
+.site-preview-nav strong img { display:block; max-width:80px; max-height:22px; object-fit:contain; }
