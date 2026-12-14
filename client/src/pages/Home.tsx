@@ -453,7 +453,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
     }
     const payload = { businessId, name: name.trim(), sku: sku.trim() || null, category: category.trim() || null, description: description.trim() || null, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images, status: productStatus };
     if (editingProductId !== null) updateProduct.mutate({ ...payload, productId: editingProductId });
-    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, description: payload.description ?? undefined, status: "active" });
+    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, description: payload.description ?? undefined });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -490,7 +490,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
         }
       }} /><small className="form-hint">{uploadProductImage.isPending ? "Uploading image…" : "JPEG, PNG, WebP or AVIF · up to 5 MB each. Upload requires configured R2 storage."}</small></label>
       <label>Product image URLs<textarea rows={2} value={imagesText} onChange={event => setImagesText(event.target.value)} placeholder={"https://… (one image URL per line)"} /></label>
-      {editingProductId !== null && <label>Publication status<select value={productStatus} onChange={event => setProductStatus(event.target.value as "active" | "draft" | "archived")}><option value="active">Active — visible in storefront</option><option value="draft">Draft — hidden from storefront</option><option value="archived">Archived — hidden from storefront</option></select></label>}
+      <label>Publication status<select value={productStatus} onChange={event => setProductStatus(event.target.value as "active" | "draft" | "archived")}><option value="active">Active — visible in storefront</option><option value="draft">Draft — hidden from storefront</option>{editingProductId !== null && <option value="archived">Archived — hidden from storefront</option>}</select></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending || updateProduct.isPending}>{create.isPending || updateProduct.isPending ? "Saving…" : editingProductId !== null ? "Save product changes" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => { setOpen(false); setEditingProductId(null); setError(""); }}>Cancel</Button></div>
     </form>}
