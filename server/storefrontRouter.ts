@@ -184,6 +184,18 @@ export const storefrontRouter = router({
     customerName: z.string().trim().min(2).max(160),
     customerEmail: z.string().trim().email().max(320).optional().or(z.literal("")),
     customerPhone: z.string().trim().min(7).max(32),
+    fulfillmentMethod: z.enum(["delivery", "pickup"]).default("delivery"),
+    shippingAddress: z.object({
+      recipientName: z.string().trim().min(2).max(160),
+      phone: z.string().trim().min(7).max(32),
+      email: z.string().trim().email().max(320).nullable().optional(),
+      address: z.string().trim().min(5).max(500),
+      city: z.string().trim().min(2).max(120),
+      state: z.string().trim().min(2).max(120),
+      postalCode: z.string().trim().max(24).optional().default(""),
+      country: z.literal("Nigeria").default("Nigeria"),
+    }).optional(),
+    deliveryInstructions: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(2000).optional(),
     items: z.array(z.object({
       productId: z.number().int().positive(),
@@ -191,6 +203,9 @@ export const storefrontRouter = router({
       options: z.record(z.string().trim().min(1).max(40), z.string().trim().min(1).max(60)).optional(),
     })).min(1).max(30),
   }).superRefine((value, ctx) => {
+    if (value.fulfillmentMethod === "delivery" && !value.shippingAddress) {
+      ctx.addIssue({ code: "custom", message: "Enter a delivery address or choose pickup.", path: ["shippingAddress"] });
+    }
     const keys = value.items.map(item => item.productId + ":" + JSON.stringify(Object.entries(item.options ?? {}).sort(([a], [b]) => a.localeCompare(b))));
     if (new Set(keys).size !== keys.length) {
       ctx.addIssue({ code: "custom", message: "Each product option combination can only appear once.", path: ["items"] });
@@ -212,7 +227,7 @@ export const storefrontRouter = router({
       const uniqueProductIds = [...new Set(input.items.map(item => item.productId))];
       const productRows = await tx.select({
         id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
-        stockQuantity: products.stockQuantity, options: products.options,
+        stockQuantity: products.stockQuantity, weightGrams: products.weightGrams, options: products.options,
       }).from(products).where(and(
         eq(products.businessId, business.id),
         inArray(products.id, uniqueProductIds),
@@ -256,6 +271,12 @@ export const storefrontRouter = router({
       const [order] = await tx.insert(orders).values({
         businessId: business.id, customerId, orderNumber,
         subtotal: snapshot.subtotal, deliveryFee: "0.00", total: snapshot.subtotal,
+        fulfillmentMethod: input.fulfillmentMethod,
+        shippingAddress: input.fulfillmentMethod === "delivery" && input.shippingAddress ? {
+          ...input.shippingAddress, phone: input.shippingAddress.phone.trim(),
+          email: input.shippingAddress.email?.trim().toLowerCase() || null,
+        } : null,
+        deliveryInstructions: input.deliveryInstructions?.trim() || null,
         channel: "storefront", notes: input.notes?.trim() || null,
       }).returning({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total });
       if (!order) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your order request could not be saved." });
@@ -271,7 +292,7 @@ export const storefrontRouter = router({
     return {
       success: true as const, orderNumber: created.orderNumber, total: created.total,
       businessName: business.name, paymentStatus: "unpaid" as const,
-      message: "Your order request has been sent to the business. No payment was collected online.",
+      message: input.fulfillmentMethod === "delivery" ? "Your order request has been sent to the business. The business will confirm delivery options and payment." : "Your pickup order request has been sent to the business. No payment was collected online.",
     };
   }),
 });
