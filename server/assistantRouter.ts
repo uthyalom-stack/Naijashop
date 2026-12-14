@@ -5,6 +5,7 @@ import { aiUsage, bookings, businesses, customers, orderItems, orders, products,
 import { invokeLLM } from "./_core/llm";
 import { protectedProcedure, router } from "./_core/trpc";
 import { assertBusinessAccess } from "./platformRouter";
+import { getBusinessPlan, getBusinessPlanUsage } from "./subscriptions";
 
 function localDateKey(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -77,6 +78,11 @@ export const assistantRouter = router({
       businessType: businesses.businessType, currency: businesses.currency, timezone: businesses.timezone,
     }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+    const plan = await getBusinessPlan(db, input.businessId);
+    const planUsage = await getBusinessPlanUsage(db, input.businessId);
+    if (planUsage.aiTokensLast30Days >= plan.aiMonthlyTokenLimit) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its " + plan.name + " AI token allowance for the last 30 days. Request a plan change or wait for the usage window to roll forward." });
+    }
 
     let timeZone = business.timezone || "Africa/Lagos";
     try { new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date()); }
