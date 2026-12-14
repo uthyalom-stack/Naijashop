@@ -125,7 +125,12 @@ export function registerLocalAuthRoutes(app: Express) {
         res.status(401).json({ error: "Email or password is incorrect." });
         return;
       }
-      await db.upsertUser({ openId: user.openId, lastSignedIn: new Date() });
+      const promoteToAdmin = Boolean(ENV.superAdminEmail && user.email?.toLowerCase() === ENV.superAdminEmail && user.role !== "admin");
+      await db.upsertUser({
+        openId: user.openId,
+        lastSignedIn: new Date(),
+        ...(promoteToAdmin ? { role: "admin" as const } : {}),
+      });
       await setSession(res, req, user.openId, user.name ?? "");
       res.json({ user: publicUser(user as Awaited<ReturnType<typeof db.createLocalUser>>) });
     } catch (error) {
