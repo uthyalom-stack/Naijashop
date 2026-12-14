@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { bookings, businesses, customers, orders, products, services } from "../drizzle/schema";
+import { aiUsage, bookings, businesses, customers, orders, products, services } from "../drizzle/schema";
 import { invokeLLM } from "./_core/llm";
 import { protectedProcedure, router } from "./_core/trpc";
 import { assertBusinessAccess } from "./platformRouter";
@@ -45,12 +45,33 @@ function responseText(content: unknown): string {
   return "";
 }
 
+const aiRequestWindows = new Map<string, { count: number; resetAt: number }>();
+function enforceAssistantRateLimit(userId: number, businessId: number) {
+  const now = Date.now();
+  const key = `${businessId}:${userId}`;
+  const current = aiRequestWindows.get(key);
+  if (!current || current.resetAt <= now) {
+    aiRequestWindows.set(key, { count: 1, resetAt: now + 60 * 60 * 1000 });
+  } else {
+    if (current.count >= 20) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "This business has reached its temporary AI request limit. Try again later." });
+    }
+    current.count += 1;
+  }
+  if (aiRequestWindows.size > 5000) {
+    for (const [entry, window] of aiRequestWindows) {
+      if (window.resetAt <= now) aiRequestWindows.delete(entry);
+    }
+  }
+}
+
 export const assistantRouter = router({
   ask: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     question: z.string().trim().min(2).max(1200),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    enforceAssistantRateLimit(ctx.user.id, input.businessId);
     const [business] = await db.select({
       id: businesses.id, name: businesses.name, industryId: businesses.industryId,
       businessType: businesses.businessType, currency: businesses.currency, timezone: businesses.timezone,
@@ -183,6 +204,21 @@ export const assistantRouter = router({
         code: "SERVICE_UNAVAILABLE",
         message: "Naija AI is not configured or is temporarily unavailable. Check the AI provider settings and try again.",
       });
+    }
+
+    try {
+      await db.insert(aiUsage).values({
+        businessId: input.businessId,
+        userId: ctx.user.id,
+        feature: "business_assistant",
+        model: result.model || "configured-default",
+        inputTokens: result.usage?.prompt_tokens ?? 0,
+        outputTokens: result.usage?.completion_tokens ?? 0,
+        totalTokens: result.usage?.total_tokens ?? 0,
+        units: 1,
+      });
+    } catch (error) {
+      console.error("[Naija AI] Usage metering write failed:", error instanceof Error ? error.message : "unknown error");
     }
 
     const answer = responseText(result.choices?.[0]?.message?.content);
