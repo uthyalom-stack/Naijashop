@@ -1,13 +1,3 @@
-CREATE TYPE "public"."booking_status" AS ENUM('requested', 'confirmed', 'completed', 'cancelled', 'no_show');--> statement-breakpoint
-CREATE TYPE "public"."business_status" AS ENUM('active', 'suspended', 'archived');--> statement-breakpoint
-CREATE TYPE "public"."business_member_role" AS ENUM('admin', 'manager', 'staff', 'viewer');--> statement-breakpoint
-CREATE TYPE "public"."business_member_status" AS ENUM('invited', 'active', 'disabled');--> statement-breakpoint
-CREATE TYPE "public"."onboarding_status" AS ENUM('new', 'reviewing', 'approved', 'rejected');--> statement-breakpoint
-CREATE TYPE "public"."order_status" AS ENUM('pending', 'confirmed', 'processing', 'fulfilled', 'cancelled');--> statement-breakpoint
-CREATE TYPE "public"."payment_status" AS ENUM('unpaid', 'pending', 'paid', 'refunded');--> statement-breakpoint
-CREATE TYPE "public"."product_status" AS ENUM('draft', 'active', 'archived');--> statement-breakpoint
-CREATE TYPE "public"."setup_mode" AS ENUM('self_service', 'assisted');--> statement-breakpoint
-CREATE TYPE "public"."user_role" AS ENUM('user', 'admin');--> statement-breakpoint
 CREATE TABLE "auditLogs" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"businessId" integer,
@@ -25,7 +15,7 @@ CREATE TABLE "bookings" (
 	"customerId" integer,
 	"serviceId" integer,
 	"bookingNumber" varchar(48) NOT NULL,
-	"status" "booking_status" DEFAULT 'requested' NOT NULL,
+	"status" varchar(20) DEFAULT 'requested' NOT NULL,
 	"startsAt" timestamp with time zone NOT NULL,
 	"endsAt" timestamp with time zone NOT NULL,
 	"notes" text,
@@ -37,8 +27,8 @@ CREATE TABLE "businessMembers" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"businessId" integer NOT NULL,
 	"userId" integer NOT NULL,
-	"role" "business_member_role" DEFAULT 'staff' NOT NULL,
-	"status" "business_member_status" DEFAULT 'active' NOT NULL,
+	"role" varchar(24) DEFAULT 'staff' NOT NULL,
+	"status" varchar(20) DEFAULT 'active' NOT NULL,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -49,7 +39,7 @@ CREATE TABLE "businesses" (
 	"slug" varchar(96) NOT NULL,
 	"industryId" varchar(80) NOT NULL,
 	"businessType" varchar(120),
-	"status" "business_status" DEFAULT 'active' NOT NULL,
+	"status" varchar(24) DEFAULT 'active' NOT NULL,
 	"currency" varchar(3) DEFAULT 'NGN' NOT NULL,
 	"timezone" varchar(64) DEFAULT 'Africa/Lagos' NOT NULL,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
@@ -74,8 +64,8 @@ CREATE TABLE "onboardingRequests" (
 	"industryId" varchar(80) NOT NULL,
 	"businessType" varchar(120),
 	"contactEmail" varchar(320),
-	"setupMode" "setup_mode" NOT NULL,
-	"status" "onboarding_status" DEFAULT 'new' NOT NULL,
+	"setupMode" varchar(20) NOT NULL,
+	"status" varchar(20) DEFAULT 'new' NOT NULL,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -84,8 +74,8 @@ CREATE TABLE "orders" (
 	"businessId" integer NOT NULL,
 	"customerId" integer,
 	"orderNumber" varchar(48) NOT NULL,
-	"status" "order_status" DEFAULT 'pending' NOT NULL,
-	"paymentStatus" "payment_status" DEFAULT 'unpaid' NOT NULL,
+	"status" varchar(24) DEFAULT 'pending' NOT NULL,
+	"paymentStatus" varchar(20) DEFAULT 'unpaid' NOT NULL,
 	"channel" varchar(32) DEFAULT 'dashboard' NOT NULL,
 	"subtotal" numeric(12, 2) NOT NULL,
 	"deliveryFee" numeric(12, 2) DEFAULT '0.00' NOT NULL,
@@ -105,7 +95,7 @@ CREATE TABLE "products" (
 	"description" text,
 	"price" numeric(12, 2) NOT NULL,
 	"stockQuantity" integer DEFAULT 0 NOT NULL,
-	"status" "product_status" DEFAULT 'active' NOT NULL,
+	"status" varchar(20) DEFAULT 'active' NOT NULL,
 	"images" jsonb NOT NULL,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
 	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
@@ -129,7 +119,7 @@ CREATE TABLE "users" (
 	"name" text,
 	"email" varchar(320),
 	"loginMethod" varchar(64),
-	"role" "user_role" DEFAULT 'user' NOT NULL,
+	"role" varchar(32) DEFAULT 'user' NOT NULL,
 	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
 	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
 	"lastSignedIn" timestamp with time zone DEFAULT now() NOT NULL,

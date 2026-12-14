@@ -1,5 +1,5 @@
 {
-  "id": "2dce08fc-5a39-4b6e-9160-5d475a714837",
+  "id": "28b884d2-35a8-4d67-8eaa-65a81893349b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -151,8 +151,7 @@
         },
         "status": {
           "name": "status",
-          "type": "booking_status",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'requested'"
@@ -320,16 +319,14 @@
         },
         "role": {
           "name": "role",
-          "type": "business_member_role",
-          "typeSchema": "public",
+          "type": "varchar(24)",
           "primaryKey": false,
           "notNull": true,
           "default": "'staff'"
         },
         "status": {
           "name": "status",
-          "type": "business_member_status",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'active'"
@@ -456,8 +453,7 @@
         },
         "status": {
           "name": "status",
-          "type": "business_status",
-          "typeSchema": "public",
+          "type": "varchar(24)",
           "primaryKey": false,
           "notNull": true,
           "default": "'active'"
@@ -679,15 +675,13 @@
         },
         "setupMode": {
           "name": "setupMode",
-          "type": "setup_mode",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true
         },
         "status": {
           "name": "status",
-          "type": "onboarding_status",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'new'"
@@ -783,16 +777,14 @@
         },
         "status": {
           "name": "status",
-          "type": "order_status",
-          "typeSchema": "public",
+          "type": "varchar(24)",
           "primaryKey": false,
           "notNull": true,
           "default": "'pending'"
         },
         "paymentStatus": {
           "name": "paymentStatus",
-          "type": "payment_status",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'unpaid'"
@@ -978,8 +970,7 @@
         },
         "status": {
           "name": "status",
-          "type": "product_status",
-          "typeSchema": "public",
+          "type": "varchar(20)",
           "primaryKey": false,
           "notNull": true,
           "default": "'active'"
@@ -1201,8 +1192,7 @@
         },
         "role": {
           "name": "role",
-          "type": "user_role",
-          "typeSchema": "public",
+          "type": "varchar(32)",
           "primaryKey": false,
           "notNull": true,
           "default": "'user'"
@@ -1246,103 +1236,7 @@
       "isRLSEnabled": false
     }
   },
-  "enums": {
-    "public.booking_status": {
-      "name": "booking_status",
-      "schema": "public",
-      "values": [
-        "requested",
-        "confirmed",
-        "completed",
-        "cancelled",
-        "no_show"
-      ]
-    },
-    "public.business_status": {
-      "name": "business_status",
-      "schema": "public",
-      "values": [
-        "active",
-        "suspended",
-        "archived"
-      ]
-    },
-    "public.business_member_role": {
-      "name": "business_member_role",
-      "schema": "public",
-      "values": [
-        "admin",
-        "manager",
-        "staff",
-        "viewer"
-      ]
-    },
-    "public.business_member_status": {
-      "name": "business_member_status",
-      "schema": "public",
-      "values": [
-        "invited",
-        "active",
-        "disabled"
-      ]
-    },
-    "public.onboarding_status": {
-      "name": "onboarding_status",
-      "schema": "public",
-      "values": [
-        "new",
-        "reviewing",
-        "approved",
-        "rejected"
-      ]
-    },
-    "public.order_status": {
-      "name": "order_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "confirmed",
-        "processing",
-        "fulfilled",
-        "cancelled"
-      ]
-    },
-    "public.payment_status": {
-      "name": "payment_status",
-      "schema": "public",
-      "values": [
-        "unpaid",
-        "pending",
-        "paid",
-        "refunded"
-      ]
-    },
-    "public.product_status": {
-      "name": "product_status",
-      "schema": "public",
-      "values": [
-        "draft",
-        "active",
-        "archived"
-      ]
-    },
-    "public.setup_mode": {
-      "name": "setup_mode",
-      "schema": "public",
-      "values": [
-        "self_service",
-        "assisted"
-      ]
-    },
-    "public.user_role": {
-      "name": "user_role",
-      "schema": "public",
-      "values": [
-        "user",
-        "admin"
-      ]
-    }
-  },
+  "enums": {},
   "schemas": {},
   "sequences": {},
   "roles": {},
