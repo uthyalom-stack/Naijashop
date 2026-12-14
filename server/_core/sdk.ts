@@ -31,11 +31,8 @@ const GET_USER_INFO_WITH_JWT_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserI
 class OAuthService {
   constructor(private client: ReturnType<typeof axios.create>) {
     console.log("[OAuth] Initialized with baseURL:", ENV.oAuthServerUrl);
-    if (!ENV.oAuthServerUrl) {
-      console.error(
-        "[OAuth] ERROR: MANUS_OAUTH_API_URL is not configured! Set MANUS_OAUTH_API_URL environment variable."
-      );
-    }
+    // OAuth remains an optional legacy sign-in path. Local email/password
+    // authentication does not require a Manus OAuth service.
   }
 
   private decodeState(state: string): string {
@@ -155,7 +152,7 @@ class SDKServer {
 
   private getSessionSecret() {
     const secret = ENV.cookieSecret;
-    if (!secret) throw new Error("MANUS_JWT_SECRET is unavailable");
+    if (!secret) throw new Error("SESSION_SECRET is unavailable");
     return new TextEncoder().encode(secret);
   }
 
@@ -297,6 +294,12 @@ class SDKServer {
     let user = await db.getUserByOpenId(sessionUserId);
 
     // If user not in DB, sync from OAuth server automatically
+    if (!user && session.openId.startsWith("local_")) {
+      throw ForbiddenError("Local account not found");
+    }
+
+    // Legacy Manus OAuth sessions can still be synced while the migration
+    // period is active. Self-hosted local accounts never call this endpoint.
     if (!user) {
       try {
         const userInfo = await this.getUserInfoWithJwt(sessionToken ?? "");
