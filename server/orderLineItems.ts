@@ -1,9 +1,10 @@
 export type RequestedOrderLine = { productId: number; quantity: number };
-export type OrderProductSnapshot = { id: number; name: string; sku: string | null; price: string; status: string };
+export type OrderProductSnapshot = { id: number; name: string; sku: string | null; price: string; status: string; weightGrams: number };
 export type OrderLineSnapshot = {
   productId: number;
   productName: string;
   sku: string | null;
+  weightGrams: number;
   unitPrice: string;
   quantity: number;
   lineTotal: string;
@@ -33,6 +34,7 @@ export function buildOrderLineSnapshots(
     subtotalCents += lineCents;
     return {
       productId: product.id, productName: product.name, sku: product.sku,
+      weightGrams: product.weightGrams,
       unitPrice: (unitCents / 100).toFixed(2), quantity: line.quantity,
       lineTotal: (lineCents / 100).toFixed(2),
     };
