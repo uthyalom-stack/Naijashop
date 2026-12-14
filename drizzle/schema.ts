@@ -1,130 +1,131 @@
-import { boolean, decimal, index, int, json, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+import { boolean, decimal, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
-export const users = mysqlTable("users", {
-  id: int("id").autoincrement().primaryKey(),
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  role: varchar("role", { length: 32 }).default("user").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+  lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const businesses = mysqlTable("businesses", {
-  id: int("id").autoincrement().primaryKey(),
-  ownerUserId: int("ownerUserId").notNull().references(() => users.id, { onDelete: "restrict" }),
+export const businesses = pgTable("businesses", {
+  id: serial("id").primaryKey(),
+  ownerUserId: integer("ownerUserId").notNull().references(() => users.id, { onDelete: "restrict" }),
   name: varchar("name", { length: 160 }).notNull(),
   slug: varchar("slug", { length: 96 }).notNull(),
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
-  status: mysqlEnum("status", ["active", "suspended", "archived"]).default("active").notNull(),
+  status: varchar("status", { length: 24 }).default("active").notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   timezone: varchar("timezone", { length: 64 }).default("Africa/Lagos").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ slugUnique: uniqueIndex("businesses_slug_unique").on(t.slug), ownerIdx: index("businesses_owner_idx").on(t.ownerUserId) }));
 
-export const businessMembers = mysqlTable("businessMembers", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
-  role: mysqlEnum("role", ["admin", "manager", "staff", "viewer"]).default("staff").notNull(),
-  status: mysqlEnum("status", ["invited", "active", "disabled"]).default("active").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+export const businessMembers = pgTable("businessMembers", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 24 }).default("staff").notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
 
-export const products = mysqlTable("products", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+export const products = pgTable("products", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 180 }).notNull(),
   sku: varchar("sku", { length: 80 }),
   category: varchar("category", { length: 120 }),
   description: text("description"),
   price: decimal("price", { precision: 12, scale: 2 }).notNull(),
-  stockQuantity: int("stockQuantity").default(0).notNull(),
-  status: mysqlEnum("status", ["draft", "active", "archived"]).default("active").notNull(),
-  images: json("images").$type<string[]>().notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  stockQuantity: integer("stockQuantity").default(0).notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(),
+  images: jsonb("images").$type<string[]>().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("products_business_idx").on(t.businessId), skuUnique: uniqueIndex("products_business_sku_unique").on(t.businessId, t.sku) }));
 
-export const customers = mysqlTable("customers", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+export const customers = pgTable("customers", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 160 }).notNull(),
   email: varchar("email", { length: 320 }),
   phone: varchar("phone", { length: 32 }),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("customers_business_idx").on(t.businessId) }));
 
-export const services = mysqlTable("services", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+export const services = pgTable("services", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 180 }).notNull(),
   description: text("description"),
-  durationMinutes: int("durationMinutes").default(60).notNull(),
+  durationMinutes: integer("durationMinutes").default(60).notNull(),
   price: decimal("price", { precision: 12, scale: 2 }).notNull(),
   active: boolean("active").default(true).notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("services_business_idx").on(t.businessId) }));
 
-export const orders = mysqlTable("orders", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-  customerId: int("customerId").references(() => customers.id, { onDelete: "set null" }),
+export const orders = pgTable("orders", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
   orderNumber: varchar("orderNumber", { length: 48 }).notNull(),
-  status: mysqlEnum("status", ["pending", "confirmed", "processing", "fulfilled", "cancelled"]).default("pending").notNull(),
-  paymentStatus: mysqlEnum("paymentStatus", ["unpaid", "pending", "paid", "refunded"]).default("unpaid").notNull(),
+  status: varchar("status", { length: 24 }).default("pending").notNull(),
+  paymentStatus: varchar("paymentStatus", { length: 20 }).default("unpaid").notNull(),
   channel: varchar("channel", { length: 32 }).default("dashboard").notNull(),
   subtotal: decimal("subtotal", { precision: 12, scale: 2 }).notNull(),
   deliveryFee: decimal("deliveryFee", { precision: 12, scale: 2 }).default("0.00").notNull(),
   total: decimal("total", { precision: 12, scale: 2 }).notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("orders_business_idx").on(t.businessId), numberUnique: uniqueIndex("orders_business_number_unique").on(t.businessId, t.orderNumber) }));
 
-export const bookings = mysqlTable("bookings", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-  customerId: int("customerId").references(() => customers.id, { onDelete: "set null" }),
-  serviceId: int("serviceId").references(() => services.id, { onDelete: "set null" }),
+export const bookings = pgTable("bookings", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
+  serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
   bookingNumber: varchar("bookingNumber", { length: 48 }).notNull(),
-  status: mysqlEnum("status", ["requested", "confirmed", "completed", "cancelled", "no_show"]).default("requested").notNull(),
-  startsAt: timestamp("startsAt").notNull(),
-  endsAt: timestamp("endsAt").notNull(),
+  status: varchar("status", { length: 20 }).default("requested").notNull(),
+  startsAt: timestamp("startsAt", { withTimezone: true }).notNull(),
+  endsAt: timestamp("endsAt", { withTimezone: true }).notNull(),
   notes: text("notes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ businessIdx: index("bookings_business_idx").on(t.businessId), scheduleIdx: index("bookings_business_schedule_idx").on(t.businessId, t.startsAt), numberUnique: uniqueIndex("bookings_business_number_unique").on(t.businessId, t.bookingNumber) }));
 
-export const onboardingRequests = mysqlTable("onboardingRequests", {
-  id: int("id").autoincrement().primaryKey(),
-  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+export const onboardingRequests = pgTable("onboardingRequests", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
   businessName: varchar("businessName", { length: 160 }).notNull(),
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
   contactEmail: varchar("contactEmail", { length: 320 }),
-  setupMode: mysqlEnum("setupMode", ["self_service", "assisted"]).notNull(),
-  status: mysqlEnum("status", ["new", "reviewing", "approved", "rejected"]).default("new").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  setupMode: varchar("setupMode", { length: 20 }).notNull(),
+  status: varchar("status", { length: 20 }).default("new").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ userIdx: index("onboarding_requests_user_idx").on(t.userId), statusIdx: index("onboarding_requests_status_idx").on(t.status) }));
 
-export const auditLogs = mysqlTable("auditLogs", {
-  id: int("id").autoincrement().primaryKey(),
-  businessId: int("businessId").references(() => businesses.id, { onDelete: "cascade" }),
-  actorUserId: int("actorUserId").references(() => users.id, { onDelete: "set null" }),
+export const auditLogs = pgTable("auditLogs", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").references(() => businesses.id, { onDelete: "cascade" }),
+  actorUserId: integer("actorUserId").references(() => users.id, { onDelete: "set null" }),
   action: varchar("action", { length: 100 }).notNull(),
   entityType: varchar("entityType", { length: 80 }).notNull(),
   entityId: varchar("entityId", { length: 80 }),
-  metadata: json("metadata").$type<Record<string, unknown>>(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ businessIdx: index("audit_business_created_idx").on(t.businessId, t.createdAt) }));
 
 export type User = typeof users.$inferSelect;

@@ -1,12 +1,22 @@
-FROM node:22-bookworm-slim
+FROM node:24-alpine AS build
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.18.0 --activate
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY patches ./patches
-RUN CI=1 pnpm install --frozen-lockfile
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+RUN pnpm check && pnpm test && pnpm build
+
+FROM build AS migrate
+CMD ["pnpm", "db:migrate"]
+
+FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
-ENV PORT=3000
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.18.0 --activate
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --prod --frozen-lockfile
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/client/public ./client/public
 EXPOSE 3000
+USER node
 CMD ["node", "dist/index.js"]

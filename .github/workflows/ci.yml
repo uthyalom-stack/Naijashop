@@ -2,22 +2,23 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, infra/postgresql-migration]
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.4
+      postgres:
+        image: postgres:16
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: naijashop_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: naijashop_test
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-cmd="pg_isready -U postgres -d naijashop_test"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
@@ -31,22 +32,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Generate SQL migration and snapshots from the schema
-        run: pnpm exec drizzle-kit generate
-        env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/naijashop_test
-      - name: Preserve generated migration artifacts for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-drizzle-migrations
-          path: |
-            drizzle/*.sql
-            drizzle/meta/*.json
-          if-no-files-found: error
-      - name: Apply all Drizzle migrations to a clean MySQL database
+      - name: Apply PostgreSQL migrations to a clean database
         run: pnpm db:migrate
         env:
-          DATABASE_URL: mysql://root:root@127.0.0.1:3306/naijashop_test
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
