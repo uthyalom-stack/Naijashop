@@ -173,6 +173,7 @@ export const subscriptionPlans = pgTable("subscriptionPlans", {
   id: serial("id").primaryKey(),
   code: varchar("code", { length: 20 }).notNull().unique(),
   name: varchar("name", { length: 80 }).notNull(),
+  description: text("description").notNull(),
   monthlyPrice: decimal("monthlyPrice", { precision: 12, scale: 2 }).default("0.00").notNull(),
   productLimit: integer("productLimit").default(15).notNull(),
   staffLimit: integer("staffLimit").default(1).notNull(),
