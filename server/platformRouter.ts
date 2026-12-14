@@ -510,6 +510,12 @@ export const platformAdminRouter = router({
     sortOrder: z.number().int().min(0).max(1000).optional(),
   })).mutation(async ({ input }) => {
     const db = await database();
+    const [existingPlan] = await db.select({ code: subscriptionPlans.code }).from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, input.planId)).limit(1);
+    if (!existingPlan) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+    if (existingPlan.code === "FREE" && input.active === false) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The FREE plan must remain active as the fallback for every business." });
+    }
     const { planId, monthlyPrice, ...rest } = input;
     const [updated] = await db.update(subscriptionPlans).set({
       ...rest,
@@ -564,6 +570,9 @@ export const platformAdminRouter = router({
       if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Plan change request not found." });
       if (request.status !== "new") throw new TRPCError({ code: "CONFLICT", message: "This request has already been reviewed." });
       if (input.status === "approved") {
+        const [requestedPlan] = await tx.select({ active: subscriptionPlans.active }).from(subscriptionPlans)
+          .where(eq(subscriptionPlans.id, request.requestedPlanId)).limit(1);
+        if (!requestedPlan?.active) throw new TRPCError({ code: "CONFLICT", message: "This plan is no longer available. Reject the request or ask the merchant to choose another plan." });
         await tx.insert(subscriptions).values({
           businessId: request.businessId, planId: request.requestedPlanId, status: "active",
           currentPeriodStart: new Date(), currentPeriodEnd: null,
