@@ -11,7 +11,7 @@ async function database() {
   return db;
 }
 
-async function assertBusinessAccess(businessId: number, userId: number, write = false) {
+export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
   const [owned] = await db.select({ id: businesses.id }).from(businesses)
     .where(and(eq(businesses.id, businessId), eq(businesses.ownerUserId, userId))).limit(1);
