@@ -29,17 +29,24 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Generate a clean PostgreSQL migration history
         run: |
+          set -euo pipefail
           rm -f drizzle/*.sql
           rm -f drizzle/meta/*.json
           mkdir -p drizzle/meta
-          printf '{"version":"7","dialect":"postgresql","entries":[]}\\n' > drizzle/meta/_journal.json
+          cat > drizzle/meta/_journal.json <<'JSON'
+          {"version":"7","dialect":"postgresql","entries":[]}
+          JSON
           pnpm exec drizzle-kit generate
-        env:
-          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
       - name: Commit generated migration and lockfile
         run: |
+          set -euo pipefail
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase FETCH_HEAD
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pnpm-lock.yaml drizzle
           git commit -m "chore: generate initial PostgreSQL migration [skip ci]"
           git push
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        
