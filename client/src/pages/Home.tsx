@@ -579,13 +579,60 @@ function WhatsAppView() {
   return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONVERSATIONS</span><h2>WhatsApp, without the guesswork.</h2><p>Official Cloud API architecture, with a safe simulation for your demo.</p></div><Button variant="secondary"><Settings2 size={15} /> Configure</Button></div><div className="integration-banner"><div className="integration-icon"><MessageCircle size={19} /></div><div><strong>Simulation mode</strong><p>Connect a WhatsApp Business phone number to move from demo conversations to live Cloud API messages.</p></div><Pill tone="coral">SIMULATED</Pill><Button variant="dark">Connect account <ArrowUpRight size={14} /></Button></div><div className="whatsapp-layout"><div className="panel inbox-panel"><div className="inbox-head"><div><small className="eyebrow">INBOX</small><h3>Customer conversations <span>2</span></h3></div><button className="filter-btn"><Filter size={14} /> Filter</button></div><div className="conversation-list"><button className="conversation active"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><p>Is the Atlas Runner available in size 41?</p><small>2 min ago · Product enquiry</small></div><span className="unread-dot" /></button><button className="conversation"><div className="conversation-avatar sage">FA</div><div><strong>Femi Adebayo</strong><p>How long to deliver to Yaba?</p><small>48 min ago · Delivery enquiry</small></div></button><button className="conversation"><div className="conversation-avatar sand">CN</div><div><strong>Chioma Nwosu</strong><p>Thanks, received my order!</p><small>Yesterday · Order status</small></div></button></div></div><div className="panel conversation-panel"><div className="conversation-head"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><span>Customer since Aug 2026 · WhatsApp simulation</span></div><button className="human-toggle" onClick={() => setHuman(!human)}>{human ? <><Check size={14} /> Human mode on</> : <>Hand over <ArrowUpRight size={13} /></>}</button></div><div className="conversation-messages"><div className="wa-message customer">Hi! Is the Atlas Runner available in size 41?<small>10:12</small></div><div className="wa-message bot">Hi Adaeze — yes, the Atlas Runner in Onyx is available in size 41. It’s ₦68,500 and ready to ship from Lagos.<small>10:12 · Naija AI</small></div><div className="wa-message customer">Perfect. How much is delivery to Lekki?<small>10:13</small></div><div className="wa-message bot">Delivery to Lekki is ₦2,500 and usually arrives in 1–2 business days. Want me to create an order link?<small>10:13 · Naija AI</small></div></div><div className="conversation-compose"><input placeholder={human ? "Reply as Tayo..." : "Simulation reply..."} /><button><Send size={15} /></button></div></div><div className="panel usage-panel"><div className="panel-heading"><div><small className="eyebrow">USAGE</small><h3>December allowance</h3></div><MoreHorizontal size={15} /></div><div className="usage-number"><strong>142</strong><span>/ 500 messages</span></div><div className="usage-bar"><i style={{ width: "28%" }} /></div><div className="usage-row"><span>AI replies</span><strong>118</strong></div><div className="usage-row"><span>Human handovers</span><strong>24</strong></div><div className="usage-row"><span>Est. cost</span><strong>₦6,840</strong></div><small className="usage-note">Allowance and cost are simulated until a live account is connected.</small></div></div></div>;
 }
 
-function BillingView() {
-  const [current, setCurrent] = useState<PlanId>(readPlan());
+function BillingView({ businessId }: { businessId?: number }) {
+  const summary = trpc.billing.summary.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const plansQuery = trpc.billing.plans.useQuery();
+  const utils = trpc.useUtils();
   const [showPlans, setShowPlans] = useState(false);
-  const changePlan = (plan: PlanId) => { setCurrent(plan); savePlan(plan); setShowPlans(false); };
-  return <div className="subview billing-view"><div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan, usage and paid add-ons — in one place.</p></div><Pill tone="green"><span className="status-dot" /> Active</Pill></div><div className="billing-layout"><div className="panel current-plan-card"><div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current}</h3><p>{plans.find(p => p.id === current)?.description}</p></div><div className="plan-price">{plans.find(p => p.id === current)?.price}<small>/ month</small></div></div><div className="plan-progress"><div><span>Product limit</span><strong>{current === "FREE" ? "12 / 15" : current === "GROWTH" ? "86 / 250" : "86 / ∞"}</strong></div><div className="usage-bar"><i style={{ width: current === "FREE" ? "80%" : current === "GROWTH" ? "34%" : "14%" }} /></div></div><div className="plan-features">{plans.find(p => p.id === current)?.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div><Button variant="coral" onClick={() => setShowPlans(!showPlans)}>{showPlans ? "Close plan selector" : "Change plan"} <ChevronDown size={15} /></Button></div><div className="panel invoice-panel"><div className="panel-heading"><div><small className="eyebrow">BILLING HISTORY</small><h3>Recent invoices</h3></div><button className="text-btn">See all <ArrowUpRight size={13} /></button></div>{["Dec 01, 2026", "Nov 01, 2026", "Oct 01, 2026"].map((date, i) => <div className="invoice-row" key={date}><div className="invoice-icon"><ReceiptText size={15} /></div><div><strong>{current} plan</strong><span>{date}</span></div><strong>{plans.find(p => p.id === current)?.price}</strong><Pill tone="green">Paid</Pill><button><ExternalLink size={14} /></button></div>)}</div></div>{showPlans && <div className="plan-selector">{plans.map(plan => <button key={plan.id} className={plan.id === current ? "selected" : ""} onClick={() => changePlan(plan.id)}><div><span>{plan.id}</span><strong>{plan.price}<small>/mo</small></strong></div><p>{plan.description}</p>{plan.id === current ? <Pill tone="green">Current plan</Pill> : <ChevronRight size={16} />}</button>)}</div>}</div>;
+  const [error, setError] = useState("");
+  const [requested, setRequested] = useState(false);
+  const request = trpc.billing.requestPlanChange.useMutation({
+    onSuccess: async () => {
+      setRequested(true); setError("");
+      if (businessId) await utils.billing.summary.invalidate({ businessId });
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const current = summary.data?.plan;
+  const usage = summary.data?.usage;
+  const productPercent = current && usage ? Math.min(100, usage.activeProducts / current.productLimit * 100) : 0;
+  const tokenPercent = current && usage ? Math.min(100, usage.aiTokensLast30Days / Math.max(1, current.aiMonthlyTokenLimit) * 100) : 0;
+  return <div className="subview billing-view">
+    <div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan limits and actual usage, from the business database.</p></div><Pill tone={summary.data?.subscription.status === "active" ? "green" : "coral"}>{summary.data?.subscription.status ?? "Loading"}</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create a business workspace to view its subscription.</div> : summary.isLoading ? <div className="panel empty-state">Loading subscription…</div> : current && usage ? <>
+      <div className="billing-layout">
+        <div className="panel current-plan-card">
+          <div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current.name}</h3><p>Plan limits are enforced by the server, not just displayed here.</p></div><div className="plan-price">{formatNaira(Number(current.monthlyPrice))}<small>/ month</small></div></div>
+          <div className="plan-progress">
+            <div><span>Active products</span><strong>{usage.activeProducts.toLocaleString("en-NG")} / {current.productLimit.toLocaleString("en-NG")}</strong></div>
+            <div className="usage-bar"><i style={{ width: productPercent + "%" }} /></div>
+          </div>
+          <div className="plan-progress">
+            <div><span>AI tokens · last 30 days</span><strong>{usage.aiTokensLast30Days.toLocaleString("en-NG")} / {current.aiMonthlyTokenLimit.toLocaleString("en-NG")}</strong></div>
+            <div className="usage-bar"><i style={{ width: tokenPercent + "%" }} /></div>
+          </div>
+          <div className="plan-features">{current.features.map(feature => <span key={feature}><Check size={14} /> {feature}</span>)}</div>
+          <Button variant="coral" onClick={() => setShowPlans(!showPlans)}>{showPlans ? "Close plan selector" : "Request a plan change"} <ChevronDown size={15} /></Button>
+          {summary.data.pendingRequest && <p className="form-hint">Request awaiting review: {summary.data.pendingRequest.requestedPlan}.</p>}
+          {requested && <p className="form-hint">Your request has been sent to the NaijaShop team.</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
+        <div className="panel invoice-panel">
+          <div className="panel-heading"><div><small className="eyebrow">BILLING STATUS</small><h3>Subscription details</h3></div><CreditCard size={16} /></div>
+          <div className="invoice-row"><div><strong>Subscription</strong><span>{summary.data.subscription.status}</span></div><Pill tone="green">Active</Pill></div>
+          <div className="invoice-row"><div><strong>Started</strong><span>{summary.data.subscription.currentPeriodStart ? new Date(summary.data.subscription.currentPeriodStart).toLocaleDateString("en-NG") : "Not recorded"}</span></div></div>
+          <div className="invoice-row"><div><strong>Next billing date</strong><span>{summary.data.subscription.currentPeriodEnd ? new Date(summary.data.subscription.currentPeriodEnd).toLocaleDateString("en-NG") : "Not scheduled"}</span></div></div>
+          <p className="form-hint">Online subscription billing and invoice generation are not connected yet. Plan changes are reviewed manually; this screen does not collect a subscription payment.</p>
+        </div>
+      </div>
+      {showPlans && <div className="plan-selector">{(plansQuery.data ?? []).map(plan => <div key={plan.code} className={plan.code === current.code ? "selected" : ""}>
+        <div><span>{plan.name}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/mo</small></strong></div>
+        <p>{plan.features.join(" · ")}</p>
+        {plan.code === current.code ? <Pill tone="green">Current plan</Pill> : <Button size="sm" variant="secondary" disabled={request.isPending || Boolean(summary.data.pendingRequest)} onClick={() => { setRequested(false); request.mutate({ businessId, planCode: plan.code as "FREE" | "STARTER" | "GROWTH" | "PRO" | "BUSINESS" }); }}>Request this plan</Button>}
+      </div>)}</div>}
+    </> : <div className="panel empty-state">Subscription details are unavailable.</div>}
+  </div>;
 }
-
 function AppointmentsView({ businessId }: { businessId: number }) {
   const servicesQuery = trpc.services.list.useQuery({ businessId });
   const bookingsQuery = trpc.bookings.list.useQuery({ businessId });
@@ -698,7 +745,7 @@ function MerchantWorkspace() {
     Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
-    Billing: <BillingView />,
+    Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
     Settings: <SettingsView />,
   };
