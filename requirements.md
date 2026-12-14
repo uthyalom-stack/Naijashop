@@ -5,17 +5,18 @@ Build one coherent, premium, mobile-friendly Nigeria-first AI business managemen
 
 ## Required experiences
 
-- Public site: home, benefits, templates, builder demo, pricing, how it works, about, support, registration/login entry points.
-- Onboarding: self-service path and assisted setup path with configurable service requests.
-- Website builder: distinct industry templates for fashion, footwear, beauty, electronics, food/groceries, retail and salons/services; live desktop/mobile preview; brand controls; sections; publish/unpublish; history; custom domain seam; AI suggestions that wait for approval.
-- Merchant workspace: overview, website, products, categories, collections, variants, inventory, orders, customers, payments, deliveries, discounts, marketing, analytics, assistant, WhatsApp, notifications, staff, settings and billing.
-- Commerce workflows: products can be selected in a storefront preview and a demo checkout must create a persistent order record visible in the merchant workspace.
-- AI assistant: answer record-based business questions and require confirmation before price, inventory, refund or bulk-message actions.
+- Public site: home, benefits, templates, builder demo, pricing, how it works, about, support and registration/login entry points.
+- Onboarding: searchable selector with 34 requested named industries, subcategories, and an extensible Other business option; self-service and assisted setup paths.
+- Website builder: industry-aware templates, live desktop/tablet/mobile preview, brand controls, editable/ordered/hidden/duplicated sections, image changes, pages, SEO, publishing, revisions, custom-domain seam, reusable blocks and AI suggestions that wait for approval.
+- Template library: at least 10 genuinely different templates per industry, with search, industry/group filters, favourites, descriptions, preview modal, desktop/mobile preview language, live demo, select and customize actions. The current catalog contains 350 records: 10 for each of 34 named industries plus Other business.
+- Merchant workspace: grouped responsive navigation for overview, website, products/services, categories, collections, inventory, orders/bookings, customers/enquiries, payments, deliveries, promotions, marketing, analytics, assistant, WhatsApp, notifications, staff, settings, billing and help/support.
+- Industry tools: activate different workflows for products, food menus/hours/reservations/pickup/delivery, salons/services/staff/availability/appointments, real estate listings/enquiries/viewings/agents, hotels/rooms/availability/reservations, professional services/scheduling/enquiries/clients/quotes/invoices, and general operations.
+- Commerce workflows: storefront products can be selected in a demo checkout, and the resulting order persists and appears in the merchant workspace.
+- AI assistant: answer record-based business questions and require confirmation before price, inventory, refund or bulk-message actions. AI website changes are suggestions until explicitly approved.
 - WhatsApp: official Cloud API architecture represented in UI; demo simulation supports customer conversations and human handover; no unofficial automation; paid-plan/add-on gating.
 - Plans: FREE, STARTER, GROWTH, PRO and BUSINESS with centrally defined entitlements editable by admin. Never scatter plan logic across page components.
-- Integrations: Paystack, Flutterwave, delivery provider, local delivery zones, webhooks and reconciliation seams; simulated states must be labeled.
-- Super-admin: tenant/subscription/usage/plan controls, onboarding requests, cost/system/support/audit views.
-- Notifications and support: alerts, tickets, help centre and assistant.
+- Integrations: Paystack, Flutterwave, delivery provider, local delivery zones, webhooks, transactional email, custom domains and R2 storage seams; simulated states must be labeled.
+- Super-admin: tenant/subscription/usage/plan controls, onboarding requests, cost/system/support/audit views, health and configuration.
 - Architecture: modular monolith, tenant isolation, RBAC, validation, migrations, audit logs, background jobs, webhook verification, rate limiting, monitoring, backups and responsive UI.
 
 ## Demo accounts and seeded data
@@ -30,12 +31,12 @@ Seeded businesses include SoleMate Footwear, Loom & Line Clothing and Nuru Skin.
 
 ## Honest boundaries
 
-External payment, delivery, WhatsApp and email integrations must not be represented as live without credentials. Use explicit `SIMULATED` labels and document the production credential seams. Estimated gross profit must be visually distinguished from actual recorded revenue. Demo checkout is internal test checkout, not real payment collection.
+External payment, delivery, WhatsApp, email, storage and custom-domain integrations must not be represented as live without credentials. Use explicit `SIMULATED` labels and document production credential seams. Estimated gross profit must be visually distinguished from actual recorded revenue. Demo checkout is internal test checkout, not real payment collection. The current demo persistence uses localStorage for immediate Preview usability; production database-backed records, authentication, tenant isolation, RBAC, audit logs and migrations remain required follow-up work.
 
 ## Acceptance bar for this milestone
 
-- The public homepage communicates the product and offers paths into pricing, demo merchant workspace, storefront preview and assisted onboarding.
-- The merchant workspace is interactive: tabs work, plan upgrade changes visible entitlement state, AI assistant responds, website builder suggestions can be previewed/applied, a demo order can be created and the order appears in the workspace.
-- The storefront preview is useful on mobile and desktop.
+- The public homepage communicates the product and offers paths into pricing, demo merchant workspace, storefront preview, template library and assisted onboarding.
+- The merchant workspace is interactive: tabs work, plan upgrade changes visible entitlement state, AI assistant responds from demo records, website builder suggestions can be previewed/applied, a demo order can be created and the order appears in the workspace.
+- The storefront and template previews are useful on mobile and desktop.
 - No major navigation item is a fake button; unsupported areas explain their state and next step.
-- App passes TypeScript checks and HTTP health/routes checks.
+- App passes TypeScript checks, applicable tests, HTTP health/routes checks and production build.

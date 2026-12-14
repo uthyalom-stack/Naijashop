@@ -108,3 +108,104 @@ export function askAssistant(question: string) {
   if (q.includes("sell") || q.includes("revenue") || q.includes("today")) return assistantReplies.revenue;
   return "I’m looking at SoleMate’s products, orders and policies. Try asking about today’s sales, low stock, best-selling products or undelivered orders.";
 }
+
+export type Industry = {
+  id: string;
+  name: string;
+  group: "Commerce" | "Food & hospitality" | "Services" | "Property & mobility" | "Creative & professional";
+  subcategories: string[];
+  modules: string[];
+};
+
+export const industries: Industry[] = [
+  { id: "fashion", name: "Fashion and clothing", group: "Commerce", subcategories: ["Ready-to-wear", "Traditional fashion", "Streetwear", "Designer collections"], modules: ["Collections", "Lookbook", "Product variants"] },
+  { id: "footwear", name: "Footwear and shoe stores", group: "Commerce", subcategories: ["Sneakers", "Luxury shoes", "Sandals", "Custom footwear"], modules: ["Size guide", "Product variants", "Inventory"] },
+  { id: "beauty", name: "Beauty and skincare", group: "Commerce", subcategories: ["Skincare", "Cosmetics", "Beauty retail", "Wellness products"], modules: ["Product routines", "Inventory", "Subscriptions"] },
+  { id: "salon", name: "Hair salons and barbershops", group: "Services", subcategories: ["Luxury salon", "Barbershop", "Natural hair", "Nail studio"], modules: ["Appointments", "Staff availability", "Service menu"] },
+  { id: "makeup", name: "Makeup artists and beauty studios", group: "Services", subcategories: ["Bridal makeup", "Editorial makeup", "Beauty studio", "Mobile artist"], modules: ["Bookings", "Service packages", "Client notes"] },
+  { id: "restaurant", name: "Restaurants and food businesses", group: "Food & hospitality", subcategories: ["Casual restaurant", "Fine dining", "Nigerian cuisine", "Food delivery"], modules: ["Menu", "Table reservations", "Pickup and delivery"] },
+  { id: "bakery", name: "Bakeries and confectioneries", group: "Food & hospitality", subcategories: ["Cakes", "Pastries", "Desserts", "Bread bakery"], modules: ["Pre-orders", "Menu add-ons", "Pickup windows"] },
+  { id: "catering", name: "Catering businesses", group: "Food & hospitality", subcategories: ["Corporate catering", "Event catering", "Private chef", "Meal prep"], modules: ["Event enquiries", "Quotes", "Menu packages"] },
+  { id: "grocery", name: "Grocery stores and supermarkets", group: "Commerce", subcategories: ["Supermarket", "Organic grocery", "Specialty foods", "Convenience store"], modules: ["Inventory", "Delivery zones", "Repeat orders"] },
+  { id: "electronics", name: "Electronics and gadgets", group: "Commerce", subcategories: ["Consumer electronics", "Smart home", "Computers", "Gaming"], modules: ["Product specs", "Warranty records", "Inventory"] },
+  { id: "phones", name: "Phones and accessories", group: "Commerce", subcategories: ["Phone retail", "Accessories", "Repairs", "Refurbished devices"], modules: ["Device variants", "Repairs", "Warranty"] },
+  { id: "furniture", name: "Furniture and home decor", group: "Commerce", subcategories: ["Furniture studio", "Home decor", "Custom pieces", "Lighting"], modules: ["Collections", "Quotations", "Delivery planning"] },
+  { id: "interior", name: "Interior design", group: "Creative & professional", subcategories: ["Residential design", "Commercial design", "Styling", "Architecture"], modules: ["Projects", "Client enquiries", "Quotes"] },
+  { id: "real-estate", name: "Real estate and property management", group: "Property & mobility", subcategories: ["Luxury property", "Rental agency", "Property developer", "Commercial property"], modules: ["Property listings", "Viewings", "Agent management"] },
+  { id: "hotel", name: "Hotels and hospitality", group: "Food & hospitality", subcategories: ["Boutique hotel", "Hotel", "Guest house", "Resort"], modules: ["Rooms", "Availability", "Reservations"] },
+  { id: "travel", name: "Travel and tourism", group: "Services", subcategories: ["Travel agency", "Tours", "Corporate travel", "Destination management"], modules: ["Trip packages", "Enquiries", "Booking calendar"] },
+  { id: "events", name: "Events and event planning", group: "Services", subcategories: ["Wedding planning", "Corporate events", "Decor", "Venue"], modules: ["Event enquiries", "Packages", "Client pipeline"] },
+  { id: "education", name: "Education and training", group: "Services", subcategories: ["Tutoring", "Online courses", "Training centre", "Coaching"], modules: ["Courses", "Enrolments", "Schedules"] },
+  { id: "fitness", name: "Fitness and gyms", group: "Services", subcategories: ["Gym", "Personal training", "Yoga", "Wellness studio"], modules: ["Classes", "Memberships", "Trainer schedules"] },
+  { id: "healthcare", name: "Healthcare and wellness services", group: "Services", subcategories: ["Clinic", "Therapy", "Wellness", "Nutrition"], modules: ["Appointments", "Practitioners", "Client records"] },
+  { id: "pharmacy", name: "Pharmacies and health retail", group: "Commerce", subcategories: ["Pharmacy", "Health retail", "Supplements", "Medical supplies"], modules: ["Inventory", "Prescriptions", "Delivery"] },
+  { id: "automotive", name: "Automotive sales and repairs", group: "Property & mobility", subcategories: ["Car sales", "Auto repairs", "Parts", "Detailing"], modules: ["Vehicles", "Service bookings", "Quotes"] },
+  { id: "construction", name: "Building materials and construction", group: "Commerce", subcategories: ["Building supplies", "Contractor", "Hardware", "Construction company"], modules: ["Quotations", "Materials", "Projects"] },
+  { id: "agriculture", name: "Agriculture and agro-businesses", group: "Commerce", subcategories: ["Farm produce", "Agricultural inputs", "Livestock", "Food processing"], modules: ["Product lots", "Inventory", "Wholesale orders"] },
+  { id: "logistics", name: "Logistics and delivery", group: "Property & mobility", subcategories: ["Courier", "Fleet", "Dispatch", "Freight"], modules: ["Shipments", "Drivers", "Delivery tracking"] },
+  { id: "cleaning", name: "Cleaning and home services", group: "Services", subcategories: ["Home cleaning", "Office cleaning", "Pest control", "Maintenance"], modules: ["Bookings", "Service areas", "Staff schedules"] },
+  { id: "photography", name: "Photography and creative studios", group: "Creative & professional", subcategories: ["Photography", "Videography", "Creative studio", "Production"], modules: ["Projects", "Bookings", "Client galleries"] },
+  { id: "printing", name: "Printing and publishing", group: "Creative & professional", subcategories: ["Commercial printing", "Publishing", "Signage", "Packaging"], modules: ["Quotes", "Orders", "Production status"] },
+  { id: "jewelry", name: "Jewelry and accessories", group: "Commerce", subcategories: ["Fine jewelry", "Fashion jewelry", "Watches", "Accessories"], modules: ["Collections", "Variants", "Custom orders"] },
+  { id: "general-retail", name: "General retail and wholesale", group: "Commerce", subcategories: ["General store", "Wholesale", "Distributor", "Market trader"], modules: ["Inventory", "Wholesale pricing", "Orders"] },
+  { id: "consulting", name: "Professional and consulting services", group: "Creative & professional", subcategories: ["Consulting", "Agency", "Legal", "Accounting"], modules: ["Clients", "Quotes and invoices", "Appointments"] },
+  { id: "rentals", name: "Equipment and vehicle rentals", group: "Property & mobility", subcategories: ["Equipment hire", "Car rental", "Party rentals", "Tools"], modules: ["Availability", "Reservations", "Asset tracking"] },
+  { id: "pets", name: "Pet services and pet stores", group: "Services", subcategories: ["Pet store", "Grooming", "Boarding", "Veterinary"], modules: ["Bookings", "Pet profiles", "Inventory"] },
+  { id: "digital", name: "Digital products and online services", group: "Creative & professional", subcategories: ["Digital downloads", "SaaS", "Membership", "Online services"], modules: ["Digital delivery", "Subscriptions", "Access management"] },
+  { id: "other", name: "Other business", group: "Creative & professional", subcategories: ["Other business type", "Mixed business", "New category"], modules: ["Products", "Services", "Enquiries"] },
+];
+
+const templateStyles = [
+  ["Editorial", "Large type, art-directed hero and a story-led homepage."],
+  ["Minimal", "Quiet whitespace, focused navigation and a conversion-first grid."],
+  ["Studio", "A polished portfolio system with project-led sections."],
+  ["Commerce", "High-intent product discovery with clear categories and offers."],
+  ["Collection", "A modular collection landing page built for seasonal drops."],
+  ["Journal", "Content-rich layout for education, stories and repeat visits."],
+  ["Marketplace", "Dense catalogue structure for broad inventory and search."],
+  ["Atelier", "Premium, tactile presentation with elevated typography."],
+  ["Local", "Warm, approachable structure with trust signals and WhatsApp CTA."],
+  ["Bold", "Confident color blocks, punchy sections and strong calls to action."],
+] as const;
+
+export type IndustryTemplate = {
+  id: string;
+  industryId: string;
+  industryName: string;
+  name: string;
+  style: string;
+  description: string;
+  accent: string;
+  layout: string;
+  featured: boolean;
+};
+
+const templateAccents = ["#292823", "#e8efe9", "#eee3d8", "#e5e9ef", "#f2e8df", "#e8e2ee", "#e7ece8", "#efe6d9", "#e9e0d7", "#ece6dc"];
+
+export const industryTemplates: IndustryTemplate[] = industries.flatMap((industry, industryIndex) =>
+  templateStyles.map(([style, description], styleIndex) => ({
+    id: `${industry.id}-${style.toLowerCase()}`,
+    industryId: industry.id,
+    industryName: industry.name,
+    name: `${industry.name.split(" ")[0]} ${style}`,
+    style,
+    description: `${description} Tuned for ${industry.name.toLowerCase()} businesses.`,
+    accent: templateAccents[(industryIndex + styleIndex) % templateAccents.length],
+    layout: ["split hero", "catalogue grid", "portfolio rail", "conversion funnel", "collection cards", "journal feed", "search-first", "immersive story", "trust-led", "campaign blocks"][styleIndex],
+    featured: styleIndex === 0 || (industryIndex % 7 === 0 && styleIndex === 3),
+  })),
+);
+
+export function getIndustry(id: string | null | undefined) {
+  return industries.find(industry => industry.id === id) || industries[0];
+}
+
+export function readIndustry() {
+  if (typeof window === "undefined") return "footwear";
+  return localStorage.getItem("naijashop-industry") || "footwear";
+}
+
+export function saveIndustry(id: string) {
+  localStorage.setItem("naijashop-industry", id);
+  window.dispatchEvent(new Event("naijashop-state"));
+}
