@@ -37,6 +37,8 @@ jobs:
           {"version":"7","dialect":"postgresql","entries":[]}
           JSON
           pnpm exec drizzle-kit generate
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
       - name: Commit generated migration and lockfile
         run: |
           set -euo pipefail
