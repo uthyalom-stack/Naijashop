@@ -344,7 +344,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
-      <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select></label>
+      <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select><small className="form-hint">Packaged weight per unit, used for courier quotes.</small></label>
       <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
@@ -430,11 +430,6 @@ function OrdersView({ businessId }: { businessId?: number }) {
     event.preventDefault();
     if (businessId && paymentOrderId) initializePayment.mutate({ businessId, orderId: paymentOrderId, customerEmail: paymentEmail.trim() });
   };
-  const removeItem = (productId: number, options?: Record<string, string>) => {
-    const key = JSON.stringify(Object.entries(options ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-    setItems(current => current.filter(line => line.productId !== productId ||
-      JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) !== key));
-  };
   const addItem = () => {
     const productId = Number(selectedProductId), amount = Number(quantity);
     if (!productId || !Number.isInteger(amount) || amount < 1) return;
@@ -477,7 +472,7 @@ function OrdersView({ businessId }: { businessId?: number }) {
         <Button type="button" variant="secondary" onClick={addItem} disabled={!selectedProductId || !Number.isInteger(Number(quantity)) || Number(quantity) < 1}><Plus size={14} /> Add item</Button>
       </div>
       {selectedProduct?.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}
-      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map((item, index) => <div className="order-line-edit" key={item.productId + ":" + JSON.stringify(item.options) + ":" + index}><span>{item.product.name}<small>{Object.entries(item.options ?? {}).map(([key, value]) => key + ": " + value).join(" · ") || "Standard"} · {formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => removeItem(item.productId, item.options)}>Remove</button></div>)}</div>}
+      {selectedItems.length > 0 && <div className="order-line-editor">{selectedItems.map((item, index) => <div className="order-line-edit" key={item.productId + ":" + JSON.stringify(item.options) + ":" + index}><span>{item.product.name}<small>{Object.entries(item.options ?? {}).map(([key, value]) => key + ": " + value).join(" · ") || "Standard"} · {formatNaira(Number(item.product.price))} each</small></span><strong>× {item.quantity}</strong><strong>{formatNaira(Number(item.product.price) * item.quantity)}</strong><button type="button" className="text-btn" onClick={() => setItems(current => current.filter(line => line.productId !== item.productId || JSON.stringify(line.options ?? {}) !== JSON.stringify(item.options ?? {})))}>Remove</button></div>)}</div>}
       <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={deliveryFee} onChange={event => setDeliveryFee(event.target.value)} /></label>
       <div className="order-create-total"><span>Items subtotal</span><strong>{formatNaira(subtotal)}</strong><span>Order total</span><strong>{formatNaira(subtotal + Number(deliveryFee || 0))}</strong></div>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -497,7 +492,7 @@ function OrdersView({ businessId }: { businessId?: number }) {
       {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
         <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
-        <span>{order.items.length ? order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}</span>
+        <span>{order.items.length ? order.items.map(item => `${item.productName}${item.options ? " (" + Object.entries(item.options).map(([key, value]) => key + ": " + value).join(", ") + ")" : ""} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}<small>{order.fulfillmentMethod === "delivery" ? "Delivery · " + (order.shippingAddress?.city ?? "") + ", " + (order.shippingAddress?.state ?? "") : "Pickup"}</small></span>
         <strong>{formatNaira(Number(order.total))}</strong>
         <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>{order.paymentStatus !== "paid" && order.status !== "cancelled" && order.paymentStatus !== "pending" ? <button className="text-btn" onClick={() => { setPaymentOrderId(order.id); setPaymentEmail(""); setPaymentLink(""); setError(""); }}>Collect payment</button> : null}
         <button className="row-more"><MoreHorizontal size={16} /></button>
@@ -892,7 +887,7 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Settings: <SettingsView />,
+    Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
@@ -1035,8 +1030,57 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   </div>;
 }
 
-function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
-
+function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; timezone: string; currency: string } }) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState("");
+  const [businessType, setBusinessType] = useState("");
+  const [timezone, setTimezone] = useState("Africa/Lagos");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!business) return;
+    setName(business.name); setBusinessType(business.businessType ?? "");
+    setTimezone(business.timezone);
+  }, [business?.id, business?.name, business?.businessType, business?.timezone]);
+  const update = trpc.businesses.update.useMutation({
+    onSuccess: async () => {
+      setNotice("Business profile saved."); setError("");
+      await utils.businesses.list.invalidate();
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!business) return;
+    setNotice(""); setError("");
+    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: "NGN" });
+  };
+  if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">BUSINESS CONTROL ROOM</span><h2>Business settings</h2><p>Manage the business profile used across your workspace and customer-facing store.</p></div></div>
+    <form className="settings-grid" onSubmit={submit}>
+      <div className="panel settings-card">
+        <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
+        <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
+        <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
+        <label>Store address<div className="input-with-suffix"><input value={business.slug} readOnly /><span>Public slug</span></div></label>
+        <p className="form-hint">Your public store URL is /store/{business.slug}. The slug stays stable when you rename the business.</p>
+      </div>
+      <div className="panel settings-card">
+        <div className="panel-heading"><div><small className="eyebrow">REGIONAL SETTINGS</small><h3>Time and currency</h3></div><Globe2 size={16} /></div>
+        <label>Timezone<input required maxLength={64} value={timezone} onChange={event => setTimezone(event.target.value)} placeholder="Africa/Lagos" /></label>
+        <p className="form-hint">Use an IANA timezone such as Africa/Lagos or Europe/London. This controls business-day analytics and booking dates.</p>
+        <label>Business currency<input value="NGN · Nigerian naira" readOnly /></label>
+        <p className="form-hint">NGN is the current supported currency for Nigerian pilot businesses.</p>
+      </div>
+      <div className="settings-save-row">
+        {notice && <p className="form-hint">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
+        <Button type="submit" variant="coral" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save business settings"}</Button>
+      </div>
+    </form>
+    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">DELIVERY & PAYMENTS</small><h3>Connected operations</h3></div><Settings2 size={16} /></div><p className="form-hint">Payment account connection is managed in Payments. Delivery rates and shipment tracking will appear here after a supported delivery provider is connected; no delivery fee is currently assumed or simulated.</p></div>
+  </div>;
+}
 function Storefront() {
   const [path, setLocation] = useLocation();
   const slug = path.split("/")[2] ?? "";
@@ -1049,6 +1093,12 @@ function Storefront() {
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<"delivery" | "pickup">("delivery");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryCity, setDeliveryCity] = useState("");
+  const [deliveryState, setDeliveryState] = useState("");
+  const [deliveryPostalCode, setDeliveryPostalCode] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [notes, setNotes] = useState("");
   const [orderResult, setOrderResult] = useState<{ orderNumber: string; total: string; message: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
@@ -1071,8 +1121,8 @@ function Storefront() {
     if (!product || product.stockQuantity <= 0) return;
     const key = JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
     setCart(current => {
-      const alreadyInCart = current.filter(line => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
-      if (alreadyInCart >= product.stockQuantity) return current;
+      const totalInCart = current.filter(line => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
+      if (totalInCart >= product.stockQuantity) return current;
       const existing = current.find(line => line.productId === productId &&
         JSON.stringify(Object.entries(line.options ?? {}).sort(([a], [b]) => a.localeCompare(b))) === key);
       if (existing) return current.map(line => line === existing ? { ...line, quantity: line.quantity + 1 } : line);
@@ -1093,12 +1143,20 @@ function Storefront() {
     setCheckoutError("");
     checkout.mutate({
       slug, customerName: customerName.trim(), customerEmail: customerEmail.trim(),
-      customerPhone: customerPhone.trim(), notes: notes.trim() || undefined, items: cart,
+      customerPhone: customerPhone.trim(), fulfillmentMethod,
+      shippingAddress: fulfillmentMethod === "delivery" ? {
+        recipientName: customerName.trim(), phone: customerPhone.trim(),
+        email: customerEmail.trim() || null, address: deliveryAddress.trim(),
+        city: deliveryCity.trim(), state: deliveryState.trim(),
+        postalCode: deliveryPostalCode.trim(), country: "Nigeria" as const,
+      } : undefined,
+      deliveryInstructions: deliveryInstructions.trim() || undefined,
+      notes: notes.trim() || undefined, items: cart,
     });
   };
 
   if (store.isLoading) return <div className="auth-loading">Loading storefront…</div>;
-  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published its storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
+  if (store.error || !store.data) return <div className="auth-loading"><div><h2>Storefront unavailable</h2><p>{store.error?.message || "This business has not published a storefront."}</p><Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop</Button></div></div>;
 
   const business = store.data.business;
   const config = store.data.settings;
@@ -1121,7 +1179,7 @@ function Storefront() {
             <span className="quick-add">{product.stockQuantity > 0 ? (product.options.length ? "Choose options" : "Add to bag") : "Out of stock"} <Plus size={14} /></span>
           </button>
           <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
-          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"} · {product.weightGrams} g</span>
+          <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
       </section>
       <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
@@ -1134,15 +1192,22 @@ function Storefront() {
     </div></div>}
     {checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>
-      {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setNotes(""); }}>Continue shopping</Button></div> : <>
-        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? cartLines.reduce((sum, line) => sum + line.quantity, 0) + " item(s)" : "Your bag is empty"}</h2>
+      {orderResult ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>ORDER REQUEST RECEIVED</small><h2>Thank you.</h2><p>{orderResult.message}</p><strong>{orderResult.orderNumber} · {formatNaira(Number(orderResult.total))}</strong><Button variant="coral" onClick={() => { setOrderResult(null); setCheckoutOpen(false); setCustomerName(""); setCustomerEmail(""); setCustomerPhone(""); setFulfillmentMethod("delivery"); setDeliveryAddress(""); setDeliveryCity(""); setDeliveryState(""); setDeliveryPostalCode(""); setDeliveryInstructions(""); setNotes(""); }}>Continue shopping</Button></div> : <>
+        <small className="eyebrow">YOUR BAG</small><h2>{cartLines.length ? `${cartLines.reduce((sum, line) => sum + line.quantity, 0)} item(s)` : "Your bag is empty"}</h2>
         {cartLines.length ? <form onSubmit={submitOrder}>
           <div className="cart-lines">{cartLines.map((line, index) => <div className="cart-line" key={line.productId + ":" + JSON.stringify(line.options) + ":" + index}><div className="cart-thumb">{line.product.images[0] ? <img src={line.product.images[0]} alt="" /> : <Package size={18} />}</div><div><strong>{line.product.name}</strong><span>{line.quantity} × {formatNaira(Number(line.product.price))}{line.options && Object.keys(line.options).length ? " · " + Object.entries(line.options).map(([key, value]) => key + ": " + value).join(", ") : ""}</span></div><strong>{formatNaira(Number(line.product.price) * line.quantity)}</strong></div>)}</div>
-          <div className="cart-total"><span>Order total</span><strong>{formatNaira(total)}</strong></div>
+          <div className="cart-total"><span>Items subtotal</span><strong>{formatNaira(total)}</strong></div>
           <label>Your name<input required minLength={2} maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} /></label>
           <label>Phone number<input required minLength={7} maxLength={32} value={customerPhone} onChange={event => setCustomerPhone(event.target.value)} placeholder="+234…" /></label>
           <label>Email (optional)<input type="email" maxLength={320} value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} /></label>
-          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Delivery area or other details" /></label>
+          <div className="fulfillment-choice"><span>How would you like to receive this order?</span><div><button type="button" className={fulfillmentMethod === "delivery" ? "active" : ""} onClick={() => setFulfillmentMethod("delivery")}>Delivery</button><button type="button" className={fulfillmentMethod === "pickup" ? "active" : ""} onClick={() => setFulfillmentMethod("pickup")}>Pickup</button></div></div>
+          {fulfillmentMethod === "delivery" && <div className="delivery-address-fields">
+            <label>Street address<input required minLength={5} maxLength={500} value={deliveryAddress} onChange={event => setDeliveryAddress(event.target.value)} placeholder="House number, street and landmark" /></label>
+            <div className="address-grid"><label>City / area<input required minLength={2} maxLength={120} value={deliveryCity} onChange={event => setDeliveryCity(event.target.value)} /></label><label>State<input required minLength={2} maxLength={120} value={deliveryState} onChange={event => setDeliveryState(event.target.value)} placeholder="Lagos" /></label></div>
+            <label>Postal code (optional)<input maxLength={24} value={deliveryPostalCode} onChange={event => setDeliveryPostalCode(event.target.value)} /></label>
+            <label>Delivery instructions (optional)<textarea maxLength={1000} value={deliveryInstructions} onChange={event => setDeliveryInstructions(event.target.value)} placeholder="Gate details, nearby landmark or preferred delivery time" /></label>
+          </div>}
+          <label>Order note (optional)<textarea maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Size, colour or other product details" /></label>
           {checkoutError && <p className="form-error" role="alert">{checkoutError}</p>}
           <Button type="submit" variant="dark" disabled={checkout.isPending || !cart.length} className="full-btn">{checkout.isPending ? "Sending order…" : "Send order request"} <ArrowUpRight size={16} /></Button>
           <small className="simulation-note"><CreditCard size={12} /> No payment is collected online in this checkout.</small>
