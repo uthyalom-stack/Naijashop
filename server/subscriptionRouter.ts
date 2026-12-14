@@ -5,12 +5,12 @@ import { subscriptionPlans, subscriptionRequests, subscriptions } from "../drizz
 import { getDb } from "./db";
 import { assertBusinessAccess } from "./platformRouter";
 import { getBusinessPlan, getBusinessPlanUsage } from "./subscriptions";
-import { protectedProcedure, router as createRouter } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router as createRouter } from "./_core/trpc";
 
 const businessInput = z.object({ businessId: z.number().int().positive() });
 
 export const subscriptionRouter = createRouter({
-  plans: protectedProcedure.query(async () => {
+  plans: publicProcedure.query(async () => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Business database is not configured." });
     return db.select().from(subscriptionPlans)
