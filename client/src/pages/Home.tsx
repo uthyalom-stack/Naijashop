@@ -375,6 +375,13 @@ function ProductsView({ businessId }: { businessId?: number }) {
     },
     onError: mutationError => setError(mutationError.message),
   });
+  const archiveProduct = trpc.products.archive.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.products.list.invalidate({ businessId });
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
   const adjustStock = trpc.inventory.adjustStock.useMutation({
     onSuccess: async () => {
       if (businessId) await Promise.all([
@@ -393,7 +400,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const stored: Product[] = (query.data ?? []).map(item => ({
     id: String(item.id), name: item.name, category: item.category ?? "Uncategorised",
     price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "/assets/solemate-sneaker.webp",
-    accent: "#f1ede8", status: item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
+    accent: "#f1ede8", status: item.status === "archived" ? "Archived" : item.status === "draft" ? "Draft" : item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
     sku: item.sku ?? "—",
   }));
   const items = businessId ? stored : demoItems;
@@ -455,7 +462,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
         <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
         <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
-        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button>{item.status !== "Archived" && <button className="text-btn" disabled={archiveProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Archive this product? It will be hidden from your storefront, while existing order and stock history are preserved.")) archiveProduct.mutate({ businessId: businessId!, productId }); }}>Archive</button>}</div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
       </div>)}
       {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
     </div>
