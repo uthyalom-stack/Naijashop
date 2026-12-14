@@ -142,7 +142,7 @@ export const productRouter = router({
         if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
       });
     }),
-    images: z.array(z.string().url().refine(value => /^https?:\\/\\//i.test(value), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
+    images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -191,7 +191,7 @@ export const productRouter = router({
         if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
       });
     }),
-    images: z.array(z.string().url().refine(value => /^https?:\\/\\//i.test(value), "Images must use HTTP or HTTPS URLs.")).max(12),
+    images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12),
     status: z.enum(["draft", "active", "archived"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
