@@ -245,29 +245,126 @@ function OrdersPanel({ orders, onFulfill }: { orders: DemoOrder[]; onFulfill: (i
   return <div className="panel orders-panel"><div className="panel-heading"><div><small className="eyebrow">OPERATIONS</small><h3>Recent orders</h3></div><button className="text-btn">View all <ArrowUpRight size={14} /></button></div><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.slice(0, 4).map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => order.status === "Paid" && onFulfill(order.id)}>{order.status === "Paid" ? <><span className="status-dot" /> Paid · click to process</> : <><span className="status-dot" /> {order.status}</>}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
 }
 
-function OverviewView({ onChange }: { onChange: (name: string) => void }) {
-  const [orders, setOrders] = useState(readOrders());
-  const handleFulfill = (id: string) => {
-    const next = orders.map(order => order.id === id ? { ...order, status: "Processing" as const, time: "Just now" } : order);
-    setOrders(next); saveOrders(next);
+function OverviewView({ onChange, businessId }: { onChange: (name: string) => void; businessId?: number }) {
+  const ordersQuery = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const productsQuery = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const customersQuery = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const [demoOrders, setDemoOrders] = useState(readOrders());
+  const handleFulfill = (id: string) => { const next = demoOrders.map(order => order.id === id ? { ...order, status: "Processing" as const, time: "Just now" } : order); setDemoOrders(next); saveOrders(next); };
+  if (businessId) {
+    const orders = ordersQuery.data ?? [], products = productsQuery.data ?? [], customers = customersQuery.data ?? [];
+    const paidRevenue = orders.filter(order => order.paymentStatus === "paid").reduce((sum, order) => sum + Number(order.total), 0);
+    const lowStock = products.filter(product => product.stockQuantity > 0 && product.stockQuantity < 10);
+    return <div className="overview-view">
+      <div className="welcome-line"><div><span className="eyebrow">YOUR BUSINESS / SAVED RECORDS</span><h2>Welcome back.</h2><p>These figures come from your business database.</p></div><Button variant="coral" onClick={() => onChange("Products")}><Package size={15} /> Manage products</Button></div>
+      <div className="metrics-grid"><MetricCard label="Paid revenue" value={formatNaira(paidRevenue)} note="Only orders marked paid" tone="coral" /><MetricCard label="Orders" value={String(orders.length)} note="Recorded orders" tone="green" /><MetricCard label="Products" value={String(products.length)} note="Saved catalogue" /><MetricCard label="Customers" value={String(customers.length)} note="Saved contacts" /></div>
+      <div className="overview-grid">
+        <div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">STOCK WATCH</small><h3>Needs attention</h3></div><Package size={16} /></div>
+          {lowStock.length ? lowStock.slice(0,5).map(product => <div className="next-item" key={product.id}><div className="next-icon coral"><Package size={16} /></div><div><strong>{product.name}</strong><p>{product.stockQuantity} units remaining.</p><button onClick={() => onChange("Products")}>Review catalogue <ArrowUpRight size={13} /></button></div></div>) : <div className="empty-state">No low-stock products in your saved catalogue.</div>}
+        </div>
+        <div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">RECENT ACTIVITY</small><h3>Latest orders</h3></div><ReceiptText size={16} /></div>
+          {orders.slice(0,5).map(order => <div className="next-item" key={order.id}><div className="next-icon blue"><ReceiptText size={16} /></div><div><strong>{order.orderNumber}</strong><p>{formatNaira(Number(order.total))} · {order.status}</p></div></div>)}
+          {!orders.length && <div className="empty-state">New orders will appear here once recorded.</div>}
+        </div>
+      </div>
+    </div>;
+  }
+  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">DEMO WORKSPACE</span><h2>Good morning, Tayo <span>✦</span></h2><p>You're exploring seeded SoleMate sample data.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={demoOrders} onFulfill={handleFulfill} /></div>;
+}
+function ProductsView({ businessId }: { businessId?: number }) {
+  const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [demoItems, setDemoItems] = useState(demoProducts);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [sku, setSku] = useState("");
+  const [category, setCategory] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("0");
+  const [error, setError] = useState("");
+  const create = trpc.products.create.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.products.list.invalidate({ businessId });
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const stored: Product[] = (query.data ?? []).map(item => ({
+    id: String(item.id), name: item.name, category: item.category ?? "Uncategorised",
+    price: Number(item.price), stock: item.stockQuantity, image: item.images[0] ?? "/assets/solemate-sneaker.webp",
+    accent: "#f1ede8", status: item.stockQuantity <= 0 ? "Out of stock" : item.stockQuantity < 10 ? "Low stock" : "In stock",
+    sku: item.sku ?? "—",
+  }));
+  const items = businessId ? stored : demoItems;
+  const filtered = items.filter(item => item.name.toLowerCase().includes(search.toLowerCase()) || item.category.toLowerCase().includes(search.toLowerCase()));
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!businessId) return;
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), images: [], status: "active" });
   };
-  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">MONDAY, 08 DECEMBER 2026</span><h2>Good morning, Tayo <span>✦</span></h2><p>Here’s the shape of your business today.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={orders} onFulfill={handleFulfill} /></div>;
-}
+  const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
-function ProductsView() {
-  const [products, setProducts] = useState(demoProducts);
-  const [query, setQuery] = useState("");
-  const filtered = products.filter(product => product.name.toLowerCase().includes(query.toLowerCase()) || product.category.toLowerCase().includes(query.toLowerCase()));
-  const addProduct = () => setProducts([...products, { id: `new-${products.length}`, name: "New product draft", category: "Uncategorised", price: 25000, stock: 12, image: "/assets/solemate-sneaker.webp", accent: "#f1ede8", status: "In stock", sku: `SM-NEW-${products.length}` }]);
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div><Button variant="coral" onClick={addProduct}><Plus size={15} /> Add product</Button></div><div className="subview-stats"><div><span>Total products</span><strong>{products.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{products.filter(p => p.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>₦4.7m</strong></div><div><span>Last synced</span><strong>2 mins ago</strong></div></div><div className="toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products" /></div><button className="filter-btn"><Filter size={15} /> Filters</button><button className="filter-btn">All categories <ChevronDown size={14} /></button></div><div className="product-table panel"><div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>{filtered.map(product => <div className="product-row" key={product.id}><div className="product-name-cell"><div className="table-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{product.category}</span></div></div><span className="mono">{product.sku}</span><strong>{formatNaira(product.price)}</strong><span className={product.stock < 10 ? "coral-text" : ""}>{product.stock} units</span><Pill tone={product.status === "Low stock" ? "coral" : "green"}><span className="status-dot" /> {product.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div>
+      <Button variant="coral" onClick={() => businessId ? setOpen(value => !value) : addDemo()}><Plus size={15} /> Add product</Button>
+    </div>
+    {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <label>Product name<input required maxLength={180} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>SKU<input maxLength={80} value={sku} onChange={event => setSku(event.target.value)} /></label>
+      <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
+      <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </form>}
+    <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
+    <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
+    <div className="product-table panel">
+      <div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>
+      {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
+        <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
+        <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+      </div>)}
+      {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
+    </div>
+  </div>;
 }
-
-function OrdersView() {
-  const [orders, setOrders] = useState(readOrders());
-  const process = (id: string) => { const next = orders.map(o => o.id === id ? { ...o, status: o.status === "Paid" ? "Processing" as const : o.status } : o); setOrders(next); saveOrders(next); };
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary"><Filter size={15} /> Filter orders</Button></div><div className="order-summary-strip"><div><span>All orders</span><strong>{orders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{orders.filter(o => o.status === "Paid").length}</strong></div><div><span>In transit</span><strong>3</strong></div><div><span>Delivered this month</span><strong>106</strong></div></div><div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div></div>;
+function OrdersView({ businessId }: { businessId?: number }) {
+  const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [demoOrders, setDemoOrders] = useState(readOrders());
+  const [open, setOpen] = useState(false), [amount, setAmount] = useState(""), [fee, setFee] = useState("0"), [error, setError] = useState("");
+  const create = trpc.orders.create.useMutation({
+    onSuccess: async () => { if (businessId) await utils.orders.list.invalidate({ businessId }); setOpen(false); setAmount(""); setFee("0"); setError(""); },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (businessId) create.mutate({ businessId, subtotal: Number(amount), deliveryFee: Number(fee), channel: "dashboard" }); };
+  const process = (id: string) => { const next = demoOrders.map(order => order.id === id ? { ...order, status: order.status === "Paid" ? "Processing" as const : order.status } : order); setDemoOrders(next); saveOrders(next); };
+  const saved = query.data ?? [];
+  const needsProcessing = businessId ? saved.filter(order => order.status === "pending" || order.status === "confirmed").length : demoOrders.filter(order => order.status === "Paid").length;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
+    {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <label>Order subtotal (₦)<input type="number" min="0" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} /></label>
+      <label>Delivery fee (₦)<input type="number" min="0" step="0.01" value={fee} onChange={event => setFee(event.target.value)} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || create.isPending}>{create.isPending ? "Saving…" : "Create order"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+      {!businessId && <p className="form-hint">Manual order creation is available after you create a business workspace.</p>}
+    </form>}
+    <div className="order-summary-strip"><div><span>All orders</span><strong>{businessId ? saved.length : demoOrders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{needsProcessing}</strong></div><div><span>Paid orders</span><strong>{businessId ? saved.filter(order => order.paymentStatus === "paid").length : "—"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
+    <div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>DETAIL</span><span>AMOUNT</span><span>STATUS</span><span /></div>
+      {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
+        <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
+        <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span><span>Business order</span><strong>{formatNaira(Number(order.total))}</strong><Pill>{order.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button>
+      </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
+        <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
+      </div>)}
+      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order or connect a storefront checkout.</div>}
+    </div></div>
+  </div>;
 }
-
 function BuilderView() {
   const [template, setTemplate] = useState("Footwear / Atelier");
   const [instruction, setInstruction] = useState("");
@@ -317,15 +414,85 @@ function IndustryToolsView() {
 function MerchantWorkspace() {
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
-  const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryToolsView />, Overview: <OverviewView onChange={setActive} />, Storefront: <BuilderView />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Billing: <BillingView />, Settings: <SettingsView /> };
-  return <div className="workspace-shell"><div className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} /> }<div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} /><main className="workspace-content">{views[active]}</main></div></div>;
+  const businessQuery = trpc.businesses.list.useQuery();
+  const [savedId, setSavedId] = useState<number | undefined>(() => {
+    const id = Number(localStorage.getItem("naijashop-active-business-id"));
+    return id > 0 ? id : undefined;
+  });
+  useEffect(() => {
+    const list = businessQuery.data ?? [];
+    if (list.length && !list.some(item => item.id === savedId)) {
+      setSavedId(list[0].id);
+      localStorage.setItem("naijashop-active-business-id", String(list[0].id));
+    }
+  }, [businessQuery.data, savedId]);
+  const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
+  const businessId = business?.id;
+  const views: Record<string, React.ReactNode> = {
+    "Industry tools": <IndustryToolsView />,
+    Overview: <OverviewView onChange={setActive} businessId={businessId} />,
+    Storefront: <BuilderView />,
+    Products: <ProductsView businessId={businessId} />,
+    Orders: <OrdersView businessId={businessId} />,
+    Customers: <CustomersView businessId={businessId} />,
+    Analytics: <AnalyticsView />,
+    WhatsApp: <WhatsAppView />,
+    "AI assistant": <AssistantView />,
+    Billing: <BillingView />,
+    Settings: <SettingsView />,
+  };
+  return <div className="workspace-shell">
+    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
+    {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
+    <div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} />
+      <main className="workspace-content">
+        {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
+          {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
+          {views[active]}
+        </>}
+      </main>
+    </div>
+  </div>;
 }
-
-function CustomersView() {
-  const customers = [{ name: "Adaeze Okafor", email: "adaeze@hey.com", orders: 4, spent: "₦284,500", tag: "Repeat buyer", avatar: "AO" }, { name: "Femi Adebayo", email: "femi@studio.ng", orders: 2, spent: "₦96,000", tag: "WhatsApp", avatar: "FA" }, { name: "Tomiwa Bello", email: "tomiwa@bello.co", orders: 7, spent: "₦412,700", tag: "VIP", avatar: "TB" }, { name: "Chioma Nwosu", email: "chioma@gmail.com", orders: 1, spent: "₦9,500", tag: "New", avatar: "CN" }];
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">RELATIONSHIPS</span><h2>Customers</h2><p>See who is coming back — and who needs a nudge.</p></div><Button variant="secondary"><Plus size={15} /> Add customer</Button></div><div className="subview-stats"><div><span>Total customers</span><strong>864</strong></div><div><span>Repeat rate</span><strong className="green-text">42.8%</strong></div><div><span>Avg. lifetime value</span><strong>₦82,400</strong></div><div><span>New this month</span><strong>126</strong></div></div><div className="panel customer-table"><div className="customer-row table-head"><span>CUSTOMER</span><span>ORDERS</span><span>SPENT</span><span>SEGMENT</span><span /></div>{customers.map(customer => <div className="customer-row" key={customer.email}><div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div><span>{customer.orders}</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : customer.tag === "Repeat buyer" ? "green" : "neutral"}>{customer.tag}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+function CustomersView({ businessId }: { businessId?: number }) {
+  const query = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [open, setOpen] = useState(false), [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState(""), [error, setError] = useState("");
+  const create = trpc.customers.create.useMutation({
+    onSuccess: async () => { if (businessId) await utils.customers.list.invalidate({ businessId }); setOpen(false); setName(""); setEmail(""); setPhone(""); setError(""); },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (businessId) create.mutate({ businessId, name: name.trim(), email: email.trim() || undefined, phone: phone.trim() || undefined }); };
+  const demo = [
+    { name: "Adaeze Okafor", email: "adaeze@hey.com", orders: 4, spent: "₦284,500", tag: "Repeat buyer", avatar: "AO" },
+    { name: "Femi Adebayo", email: "femi@studio.ng", orders: 2, spent: "₦96,000", tag: "WhatsApp", avatar: "FA" },
+    { name: "Tomiwa Bello", email: "tomiwa@bello.co", orders: 7, spent: "₦412,700", tag: "VIP", avatar: "TB" },
+    { name: "Chioma Nwosu", email: "chioma@gmail.com", orders: 1, spent: "₦9,500", tag: "New", avatar: "CN" },
+  ];
+  const saved = query.data ?? [];
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">RELATIONSHIPS</span><h2>Customers</h2><p>See who is coming back — and who needs a nudge.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> Add customer</Button></div>
+    {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <label>Customer name<input required maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+      <label>Phone<input maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={!businessId || create.isPending}>{create.isPending ? "Saving…" : "Save customer"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+      {!businessId && <p className="form-hint">Create a business workspace to save real customer records.</p>}
+    </form>}
+    <div className="subview-stats"><div><span>Total customers</span><strong>{businessId ? saved.length : 864}</strong></div><div><span>Repeat rate</span><strong className="green-text">{businessId ? "—" : "42.8%"}</strong></div><div><span>Avg. lifetime value</span><strong>{businessId ? "—" : "₦82,400"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
+    <div className="panel customer-table"><div className="customer-row table-head"><span>CUSTOMER</span><span>EMAIL</span><span>PHONE / ORDERS</span><span>TYPE</span></div>
+      {query.isLoading && businessId ? <div className="empty-state">Loading customers…</div> : businessId ? saved.map(customer => <div className="customer-row" key={customer.id}>
+        <div className="customer-cell"><div className="customer-initials">{customer.name.split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{customer.name}</strong></div></div>
+        <span>{customer.email ?? "—"}</span><span>{customer.phone ?? "—"}</span><Pill>Customer</Pill>
+      </div>) : demo.map(customer => <div className="customer-row" key={customer.email}>
+        <div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div>
+        <span>{customer.orders} orders</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : "neutral"}>{customer.tag}</Pill>
+      </div>)}
+      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No customers yet. Add your first customer to start building your records.</div>}
+    </div>
+  </div>;
 }
-
 function AnalyticsView() {
   return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Actual recorded revenue stays separate from estimates.</p></div><button className="select-btn">01 Dec — 31 Dec 2026 <ChevronDown size={14} /></button></div><div className="metrics-grid analytics-metrics"><MetricCard label="Recorded revenue" value="₦1.18m" change="18.4%" tone="coral" /><MetricCard label="Est. gross profit" value="₦432k" note="36.6% margin" /><MetricCard label="Products sold" value="326" change="24.6%" tone="green" /><MetricCard label="Repeat purchase rate" value="42.8%" change="5.2%" /></div><div className="analytics-grid"><SalesChart /><div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>{demoProducts.map((product, i) => <div className="best-row" key={product.id}><span className="rank">0{i + 1}</span><div className="best-image"><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{[34, 21, 16, 9][i]} units sold</span></div><strong>{formatNaira(product.price * [34, 21, 16, 9][i])}</strong></div>)}</div></div></div>;
 }
@@ -416,7 +583,7 @@ function Onboarding() {
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
   const onboarding = trpc.onboarding.submit.useMutation({
-    onSuccess: data => setResult(data.mode),
+    onSuccess: data => { if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
   });
 
@@ -444,7 +611,7 @@ function Onboarding() {
         <p>{result === "assisted"
           ? "Your assisted setup request has been saved. Our team can now review the business details you submitted."
           : "Your business profile has been saved to your account. Storefront publishing and day-to-day workspace setup are the next steps."}</p>
-        <Button variant="coral" onClick={() => setLocation("/")}>Back to NaijaShop <ArrowUpRight size={16} /></Button>
+        <Button variant="coral" onClick={() => setLocation(result === "self_service" ? "/merchant" : "/")}>{result === "self_service" ? "Open my workspace" : "Back to NaijaShop"} <ArrowUpRight size={16} /></Button>
       </div> : <>
         <div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Choose your<br /><em>starting line.</em></h1><p>Start hands-on in minutes, or let our team build the first version with you.</p></div>
         <div className="path-grid">
