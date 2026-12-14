@@ -31,6 +31,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Verify SQL statements against an isolated MySQL schema
+        run: pnpm tsx scripts/verify-migrations.ts
+        env:
+          DATABASE_URL: mysql://root:root@127.0.0.1:3306/naijashop_test
       - name: Apply all Drizzle migrations to a clean MySQL database
         run: pnpm db:migrate
         env:
