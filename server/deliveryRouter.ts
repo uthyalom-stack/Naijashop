@@ -133,6 +133,17 @@ export const deliveryRouter = router({
     return { success: true as const, mode, senderAddress, category, box };
   }),
 
+  disable: protectedProcedure.input(businessInput).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    await db.update(deliveryAccounts).set({ enabled: false, updatedAt: new Date() })
+      .where(eq(deliveryAccounts.businessId, input.businessId));
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: "delivery_account.disabled", entityType: "delivery_account", entityId: "shipbubble",
+    });
+    return { success: true as const };
+  }),
+
   packageOptions: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
     const [account] = await db.select().from(deliveryAccounts).where(and(
