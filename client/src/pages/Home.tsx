@@ -806,7 +806,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -823,8 +823,27 @@ function AdminOverview() {
       <MetricCard label="Products" value={String(stats?.products ?? 0)} note="Across all businesses" />
       <MetricCard label="Orders" value={String(stats?.orders ?? 0)} note="Recorded platform orders" />
       <MetricCard label="Setup requests" value={String(stats?.onboardingRequests ?? 0)} note="Awaiting admin review" />
+      <MetricCard label="AI requests · 30 days" value={String(stats?.aiRequestsLast30Days ?? 0)} note="Recorded assistant calls" />
+      <MetricCard label="AI tokens · 30 days" value={Number(stats?.aiTokensLast30Days ?? 0).toLocaleString("en-NG")} note="Input and output tokens" />
     </div>}
-    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Subscriptions, MRR, AI consumption and infrastructure costs are intentionally not shown as live metrics until those records are connected.</span></div>
+    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>AI request and token usage is now recorded. Subscription revenue, provider cost estimates and infrastructure costs remain unavailable until billing and provider pricing records are connected.</span></div>
+  </div>;
+}
+
+function AdminUsage() {
+  const query = trpc.platformAdmin.aiUsage.useQuery();
+  const totalTokens = query.data?.reduce((sum, item) => sum + item.totalTokens, 0) ?? 0;
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">AI CONSUMPTION</small><h3>Recent tenant usage</h3></div><Pill>{query.data?.length ?? 0} records</Pill></div>
+    <div className="admin-usage-summary"><strong>{totalTokens.toLocaleString("en-NG")}</strong><span>tokens across the latest 100 recorded requests</span></div>
+    {query.isLoading ? <div className="empty-state">Loading AI usage…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map((item, index) => <div className="admin-record-row" key={item.businessId + "-" + item.createdAt.toString() + "-" + index}>
+      <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div>
+      <div><strong>{item.businessName}</strong><span>{item.feature} · {item.model}</span></div>
+      <small>{item.inputTokens.toLocaleString("en-NG")} in / {item.outputTokens.toLocaleString("en-NG")} out</small>
+      <Pill>{item.totalTokens.toLocaleString("en-NG")} tokens</Pill>
+      <small>{new Date(item.createdAt).toLocaleString("en-NG")}</small>
+    </div>) : <div className="empty-state">No AI usage has been recorded yet.</div>}
+    <p className="admin-data-note">Token usage is recorded per business. Monetary cost is not estimated until each provider/model has a verified price configuration.</p>
   </div>;
 }
 
