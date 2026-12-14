@@ -85,15 +85,17 @@ function Button({
   variant = "primary",
   className = "",
   type = "button",
+  disabled = false,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   variant?: "primary" | "secondary" | "ghost" | "dark" | "coral";
   className?: string;
   type?: "button" | "submit";
+  disabled?: boolean;
 }) {
   return (
-    <button type={type} onClick={onClick} className={`btn btn-${variant} ${className}`}>
+    <button type={type} disabled={disabled} onClick={onClick} className={`btn btn-${variant} ${className}`}>
       {children}
     </button>
   );
