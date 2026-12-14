@@ -90,6 +90,9 @@ export async function storagePutPublic(
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
   const config = getR2Config();
+  if (!config.publicBaseUrl) {
+    throw new Error("R2_PUBLIC_BASE_URL is required for public media. Configure a public R2 custom domain.");
+  }
   const key = appendHashSuffix(ensureSpacePrefix(relKey, "public/"));
   await config.client.send(new PutObjectCommand({
     Bucket: config.publicBucket,
