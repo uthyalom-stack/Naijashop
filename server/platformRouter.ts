@@ -490,4 +490,32 @@ export const platformAdminRouter = router({
     await db.update(onboardingRequests).set({ status: input.status }).where(eq(onboardingRequests.id, input.requestId));
     return { success: true };
   }),
+
+  plans: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select().from(subscriptionPlans).orderBy(subscriptionPlans.sortOrder);
+  }),
+  updatePlan: adminProcedure.input(z.object({
+    planId: z.number().int().positive(),
+    name: z.string().trim().min(2).max(80).optional(),
+    monthlyPrice: z.number().finite().min(0).max(9999999999).optional(),
+    productLimit: z.number().int().min(1).max(1000000).optional(),
+    staffLimit: z.number().int().min(1).max(10000).optional(),
+    aiMonthlyTokenLimit: z.number().int().min(0).max(1000000000).optional(),
+    whatsappEnabled: z.boolean().optional(),
+    customDomain: z.boolean().optional(),
+    features: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
+    active: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(1000).optional(),
+  })).mutation(async ({ input }) => {
+    const db = await database();
+    const { planId, monthlyPrice, ...rest } = input;
+    const [updated] = await db.update(subscriptionPlans).set({
+      ...rest,
+      ...(monthlyPrice !== undefined ? { monthlyPrice: monthlyPrice.toFixed(2) } : {}),
+      updatedAt: new Date(),
+    }).where(eq(subscriptionPlans.id, planId)).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+    return updated;
+  }),
 });
