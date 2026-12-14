@@ -115,13 +115,13 @@ export const deliveryRouter = router({
     await db.insert(deliveryAccounts).values({
       businessId: input.businessId, encryptedApiKey, mode, senderAddress,
       packageCategoryId: category.category_id,
-      packageDimension: { length: box.length, width: box.width, height: box.height },
+      packageDimension: { length: box.length, width: box.width, height: box.height, maxWeightKg: box.max_weight },
       enabled: true,
     }).onConflictDoUpdate({
       target: deliveryAccounts.businessId,
       set: {
         encryptedApiKey, mode, senderAddress, packageCategoryId: category.category_id,
-        packageDimension: { length: box.length, width: box.width, height: box.height },
+        packageDimension: { length: box.length, width: box.width, height: box.height, maxWeightKg: box.max_weight },
         enabled: true, updatedAt: new Date(),
       },
     });
@@ -224,7 +224,7 @@ export const deliveryRouter = router({
       return { name: item.productName, description: product.description, price: item.unitPrice, weightGrams: item.weightGrams, quantity: item.quantity };
     }));
     const packageWeightGrams = snapshots.items.reduce((sum, item) => sum + item.weightGrams * item.quantity, 0);
-    if (packageWeightGrams > 20_000) throw new TRPCError({ code: "BAD_REQUEST", message: "This package exceeds the configured 20kg quote limit. Split it into separate orders." });
+    if (packageWeightGrams / 1000 > account.packageDimension.maxWeightKg) throw new TRPCError({ code: "BAD_REQUEST", message: "This package exceeds the configured box weight limit. Choose a larger box or split the order." });
 
     const hash = normalizedAddressHash(input.recipient);
     let [cached] = await db.select().from(deliveryAddresses).where(and(
