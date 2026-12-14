@@ -13,6 +13,8 @@ export const ENV = {
   get aiModel() { return process.env.AI_MODEL ?? "gpt-4.1-mini"; },
   get aiImageModel() { return process.env.AI_IMAGE_MODEL ?? "gpt-image-1"; },
   get aiImageSize() { return process.env.AI_IMAGE_SIZE ?? "1024x1024"; },
+  get aiTranscriptionModel() { return process.env.AI_TRANSCRIPTION_MODEL ?? "whisper-1"; },
+  get googleMapsApiKey() { return process.env.GOOGLE_MAPS_API_KEY ?? ""; },
   // Deprecated adapters retained only for optional legacy platform utilities.
   get forgeApiUrl() { return process.env.LEGACY_MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.LEGACY_MANUS_API_KEY ?? ""; },
