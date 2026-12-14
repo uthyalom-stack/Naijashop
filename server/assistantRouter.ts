@@ -67,13 +67,14 @@ export const assistantRouter = router({
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
     const [
-      productRows, lowStockRows, todayStats, thirtyDayStats, pendingOrderRows,
+      productRows, productCountRows, lowStockRows, todayStats, thirtyDayStats, pendingOrderRows,
       customerRows, serviceRows, todayBookingRows, upcomingBookingRows, recentOrderRows,
     ] = await Promise.all([
       db.select({
         name: products.name, sku: products.sku, category: products.category,
         price: products.price, stockQuantity: products.stockQuantity, status: products.status,
       }).from(products).where(eq(products.businessId, input.businessId)).orderBy(products.name).limit(100),
+      db.select({ value: count() }).from(products).where(eq(products.businessId, input.businessId)),
       db.select({
         name: products.name, sku: products.sku, stockQuantity: products.stockQuantity,
       }).from(products).where(and(
@@ -132,7 +133,7 @@ export const assistantRouter = router({
         paidRevenueLast30Days: money(thirtyDays.paidRevenue),
         pendingOrders: pendingOrderRows[0]?.value ?? 0,
         customerCount: customerRows[0]?.value ?? 0,
-        productCount: productRows.length,
+        productCount: productCountRows[0]?.value ?? 0,
         serviceCount: serviceRows.length,
         bookingsToday: todayBookingRows[0]?.value ?? 0,
       },
