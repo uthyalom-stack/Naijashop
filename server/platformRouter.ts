@@ -125,6 +125,42 @@ export const productRouter = router({
     const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
     return product;
   }),
+  update: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    productId: z.number().int().positive(),
+    name: z.string().trim().min(1).max(180),
+    sku: z.string().trim().max(80).optional().nullable(),
+    category: z.string().trim().max(120).optional().nullable(),
+    description: z.string().max(10000).optional().nullable(),
+    price: z.number().finite().nonnegative().max(9999999999),
+    stockQuantity: z.number().int().min(0).max(100000000),
+    weightGrams: z.number().int().min(100).max(2000).refine(value => value % 50 === 0, "Weight must be between 100g and 2,000g in 50g increments."),
+    options: z.array(z.object({
+      name: z.string().trim().min(1).max(40),
+      values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+    })).max(10),
+    images: z.array(z.string().url()).max(12),
+    status: z.enum(["draft", "active", "archived"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [existing] = await db.select({ id: products.id }).from(products).where(and(
+      eq(products.id, input.productId), eq(products.businessId, input.businessId),
+    )).limit(1);
+    if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found in this business." });
+    const [updated] = await db.update(products).set({
+      name: input.name, sku: input.sku?.trim() || null, category: input.category?.trim() || null,
+      description: input.description ?? null, price: input.price.toFixed(2),
+      stockQuantity: input.stockQuantity, weightGrams: input.weightGrams,
+      options: input.options, images: input.images, status: input.status, updatedAt: new Date(),
+    }).where(and(eq(products.id, input.productId), eq(products.businessId, input.businessId))).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Product could not be updated." });
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: "product.updated", entityType: "product", entityId: String(input.productId),
+      metadata: { status: input.status, price: updated.price, stockQuantity: updated.stockQuantity },
+    });
+    return updated;
+  }),
 });
 
 export const customerRouter = router({
