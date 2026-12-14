@@ -90,7 +90,20 @@ export const productRouter = router({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(180),
     sku: z.string().trim().max(80).optional(), category: z.string().trim().max(120).optional(),
     description: z.string().max(10000).optional(), price: z.number().finite().nonnegative().max(9999999999),
-    stockQuantity: z.number().int().min(0).max(100000000).default(0), weightGrams: z.number().int().min(50).max(100000).default(500), images: z.array(z.string().url()).max(12).default([]),
+    stockQuantity: z.number().int().min(0).max(100000000).default(0),
+    weightGrams: z.number().int().min(100).max(2000).refine(value => value % 50 === 0, "Weight must be between 100g and 2,000g in 50g increments.").default(500),
+    options: z.array(z.object({
+      name: z.string().trim().min(1).max(40),
+      values: z.array(z.string().trim().min(1).max(60)).min(1).max(30),
+    })).max(10).default([]).superRefine((groups, ctx) => {
+      const names = groups.map(group => group.name.toLowerCase());
+      if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Option group names must be unique." });
+      groups.forEach((group, index) => {
+        const values = group.values.map(value => value.toLowerCase());
+        if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Option values must be unique.", path: [index, "values"] });
+      });
+    }),
+    images: z.array(z.string().url()).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
@@ -104,7 +117,7 @@ export const productRouter = router({
     const inserted = await db.insert(products).values({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
-      weightGrams: input.weightGrams, images: input.images, status: input.status,
+      weightGrams: input.weightGrams, options: input.options, images: input.images, status: input.status,
     }).returning({ id: products.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Product could not be created." });
