@@ -641,7 +641,7 @@ export const bookingRouter = router({
       return updated;
     });
   }),
-};
+});
 
 
 export const inventoryRouter = router({
