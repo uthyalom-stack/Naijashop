@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -138,7 +139,7 @@ export async function storageGetSignedUrl(
   const expiresIn = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
   return getSignedUrl(
     config.client,
-    new PutObjectCommand({ Bucket: config.bucket, Key: key }),
+    new GetObjectCommand({ Bucket: config.bucket, Key: key }),
     { expiresIn },
   );
 }
