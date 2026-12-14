@@ -1,14 +1,64 @@
-# NaijaShop — Nigeria-first AI Commerce OS
+# NaijaShop — Nigeria-first business operating system
 
-React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
+NaijaShop is a multi-industry business platform for Nigerian merchants and service businesses. It combines professional storefronts, industry-aware operations, bookings and orders, customer management, an AI assistant, WhatsApp handover, billing, and platform administration in one responsive product.
 
-- `pnpm dev`: development server; honors `PORT` (default 3000).
-- `pnpm build` / `pnpm start`: build and serve `dist/index.js` and `dist/public/`.
-- `pnpm db:migrate`: apply checked-in migrations. `pnpm db:push`: generate and apply new schema changes.
-- `pnpm check` / `pnpm test`: types and application tests.
+## Current Preview
 
-Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
+The managed Preview is available at [naijashop-hbbcqaqh.manus.space](https://naijashop-hbbcqaqh.manus.space).
 
-`server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.
+The current demo includes 34 named industries plus an extensible **Other business** option and 350 generated template records: 10 style directions for each industry entry. The template library supports search, filters, favourites, previews, desktop/mobile modes, live demos, selection and customization flows.
 
-Platform configuration is readable and editable through `webdev.config`. Default settings are initial values, not enforced constraints. The agent may modify the files, commands and configuration or follow the flexible guide for another stack.
+## Demo access
+
+- Merchant workspace: `owner@solemate.demo` / `demo123`
+- Super-admin workspace: `admin@naijashop.demo` / `demo123`
+- Storefront: `/store/solemate`
+- Template library: `/templates`
+- Onboarding: `/onboarding`
+
+## Local development
+
+Requirements: Node.js, pnpm, and access to the project’s configured database/services when exercising production-backed integrations.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+The development server uses port 3000 by default and honours `PORT`. Useful commands:
+
+```bash
+pnpm check       # TypeScript validation
+pnpm test        # Vitest application and catalog tests
+pnpm build       # Vite client and Express production bundle
+pnpm start       # Serve the production bundle
+pnpm db:migrate  # Apply checked-in database migrations
+pnpm db:push     # Generate and apply schema changes when configured
+```
+
+## Architecture
+
+The project is a TypeScript modular monolith. The client uses React 19, Vite, Tailwind CSS, Wouter, Lucide React and chart surfaces. The server uses Express with tRPC and the project’s Drizzle/database starter. `client/public` contains Vite-served public assets. `client/public/manus-routes.json` is the user-facing route manifest, and `/api/health` is the deployment health endpoint.
+
+The current Preview keeps the walkthrough immediately usable with seeded records and localStorage persistence for demo orders, preferences and selections. The production seams are documented in `requirements.md` and `architecture.md`: tenant-scoped database tables, secure authentication, RBAC, migrations, audit logs, background jobs, webhook verification, rate limiting, media storage, custom domains, and provider credentials.
+
+## Industry operations
+
+The workspace activates reusable modules for appointments, food menus, property listings, hotel rooms, projects and general business operations. Product businesses use product, inventory and order concepts; food, beauty, real-estate, hospitality and professional-service businesses receive more relevant navigation and workflows instead of being forced into one ecommerce-only dashboard.
+
+## Integrations and demo boundaries
+
+Payment, delivery, WhatsApp Business Cloud API, email, storage and custom-domain integrations are represented with explicit simulated states until credentials and provider configuration are supplied. Demo checkout is an internal test flow and is not real payment collection. The intended production seams include Paystack, Flutterwave, official WhatsApp Cloud API, delivery providers such as Shipbubble, transactional email, Cloudflare R2 and DNS/CDN infrastructure.
+
+## Repository hygiene
+
+Do not commit `.env` files, API keys, passwords, private certificates or generated credentials. Use environment variables and local secret management. The repository’s tracked source is the complete NaijaShop project, including frontend, backend, assets, documentation, configuration and tests.
+
+## Project documents
+
+- [`requirements.md`](requirements.md) — product requirements, acceptance bar and honest limitations.
+- [`architecture.md`](architecture.md) — design system, modular architecture, tenancy and production mapping.
+
+## License and ownership
+
+This repository is owned and maintained by `uthyalom-stack`. Add a project-specific license before distributing the code publicly.
