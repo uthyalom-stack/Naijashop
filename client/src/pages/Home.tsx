@@ -44,6 +44,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import AuthPage from "@/components/AuthPage";
 import {
   addDemoOrder,
   askAssistant,
@@ -128,8 +129,8 @@ function PublicNav() {
         ))}
       </nav>
       <div className="nav-actions">
-        <button className="nav-login" onClick={() => setLocation("/merchant")}>Log in</button>
-        <Button onClick={() => setLocation("/onboarding")} className="nav-cta">Start for free <ArrowUpRight size={15} /></Button>
+        <button className="nav-login" onClick={() => setLocation("/login")}>Log in</button>
+        <Button onClick={() => setLocation("/register")} className="nav-cta">Start for free <ArrowUpRight size={15} /></Button>
       </div>
       <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Open menu"><Menu size={20} /></button>
       {menuOpen && <div className="mobile-menu-panel">
@@ -149,7 +150,7 @@ function HomeHero() {
         <h1>Commerce, with<br /><em>context.</em></h1>
         <p className="hero-lede">NaijaShop brings your storefront, stock, orders, customers and next best move into one calm operating system.</p>
         <div className="hero-actions">
-          <Button onClick={() => setLocation("/onboarding")}>Build your store <ArrowUpRight size={17} /></Button>
+          <Button onClick={() => setLocation("/register")}>Build your store <ArrowUpRight size={17} /></Button>
           <Button variant="ghost" onClick={() => setLocation("/merchant")}><span className="play-icon">▶</span> Explore the demo</Button>
         </div>
         <div className="hero-proof"><ShieldCheck size={15} /> No card required <span /> <span className="avatar-stack"><i>A</i><i>F</i><i>C</i></span> Loved by 1,200+ operators</div>
@@ -480,6 +481,7 @@ function IndustryToolsView({ businessId }: { businessId?: number }) {
   return <div className="subview industry-tools-view"><div className="subview-head"><div><span className="eyebrow">{industry.group.toUpperCase()} / {industry.name.toUpperCase()}</span><h2>{copy.title}</h2><p>{copy.text}</p></div><Pill tone="green"><span className="status-dot" /> Industry mode active</Pill></div><div className="industry-tools-grid"><div className="panel industry-module-list"><div className="panel-heading"><div><small className="eyebrow">YOUR MODULES</small><h3>Built for {industry.name.toLowerCase()}</h3></div><Settings2 size={15} /></div>{industry.modules.map(module => <button key={module} className={module === activeModule ? "active" : ""} onClick={() => setActiveModule(module)}><span className="module-icon"><Sparkles size={13} /></span><span>{module}</span><ChevronRight size={14} /></button>)}<div className="module-note"><LockKeyhole size={13} /> Your business records remain connected across modules.</div></div><div className="panel industry-module-stage"><div className="industry-stage-art"><div className="stage-orbit orbit-one" /><div className="stage-orbit orbit-two" /><Sparkles size={26} /></div><span className="eyebrow">{copy.eyebrow}</span><h3>{copy.title}</h3><p>{copy.text}</p><div className="industry-rows">{copy.rows.map(row => <div key={row}><Check size={13} /><span>{row}</span><ArrowUpRight size={13} /></div>)}</div><Button variant="coral" onClick={() => setActiveModule(industry.modules.includes("Appointments") ? "Appointments" : activeModule)}><Plus size={14} /> Explore {activeModule.toLowerCase()}</Button></div><div className="panel industry-profile"><small className="eyebrow">BUSINESS PROFILE</small><div className="industry-profile-mark">{industry.name.slice(0, 1)}</div><h3>{industry.name}</h3><p>{industry.subcategories.slice(0, 3).join(" · ")}</p><div className="industry-profile-foot"><span>Website template</span><strong>{industryTemplates.find(template => template.industryId === industry.id)?.name || "Your starting point"}</strong></div></div></div></div>;
 }
 function MerchantWorkspace() {
+  const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
   const businessQuery = trpc.businesses.list.useQuery();
@@ -496,6 +498,8 @@ function MerchantWorkspace() {
   }, [businessQuery.data, savedId]);
   const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
   const businessId = business?.id;
+  if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
+  if (!auth.data) return <AuthPage initialMode="login" />;
   const views: Record<string, React.ReactNode> = {
     "Industry tools": <IndustryToolsView businessId={businessId} />,
     Overview: <OverviewView onChange={setActive} businessId={businessId} />,
@@ -782,6 +786,8 @@ function AdminPlans() {
 export default function Home() {
   const [path] = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [path]);
+  if (path.startsWith("/login")) return <AuthPage initialMode="login" />;
+  if (path.startsWith("/register")) return <AuthPage initialMode="register" />;
   if (path.startsWith("/merchant")) return <MerchantWorkspace />;
   if (path.startsWith("/store/")) return <Storefront />;
   if (path.startsWith("/onboarding")) return <Onboarding />;
