@@ -47,7 +47,6 @@ import { trpc } from "@/lib/trpc";
 import AuthPage from "@/components/AuthPage";
 import {
   addDemoOrder,
-  askAssistant,
   demoProducts,
   formatNaira,
   getIndustry,
