@@ -344,6 +344,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [demoItems, setDemoItems] = useState(demoProducts);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [category, setCategory] = useState("");
@@ -351,6 +352,9 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [stock, setStock] = useState("0");
   const [weightGrams, setWeightGrams] = useState("500");
   const [optionsText, setOptionsText] = useState("");
+  const [imagesText, setImagesText] = useState("");
+  const [description, setDescription] = useState("");
+  const [productStatus, setProductStatus] = useState<"active" | "draft" | "archived">("active");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
@@ -358,7 +362,16 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setError("");
+      setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription(""); setProductStatus("active"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const updateProduct = trpc.products.update.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.products.list.invalidate({ businessId });
+      setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice("");
+      setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription("");
+      setProductStatus("active"); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -398,7 +411,14 @@ function ProductsView({ businessId }: { businessId?: number }) {
       return;
     }
     const validOptions = options.filter((option): option is { name: string; values: string[] } => option !== null);
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images: [], status: "active" });
+    const images = imagesText.split("\n").map(value => value.trim()).filter(Boolean);
+    if (images.some(value => { try { const url = new URL(value); return url.protocol !== "https:" && url.protocol !== "http:"; } catch { return true; } })) {
+      setError("Enter one valid image URL per line.");
+      return;
+    }
+    const payload = { businessId, name: name.trim(), sku: sku.trim() || null, category: category.trim() || null, description: description.trim() || null, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), options: validOptions, images, status: productStatus };
+    if (editingProductId !== null) updateProduct.mutate({ ...payload, productId: editingProductId });
+    else create.mutate({ ...payload, sku: payload.sku ?? undefined, category: payload.category ?? undefined, status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -407,15 +427,19 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <Button variant="coral" onClick={() => businessId ? setOpen(value => !value) : addDemo()}><Plus size={15} /> Add product</Button>
     </div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
+      <div className="panel-heading"><div><small className="eyebrow">CATALOGUE EDITOR</small><h3>{editingProductId !== null ? "Edit product" : "Add a product"}</h3></div></div>
       <label>Product name<input required maxLength={180} value={name} onChange={event => setName(event.target.value)} /></label>
       <label>SKU<input maxLength={80} value={sku} onChange={event => setSku(event.target.value)} /></label>
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <label>Description<textarea rows={3} maxLength={10000} value={description} onChange={event => setDescription(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
       <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select><small className="form-hint">Packaged weight per unit, used for courier quotes.</small></label>
       <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
+      <label>Product image URLs<textarea rows={2} value={imagesText} onChange={event => setImagesText(event.target.value)} placeholder={"https://… (one image URL per line)"} /></label>
+      {editingProductId !== null && <label>Publication status<select value={productStatus} onChange={event => setProductStatus(event.target.value as "active" | "draft" | "archived")}><option value="active">Active — visible in storefront</option><option value="draft">Draft — hidden from storefront</option><option value="archived">Archived — hidden from storefront</option></select></label>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending || updateProduct.isPending}>{create.isPending || updateProduct.isPending ? "Saving…" : editingProductId !== null ? "Save product changes" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => { setOpen(false); setEditingProductId(null); setError(""); }}>Cancel</Button></div>
     </form>}
     <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
@@ -431,7 +455,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
         <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
         <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
-        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button><button className="row-more"><MoreHorizontal size={16} /></button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
       </div>)}
       {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
     </div>
