@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 
 const products = [
-  { id: 1, name: "Atlas Runner", sku: "ATR-01", price: "68500.00", status: "active" },
-  { id: 2, name: "Transit Socks", sku: null, price: "9500.50", status: "active" },
+  { id: 1, name: "Atlas Runner", sku: "ATR-01", price: "68500.00", status: "active", weightGrams: 800 },
+  { id: 2, name: "Transit Socks", sku: null, price: "9500.50", status: "active", weightGrams: 100 },
 ];
 
 describe("buildOrderLineSnapshots", () => {
@@ -14,8 +14,8 @@ describe("buildOrderLineSnapshots", () => {
     ]);
     expect(result.subtotal).toBe("165501.50");
     expect(result.items).toEqual([
-      { productId: 1, productName: "Atlas Runner", sku: "ATR-01", unitPrice: "68500.00", quantity: 2, lineTotal: "137000.00" },
-      { productId: 2, productName: "Transit Socks", sku: null, unitPrice: "9500.50", quantity: 3, lineTotal: "28501.50" },
+      { productId: 1, productName: "Atlas Runner", sku: "ATR-01", weightGrams: 800, unitPrice: "68500.00", quantity: 2, lineTotal: "137000.00" },
+      { productId: 2, productName: "Transit Socks", sku: null, weightGrams: 100, unitPrice: "9500.50", quantity: 3, lineTotal: "28501.50" },
     ]);
   });
 
