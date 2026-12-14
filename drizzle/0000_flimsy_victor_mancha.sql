@@ -1,3 +1,13 @@
+CREATE TYPE "public"."booking_status" AS ENUM('requested', 'confirmed', 'completed', 'cancelled', 'no_show');--> statement-breakpoint
+CREATE TYPE "public"."business_status" AS ENUM('active', 'suspended', 'archived');--> statement-breakpoint
+CREATE TYPE "public"."business_member_role" AS ENUM('admin', 'manager', 'staff', 'viewer');--> statement-breakpoint
+CREATE TYPE "public"."business_member_status" AS ENUM('invited', 'active', 'disabled');--> statement-breakpoint
+CREATE TYPE "public"."onboarding_status" AS ENUM('new', 'reviewing', 'approved', 'rejected');--> statement-breakpoint
+CREATE TYPE "public"."order_status" AS ENUM('pending', 'confirmed', 'processing', 'fulfilled', 'cancelled');--> statement-breakpoint
+CREATE TYPE "public"."payment_status" AS ENUM('unpaid', 'pending', 'paid', 'refunded');--> statement-breakpoint
+CREATE TYPE "public"."product_status" AS ENUM('draft', 'active', 'archived');--> statement-breakpoint
+CREATE TYPE "public"."setup_mode" AS ENUM('self_service', 'assisted');--> statement-breakpoint
+CREATE TYPE "public"."user_role" AS ENUM('user', 'admin');--> statement-breakpoint
 CREATE TABLE "auditLogs" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"businessId" integer,
@@ -6,7 +16,7 @@ CREATE TABLE "auditLogs" (
 	"entityType" varchar(80) NOT NULL,
 	"entityId" varchar(80),
 	"metadata" jsonb,
-	"createdAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "bookings" (
@@ -16,11 +26,11 @@ CREATE TABLE "bookings" (
 	"serviceId" integer,
 	"bookingNumber" varchar(48) NOT NULL,
 	"status" "booking_status" DEFAULT 'requested' NOT NULL,
-	"startsAt" timestamp NOT NULL,
-	"endsAt" timestamp NOT NULL,
+	"startsAt" timestamp with time zone NOT NULL,
+	"endsAt" timestamp with time zone NOT NULL,
 	"notes" text,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "businessMembers" (
@@ -29,7 +39,7 @@ CREATE TABLE "businessMembers" (
 	"userId" integer NOT NULL,
 	"role" "business_member_role" DEFAULT 'staff' NOT NULL,
 	"status" "business_member_status" DEFAULT 'active' NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "businesses" (
@@ -42,8 +52,8 @@ CREATE TABLE "businesses" (
 	"status" "business_status" DEFAULT 'active' NOT NULL,
 	"currency" varchar(3) DEFAULT 'NGN' NOT NULL,
 	"timezone" varchar(64) DEFAULT 'Africa/Lagos' NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "customers" (
@@ -53,8 +63,8 @@ CREATE TABLE "customers" (
 	"email" varchar(320),
 	"phone" varchar(32),
 	"notes" text,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "onboardingRequests" (
@@ -66,7 +76,7 @@ CREATE TABLE "onboardingRequests" (
 	"contactEmail" varchar(320),
 	"setupMode" "setup_mode" NOT NULL,
 	"status" "onboarding_status" DEFAULT 'new' NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "orders" (
@@ -82,8 +92,8 @@ CREATE TABLE "orders" (
 	"total" numeric(12, 2) NOT NULL,
 	"currency" varchar(3) DEFAULT 'NGN' NOT NULL,
 	"notes" text,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "products" (
@@ -97,8 +107,8 @@ CREATE TABLE "products" (
 	"stockQuantity" integer DEFAULT 0 NOT NULL,
 	"status" "product_status" DEFAULT 'active' NOT NULL,
 	"images" jsonb NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "services" (
@@ -109,8 +119,8 @@ CREATE TABLE "services" (
 	"durationMinutes" integer DEFAULT 60 NOT NULL,
 	"price" numeric(12, 2) NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "users" (
@@ -120,9 +130,9 @@ CREATE TABLE "users" (
 	"email" varchar(320),
 	"loginMethod" varchar(64),
 	"role" "user_role" DEFAULT 'user' NOT NULL,
-	"createdAt" timestamp DEFAULT now() NOT NULL,
-	"updatedAt" timestamp DEFAULT now() NOT NULL,
-	"lastSignedIn" timestamp DEFAULT now() NOT NULL,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"lastSignedIn" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_openId_unique" UNIQUE("openId")
 );
 --> statement-breakpoint
