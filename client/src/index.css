@@ -433,3 +433,25 @@ img { display: block; max-width: 100%; }
 .builder-preview-mobile .site-preview-cards article:last-child { display:none; }
 .site-preview-art img { width:100%; height:100%; min-height:100px; object-fit:cover; }
 .site-preview-nav strong img { display:block; max-width:80px; max-height:22px; object-fit:contain; }
+
+/* Merchant colour controls are applied consistently to the public storefront. */
+.storefront-page { color:var(--store-accent,#25241f); }
+.storefront-page .storefront-topline { background:var(--store-accent,#25241f); }
+.storefront-page .store-brand { color:var(--store-accent,#25241f); }
+.storefront-page .store-brand span,
+.storefront-page .storefront-hero-copy > small,
+.storefront-page .store-section-head > div > small,
+.storefront-page .store-story > div > small { color:var(--store-primary,#f05d45); }
+.storefront-page .storefront-hero { background:color-mix(in srgb,var(--store-primary,#f05d45) 9%,#ece4d9); }
+.storefront-page .storefront-hero-copy h1,
+.storefront-page .store-section-head h2,
+.storefront-page .store-story h2 { color:var(--store-accent,#25241f); }
+.storefront-page .storefront-hero-copy .btn,
+.storefront-page .store-contact-strip .btn { background:var(--store-accent,#25241f); color:#fff; }
+.storefront-page .hero-detail svg,
+.storefront-page .hero-art-circle,
+.storefront-page .cart-btn span { color:#fff; background:var(--store-primary,#f05d45); }
+.storefront-page .store-story { background:color-mix(in srgb,var(--store-primary,#f05d45) 11%,#dfe8e0); }
+.storefront-page .store-contact-strip { background:var(--store-accent,#1e3a32); }
+.storefront-page .store-footer strong { color:var(--store-accent,#25241f); }
+.storefront-page .store-product-image .quick-add { background:var(--store-accent,#25241f); }
