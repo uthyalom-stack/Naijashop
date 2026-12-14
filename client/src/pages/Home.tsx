@@ -212,9 +212,12 @@ function TemplatesSection() {
 
 function PricingSection() {
   const [, setLocation] = useLocation();
-  return <section id="pricing" className="pricing-section"><div className="section-head"><div><div className="eyebrow">SIMPLE TO START. ROOM TO GROW.</div><h2>Pick your pace.</h2></div><p>Every plan gives you the fundamentals. Upgrade when your ambition needs more runway.</p></div><div className="pricing-grid">{plans.map(plan => <div className={`price-card ${plan.id === "GROWTH" ? "featured" : ""}`} key={plan.id}>{plan.id === "GROWTH" && <span className="popular">MOST POPULAR</span>}<div className="price-top"><span>{plan.id}</span><span className="price-desc">{plan.description}</span></div><div className="price-number">{plan.price}<small>{plan.numericPrice > 0 ? "/ month" : "forever"}</small></div><Button variant={plan.id === "GROWTH" ? "coral" : "secondary"} onClick={() => setLocation("/onboarding")} className="full-btn">Start with {plan.id.toLowerCase()}</Button><div className="price-feature-list">{plan.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div></div>)}</div></section>;
+  const plansQuery = trpc.billing.plans.useQuery();
+  const plans = plansQuery.data ?? [];
+  return <section id="pricing" className="pricing-section"><div className="section-head"><div><div className="eyebrow">SIMPLE TO START. ROOM TO GROW.</div><h2>Pick your pace.</h2></div><p>Every plan gives you the fundamentals. Upgrade when your ambition needs more runway.</p></div>
+    {plansQuery.isLoading ? <div className="empty-state">Loading current plans…</div> : <div className="pricing-grid">{plans.map(plan => <div className={`price-card ${plan.code === "GROWTH" ? "featured" : ""}`} key={plan.code}>{plan.code === "GROWTH" && <span className="popular">MOST POPULAR</span>}<div className="price-top"><span>{plan.name}</span><span className="price-desc">{plan.description}</span></div><div className="price-number">{formatNaira(Number(plan.monthlyPrice))}<small>{Number(plan.monthlyPrice) > 0 ? "/ month" : "forever"}</small></div><Button variant={plan.code === "GROWTH" ? "coral" : "secondary"} onClick={() => setLocation("/onboarding")} className="full-btn">Start with {plan.name.toLowerCase()}</Button><div className="price-feature-list">{plan.features.map(feature => <span key={feature}><Check size={14} /> {feature}</span>)}</div></div>)}</div>}
+  </section>;
 }
-
 function HomeFooter() {
   const [, setLocation] = useLocation();
   return <footer className="public-footer"><div className="footer-main"><div><Brand inverse /><p>Commerce, with context.<br />Made for the businesses shaping what’s next.</p></div><div className="footer-links"><div><small>PRODUCT</small><a href="#product">Overview</a><a onClick={() => setLocation("/templates")}>Templates</a><a onClick={() => setLocation("/pricing")}>Pricing</a></div><div><small>COMPANY</small><a href="#why-naijashop">Why NaijaShop</a><a onClick={() => setLocation("/onboarding")}>Assisted setup</a><a href="mailto:hello@naijashop.demo">Contact</a></div><div><small>DEMO</small><a onClick={() => setLocation("/merchant")}>Merchant workspace</a><a onClick={() => setLocation("/store/solemate")}>Customer storefront</a><a onClick={() => setLocation("/admin")}>Super-admin</a></div></div></div><div className="footer-bottom"><span>© 2026 NaijaShop Systems</span><span>Built for Lagos. Ready for everywhere.</span><span>Privacy · Terms</span></div></footer>;
@@ -1133,6 +1136,7 @@ function AdminPlans() {
   const utils = trpc.useUtils();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [price, setPrice] = useState("0");
   const [productLimit, setProductLimit] = useState("15");
   const [staffLimit, setStaffLimit] = useState("1");
@@ -1145,7 +1149,7 @@ function AdminPlans() {
   const selected = query.data?.find(plan => plan.id === selectedId) ?? query.data?.[0];
   useEffect(() => {
     if (!selected) return;
-    setSelectedId(selected.id); setName(selected.name); setPrice(String(Number(selected.monthlyPrice)));
+    setSelectedId(selected.id); setName(selected.name); setDescription(selected.description); setPrice(String(Number(selected.monthlyPrice)));
     setProductLimit(String(selected.productLimit)); setStaffLimit(String(selected.staffLimit));
     setAiLimit(String(selected.aiMonthlyTokenLimit)); setWhatsapp(selected.whatsappEnabled);
     setCustomDomain(selected.customDomain); setActive(selected.active); setFeatures(selected.features.join("\n"));
@@ -1165,7 +1169,7 @@ function AdminPlans() {
     event.preventDefault();
     if (!selected) return;
     save.mutate({
-      planId: selected.id, name: name.trim(), monthlyPrice: Number(price),
+      planId: selected.id, name: name.trim(), description: description.trim(), monthlyPrice: Number(price),
       productLimit: Number(productLimit), staffLimit: Number(staffLimit),
       aiMonthlyTokenLimit: Number(aiLimit), whatsappEnabled: whatsapp,
       customDomain, active, features: features.split("\n").map(item => item.trim()).filter(Boolean),
@@ -1179,6 +1183,7 @@ function AdminPlans() {
         <div className="panel-heading"><div><small className="eyebrow">EDITING PLAN</small><h3>{selected?.code ?? "Loading plans"}</h3></div><Pill tone={active ? "green" : "coral"}>{active ? "Published" : "Hidden"}</Pill></div>
         {selected ? <>
           <label>Display name<input required maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
+          <label>Description<textarea maxLength={500} value={description} onChange={event => setDescription(event.target.value)} /></label>
           <label>Monthly price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
           <label>Active product limit<input type="number" min="1" step="1" required value={productLimit} onChange={event => setProductLimit(event.target.value)} /></label>
           <label>Staff seats<input type="number" min="1" step="1" required value={staffLimit} onChange={event => setStaffLimit(event.target.value)} /></label>
