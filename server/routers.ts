@@ -2,7 +2,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { businessRouter, productRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, onboardingRouter } from "./platformRouter";
+import { businessRouter, productRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -21,6 +21,7 @@ export const appRouter = router({
   orders: orderRouter,
   bookings: bookingRouter,
   onboarding: onboardingRouter,
+  platformAdmin: platformAdminRouter,
 });
 
 export type AppRouter = typeof appRouter;

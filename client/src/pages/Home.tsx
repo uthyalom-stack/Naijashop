@@ -711,8 +711,67 @@ function Onboarding() {
 
 function AdminDashboard() {
   const [active, setActive] = useState("Overview");
-  const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", FileText]] as const;
-  return <div className="admin-shell"><aside className="admin-rail"><Brand inverse /><div className="admin-label">PLATFORM CONTROL</div>{adminNav.map(([label, Icon]) => <button key={label} onClick={() => setActive(label)} className={active === label ? "active" : ""}><Icon size={16} />{label}</button>)}<div className="admin-rail-bottom"><Pill tone="green"><span className="status-dot" /> All systems normal</Pill><Link href="/">Exit admin <ArrowUpRight size={13} /></Link></div></aside><main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header><div className="admin-content">{active === "Plans" ? <AdminPlans /> : <><div className="admin-welcome"><div><span className="eyebrow">PLATFORM PULSE</span><h2>Good morning, admin.</h2><p>Here’s the shape of NaijaShop today.</p></div><Button variant="coral"><Plus size={15} /> New announcement</Button></div><div className="admin-metrics"><MetricCard label="Registered businesses" value="1,248" change="8.4% this month" tone="coral" /><MetricCard label="Active subscriptions" value="786" change="14.2% this month" tone="green" /><MetricCard label="Monthly recurring revenue" value="₦18.4m" change="11.6% this month" /><MetricCard label="AI messages this month" value="42.8k" note="78% within allowance" /></div><div className="admin-grid"><div className="panel tenant-panel"><div className="panel-heading"><div><small className="eyebrow">TENANTS</small><h3>Latest businesses</h3></div><button className="text-btn">View all <ArrowUpRight size={13} /></button></div>{[{ name: "SoleMate", owner: "Tayo Oladimeji", plan: "GROWTH", status: "Healthy" }, { name: "Nuru Skin", owner: "Mariam Yusuf", plan: "STARTER", status: "Healthy" }, { name: "Loom & Line", owner: "Kunle Adebayo", plan: "PRO", status: "Setup" }, { name: "Baba's Pantry", owner: "Babatunde O.", plan: "FREE", status: "Trial" }].map(tenant => <div className="tenant-row" key={tenant.name}><div className="tenant-avatar">{tenant.name.slice(0, 2).toUpperCase()}</div><div><strong>{tenant.name}</strong><span>{tenant.owner}</span></div><Pill tone={tenant.plan === "PRO" ? "coral" : "neutral"}>{tenant.plan}</Pill><span className={`tenant-status ${tenant.status.toLowerCase()}`}><i /> {tenant.status}</span><MoreHorizontal size={16} /></div>)}</div><div className="panel cost-panel"><div className="panel-heading"><div><small className="eyebrow">PLATFORM COSTS</small><h3>December to date</h3></div><MoreHorizontal size={15} /></div><div className="cost-total">₦2.84m <span>total cost</span></div><div className="cost-bar"><i style={{ width: "48%" }} /><i style={{ width: "28%" }} /><i style={{ width: "16%" }} /><i style={{ width: "8%" }} /></div><div className="cost-legend"><span><i className="c1" /> AI inference <strong>₦1.36m</strong></span><span><i className="c2" /> WhatsApp <strong>₦794k</strong></span><span><i className="c3" /> Storage <strong>₦454k</strong></span><span><i className="c4" /> Other <strong>₦227k</strong></span></div><div className="cost-note"><ShieldCheck size={13} /> 82% of usage within funded allowances</div></div></div></>}</div></main></div>;
+  const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Setup requests", FileText], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", ReceiptText]] as const;
+  return <div className="admin-shell">
+    <aside className="admin-rail"><Brand inverse /><div className="admin-label">PLATFORM CONTROL</div>
+      {adminNav.map(([label, Icon]) => <button key={label} onClick={() => setActive(label)} className={active === label ? "active" : ""}><Icon size={16} />{label}</button>)}
+      <div className="admin-rail-bottom"><Pill tone="green"><span className="status-dot" /> Connected to platform data</Pill><Link href="/">Exit admin <ArrowUpRight size={13} /></Link></div>
+    </aside>
+    <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
+      <div className="admin-content">
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+      </div>
+    </main>
+  </div>;
+}
+
+function AdminOverview() {
+  const query = trpc.platformAdmin.stats.useQuery();
+  const stats = query.data;
+  return <div>
+    <div className="admin-welcome"><div><span className="eyebrow">PLATFORM PULSE</span><h2>Platform operations.</h2><p>These totals are read from the platform database, not demo counters.</p></div></div>
+    {query.isLoading ? <div className="panel empty-state">Loading platform metrics…</div> : query.error ? <div className="panel empty-state">Could not load platform metrics: {query.error.message}</div> : <div className="admin-metrics">
+      <MetricCard label="Registered businesses" value={String(stats?.businesses ?? 0)} note="All business accounts" tone="coral" />
+      <MetricCard label="Active businesses" value={String(stats?.activeBusinesses ?? 0)} note="Not suspended or archived" tone="green" />
+      <MetricCard label="Products" value={String(stats?.products ?? 0)} note="Across all businesses" />
+      <MetricCard label="Orders" value={String(stats?.orders ?? 0)} note="Recorded platform orders" />
+      <MetricCard label="Setup requests" value={String(stats?.onboardingRequests ?? 0)} note="Awaiting admin review" />
+    </div>}
+    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Subscriptions, MRR, AI consumption and infrastructure costs are intentionally not shown as live metrics until those records are connected.</span></div>
+  </div>;
+}
+
+function AdminBusinesses() {
+  const query = trpc.platformAdmin.businesses.useQuery();
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">TENANT DIRECTORY</small><h3>Registered businesses</h3></div><Pill>{query.data?.length ?? 0} records</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading businesses…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(business => <div className="admin-record-row" key={business.id}>
+      <div className="tenant-avatar">{business.name.slice(0,2).toUpperCase()}</div>
+      <div><strong>{business.name}</strong><span>{business.industryId.replaceAll("-", " ")} · {business.businessType ?? "Business type not set"}</span></div>
+      <Pill tone={business.status === "active" ? "green" : "coral"}>{business.status}</Pill>
+      <small>{new Date(business.createdAt).toLocaleDateString("en-NG")}</small>
+    </div>) : <div className="empty-state">No businesses have been registered yet.</div>}
+  </div>;
+}
+
+function AdminSetupRequests() {
+  const query = trpc.platformAdmin.onboardingRequests.useQuery();
+  const utils = trpc.useUtils();
+  const update = trpc.platformAdmin.updateOnboardingStatus.useMutation({
+    onSuccess: () => utils.platformAdmin.onboardingRequests.invalidate(),
+  });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">ASSISTED ONBOARDING</small><h3>Setup requests</h3></div><Pill>{query.data?.length ?? 0} requests</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading setup requests…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(request => <div className="admin-record-row request-row" key={request.id}>
+      <div className="tenant-avatar">{request.businessName.slice(0,2).toUpperCase()}</div>
+      <div><strong>{request.businessName}</strong><span>{request.industryId.replaceAll("-", " ")} · {request.businessType ?? "Type not set"} · {request.contactEmail ?? "No contact email"}</span></div>
+      <small>{new Date(request.createdAt).toLocaleDateString("en-NG")}</small>
+      <select aria-label={"Update status for " + request.businessName} value={request.status} disabled={update.isPending} onChange={event => update.mutate({ requestId: request.id, status: event.target.value as "new" | "reviewing" | "approved" | "rejected" })}>
+        <option value="new">New</option><option value="reviewing">Reviewing</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+      </select>
+    </div>) : <div className="empty-state">No assisted setup requests yet.</div>}
+    {update.error && <p className="form-error">{update.error.message}</p>}
+  </div>;
 }
 
 function AdminPlans() {
