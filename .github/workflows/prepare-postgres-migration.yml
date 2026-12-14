@@ -29,6 +29,8 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
       - name: Commit generated migration history
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -38,5 +40,8 @@ jobs:
             echo "No schema migration changes."
             exit 0
           fi
-          git commit -m "chore: generate incremental Drizzle migration [skip ci]"
+          git commit -m "chore: generate incremental Drizzle migration"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase FETCH_HEAD
+          git commit --amend -m "chore: generate incremental Drizzle migration [skip ci]"
           git push
