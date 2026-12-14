@@ -49,3 +49,12 @@ Set `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_IMAGE_MODEL` and `AI_TRANSC
 - Run tenant-isolation, security, load and recovery tests.
 
 This deployment skeleton does not make the remaining Manus dependencies disappear and must not be considered production-ready by itself.
+
+
+## Merchant Paystack accounts
+
+Each merchant connects their own Paystack public and secret keys from the Payments workspace. The secret key is encrypted with AES-256-GCM before it is stored; set a unique `PAYMENT_ENCRYPTION_KEY` of at least 32 characters on the application server and keep it in the server secret store. Back up this key separately from PostgreSQL: losing it makes stored merchant credentials unrecoverable. Never place it in a browser variable or commit it.
+
+Configure the merchant's Paystack webhook to `https://APP_DOMAIN/api/webhooks/paystack`. The webhook is mounted before the JSON body parser so the signature is checked against the exact raw request bytes. Successful events are independently verified against Paystack and matched to the recorded amount, currency and reference before the order is marked paid. The integration uses merchant credentials so settlement goes to the merchant's own Paystack account. Test with Paystack test keys before switching to a matching live key pair.
+
+The repository can initialize Paystack checkout and process signed webhooks, but live payment collection is not production-verified until a merchant test account, webhook delivery, successful charge, failed charge, duplicate delivery and reconciliation have all been exercised in staging.

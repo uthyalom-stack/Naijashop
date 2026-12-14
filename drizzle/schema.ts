@@ -167,6 +167,53 @@ export const aiUsage = pgTable("aiUsage", {
 }));
 
 
+
+export const paymentAccounts = pgTable("paymentAccounts", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 24 }).notNull(),
+  publicKey: varchar("publicKey", { length: 160 }).notNull(),
+  encryptedSecret: text("encryptedSecret").notNull(),
+  enabled: boolean("enabled").default(true).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessProviderUnique: uniqueIndex("payment_accounts_business_provider_unique").on(t.businessId, t.provider),
+}));
+
+export const payments = pgTable("payments", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  orderId: integer("orderId").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 24 }).notNull(),
+  reference: varchar("reference", { length: 120 }).notNull(),
+  amount: decimal("amount", { precision: 14, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
+  status: varchar("status", { length: 24 }).default("pending").notNull(),
+  channel: varchar("channel", { length: 40 }),
+  authorizationUrl: text("authorizationUrl"),
+  paidAt: timestamp("paidAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  referenceUnique: uniqueIndex("payments_reference_unique").on(t.reference),
+  businessCreatedIdx: index("payments_business_created_idx").on(t.businessId, t.createdAt),
+  orderIdx: index("payments_order_idx").on(t.orderId),
+}));
+
+export const paymentEvents = pgTable("paymentEvents", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  paymentId: integer("paymentId").notNull().references(() => payments.id, { onDelete: "cascade" }),
+  eventKey: varchar("eventKey", { length: 220 }).notNull(),
+  eventType: varchar("eventType", { length: 80 }).notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  receivedAt: timestamp("receivedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  eventKeyUnique: uniqueIndex("payment_events_event_key_unique").on(t.eventKey),
+  paymentIdx: index("payment_events_payment_idx").on(t.paymentId, t.receivedAt),
+}));
+
 export const inventoryTransactions = pgTable("inventoryTransactions", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),

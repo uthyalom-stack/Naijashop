@@ -225,7 +225,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -366,6 +366,9 @@ function OrdersView({ businessId }: { businessId?: number }) {
   const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [items, setItems] = useState<Array<{ productId: number; quantity: number }>>([]);
+  const [paymentOrderId, setPaymentOrderId] = useState<number | null>(null);
+  const [paymentEmail, setPaymentEmail] = useState("");
+  const [paymentLink, setPaymentLink] = useState("");
   const [error, setError] = useState("");
   const availableProducts = productsQuery.data ?? [];
   const selectedItems = items.map(item => ({
@@ -400,6 +403,17 @@ function OrdersView({ businessId }: { businessId?: number }) {
     shipped: ["delivered"],
     delivered: [],
     cancelled: [],
+  };
+  const initializePayment = trpc.payments.initializePaystack.useMutation({
+    onSuccess: async result => {
+      setPaymentLink(result.authorizationUrl);
+      if (businessId) await Promise.all([utils.orders.list.invalidate({ businessId }), utils.payments.list.invalidate({ businessId })]);
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submitPaymentLink = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (businessId && paymentOrderId) initializePayment.mutate({ businessId, orderId: paymentOrderId, customerEmail: paymentEmail.trim() });
   };
   const addItem = () => {
     const productId = Number(selectedProductId), amount = Number(quantity);
@@ -440,6 +454,13 @@ function OrdersView({ businessId }: { businessId?: number }) {
       {!businessId && <p className="form-hint">Order creation is available after you create a business workspace.</p>}
       {businessId && !productsQuery.isLoading && !availableProducts.some(product => product.status === "active") && <p className="form-hint">Add an active product to your catalogue before creating an order.</p>}
     </form>}
+    {paymentOrderId !== null && <form className="panel inline-create-form payment-link-form" onSubmit={submitPaymentLink}>
+      <strong>Collect payment for order #{paymentOrderId}</strong>
+      <label>Customer email<input type="email" required value={paymentEmail} onChange={event => setPaymentEmail(event.target.value)} placeholder="customer@example.com" /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions"><Button type="submit" variant="coral" disabled={initializePayment.isPending || !paymentEmail.trim()}>{initializePayment.isPending ? "Connecting to Paystack…" : "Create Paystack checkout"}</Button><Button type="button" variant="ghost" onClick={() => { setPaymentOrderId(null); setPaymentLink(""); setError(""); }}>Cancel</Button></div>
+      {paymentLink && <p className="form-hint">Payment link created: <a href={paymentLink} target="_blank" rel="noopener noreferrer">Open Paystack checkout</a></p>}
+    </form>}
     <div className="order-summary-strip"><div><span>All orders</span><strong>{businessId ? saved.length : demoOrders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{needsProcessing}</strong></div><div><span>Paid orders</span><strong>{businessId ? saved.filter(order => order.paymentStatus === "paid").length : "—"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>DETAIL</span><span>AMOUNT</span><span>STATUS</span><span /></div>
       {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
@@ -447,7 +468,7 @@ function OrdersView({ businessId }: { businessId?: number }) {
         <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
         <span>{order.items.length ? order.items.map(item => `${item.productName} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}</span>
         <strong>{formatNaira(Number(order.total))}</strong>
-        <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>
+        <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>{order.paymentStatus !== "paid" && order.status !== "cancelled" && order.paymentStatus !== "pending" ? <button className="text-btn" onClick={() => { setPaymentOrderId(order.id); setPaymentEmail(""); setPaymentLink(""); setError(""); }}>Collect payment</button> : null}
         <button className="row-more"><MoreHorizontal size={16} /></button>
       </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
@@ -678,6 +699,7 @@ function MerchantWorkspace() {
     WhatsApp: <WhatsAppView />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView />,
+    Payments: <PaymentsView businessId={businessId} />,
     Settings: <SettingsView />,
   };
   return <div className="workspace-shell">
@@ -772,6 +794,55 @@ function AnalyticsView({ businessId }: { businessId?: number }) {
     </>}
   </div>;
 }
+function PaymentsView({ businessId }: { businessId?: number }) {
+  const config = trpc.payments.paystackConfig.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const history = trpc.payments.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [publicKey, setPublicKey] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { if (config.data?.publicKey) setPublicKey(config.data.publicKey); }, [config.data?.publicKey]);
+  const save = trpc.payments.configurePaystack.useMutation({
+    onSuccess: async () => {
+      setSecretKey(""); setError("");
+      if (businessId) await utils.payments.paystackConfig.invalidate({ businessId });
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const disable = trpc.payments.disablePaystack.useMutation({
+    onSuccess: async () => { if (businessId) await utils.payments.paystackConfig.invalidate({ businessId }); },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (businessId) save.mutate({ businessId, publicKey: publicKey.trim(), secretKey: secretKey.trim() });
+  };
+  const mode = config.data?.publicKey?.startsWith("pk_live_") ? "Live" : "Test";
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">PAYMENT COLLECTION</span><h2>Connect your payment account.</h2><p>Customers pay directly into your business’s Paystack account. NaijaShop does not collect or hold sale proceeds.</p></div><Pill tone={config.data?.enabled ? "green" : "coral"}>{config.data?.enabled ? "Paystack " + mode + " mode" : "Not connected"}</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create a business workspace before connecting payments.</div> : <>
+      <div className="panel settings-card payment-connection-card">
+        <div className="panel-heading"><div><small className="eyebrow">PAYSTACK</small><h3>{config.data?.enabled ? "Account connected" : "Connect merchant account"}</h3></div><WalletCards size={18} /></div>
+        <p className="form-hint">Use the public and secret keys from this business’s Paystack dashboard. Test keys and live keys must match. The secret key is encrypted on the server and is never returned to the browser.</p>
+        <form onSubmit={submit}>
+          <label>Public key<input required autoComplete="off" value={publicKey} onChange={event => setPublicKey(event.target.value)} placeholder="pk_test_…" /></label>
+          <label>Secret key<input required autoComplete="new-password" type="password" value={secretKey} onChange={event => setSecretKey(event.target.value)} placeholder={config.data?.configured ? "Enter a new key to rotate the saved key" : "sk_test_…"} /></label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="form-actions"><Button type="submit" variant="coral" disabled={save.isPending || !publicKey.trim() || !secretKey.trim()}>{save.isPending ? "Encrypting…" : config.data?.configured ? "Update Paystack keys" : "Connect Paystack"}</Button>{config.data?.enabled && <Button type="button" variant="ghost" onClick={() => disable.mutate({ businessId })} disabled={disable.isPending}>{disable.isPending ? "Disconnecting…" : "Disable payments"}</Button>}</div>
+        </form>
+        <small className="chat-disclaimer"><LockKeyhole size={11} /> Requires PAYMENT_ENCRYPTION_KEY to be configured on the application server. Configure Paystack webhook URL as /api/webhooks/paystack.</small>
+      </div>
+      <div className="panel full-orders-panel">
+        <div className="panel-heading"><div><small className="eyebrow">PAYMENT RECORDS</small><h3>Recent transactions</h3></div></div>
+        {history.isLoading ? <div className="empty-state">Loading payments…</div> : history.data?.length ? <div className="orders-table">
+          <div className="order-row table-head"><span>REFERENCE</span><span>ORDER</span><span>PROVIDER</span><span>AMOUNT</span><span>STATUS</span><span /></div>
+          {history.data.map(payment => <div className="order-row" key={payment.id}><span className="order-id">{payment.reference}<small>{new Date(payment.createdAt).toLocaleString("en-NG")}</small></span><span>#{payment.orderId}</span><span>{payment.provider}</span><strong>{formatNaira(Number(payment.amount))}</strong><Pill tone={payment.status === "paid" ? "green" : payment.status === "failed" ? "coral" : "blue"}>{payment.status}</Pill><span /></div>)}
+        </div> : <div className="empty-state">No payment attempts have been recorded yet.</div>}
+      </div>
+    </>}
+  </div>;
+}
+
 function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
 
 function Storefront() {

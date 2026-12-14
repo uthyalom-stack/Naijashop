@@ -257,3 +257,12 @@ img { display: block; max-width: 100%; }
   .stock-adjust-form { grid-template-columns: 1fr; }
   .product-row-actions { justify-content: flex-start; }
 }
+
+
+.payment-connection-card { max-width: 760px; margin-bottom: 18px; }
+.payment-connection-card form { display: grid; gap: 14px; }
+.payment-connection-card label { display: grid; gap: 7px; font-size: 12px; }
+.payment-connection-card input { min-height: 44px; width: 100%; }
+
+.payment-link-form { margin: 12px 0; }
+.payment-link-form a { color: var(--accent, #e65f48); text-decoration: underline; }
