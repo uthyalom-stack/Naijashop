@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, LockKeyhole } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -10,6 +10,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => setMode(initialMode), [initialMode]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
