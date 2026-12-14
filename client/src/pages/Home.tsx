@@ -1,25 +1,334 @@
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  Bell,
+  Bot,
+  Box,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Clock3,
+  CreditCard,
+  ExternalLink,
+  Eye,
+  FileText,
+  Filter,
+  Globe2,
+  Headphones,
+  LayoutDashboard,
+  LifeBuoy,
+  LockKeyhole,
+  Menu,
+  MessageCircle,
+  MoreHorizontal,
+  Package,
+  Palette,
+  Plus,
+  ReceiptText,
+  Search,
+  Send,
+  Settings2,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  Tag,
+  Users,
+  WalletCards,
+  WandSparkles,
+  X,
+  Zap,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "wouter";
+import {
+  addDemoOrder,
+  askAssistant,
+  demoProducts,
+  formatNaira,
+  initialOrders,
+  plans,
+  readOrders,
+  readPlan,
+  saveOrders,
+  savePlan,
+  type DemoOrder,
+  type PlanId,
+  type Product,
+} from "@/lib/demoData";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
-export default function Home() {
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+const navItems = ["Product", "Why NaijaShop", "Templates", "Pricing"];
 
+function Brand({ inverse = false }: { inverse?: boolean }) {
   return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
-      </main>
+    <Link href="/" className={`brand ${inverse ? "brand-inverse" : ""}`}>
+      <span className="brand-mark">N</span>
+      <span>
+        <strong>NaijaShop</strong>
+        <small>commerce OS</small>
+      </span>
+    </Link>
+  );
+}
+
+function Button({
+  children,
+  onClick,
+  variant = "primary",
+  className = "",
+  type = "button",
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  variant?: "primary" | "secondary" | "ghost" | "dark" | "coral";
+  className?: string;
+  type?: "button" | "submit";
+}) {
+  return (
+    <button type={type} onClick={onClick} className={`btn btn-${variant} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+function Pill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "green" | "coral" | "blue" | "dark" }) {
+  return <span className={`pill pill-${tone}`}>{children}</span>;
+}
+
+function LogoStrip() {
+  return (
+    <div className="logo-strip">
+      <span>BUILT FOR THE WAY NIGERIAN BUSINESSES MOVE</span>
+      <div className="logo-row">
+        <b>SOLE<span>MATE</span></b><b>LOOM<span>&LINE</span></b><b>NURU<span>SKIN</span></b><b>BAZAAR<span>HQ</span></b><b>KORA<span>HOME</span></b>
+      </div>
     </div>
   );
+}
+
+function PublicNav() {
+  const [, setLocation] = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <header className="public-nav">
+      <Brand />
+      <nav className="nav-links">
+        {navItems.map(item => (
+          <a key={item} href={`#${item.toLowerCase().replaceAll(" ", "-")}`}>{item}</a>
+        ))}
+      </nav>
+      <div className="nav-actions">
+        <button className="nav-login" onClick={() => setLocation("/merchant")}>Log in</button>
+        <Button onClick={() => setLocation("/onboarding")} className="nav-cta">Start for free <ArrowUpRight size={15} /></Button>
+      </div>
+      <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Open menu"><Menu size={20} /></button>
+      {menuOpen && <div className="mobile-menu-panel">
+        {navItems.map(item => <a key={item} href={`#${item.toLowerCase().replaceAll(" ", "-")}`} onClick={() => setMenuOpen(false)}>{item}</a>)}
+        <button onClick={() => setLocation("/merchant")}>Open demo workspace</button>
+      </div>}
+    </header>
+  );
+}
+
+function HomeHero() {
+  const [, setLocation] = useLocation();
+  return (
+    <section className="hero-section">
+      <div className="hero-copy">
+        <div className="eyebrow"><span className="pulse-dot" /> BUILT FOR AMBITIOUS BUSINESS OWNERS</div>
+        <h1>Commerce, with<br /><em>context.</em></h1>
+        <p className="hero-lede">NaijaShop brings your storefront, stock, orders, customers and next best move into one calm operating system.</p>
+        <div className="hero-actions">
+          <Button onClick={() => setLocation("/onboarding")}>Build your store <ArrowUpRight size={17} /></Button>
+          <Button variant="ghost" onClick={() => setLocation("/merchant")}><span className="play-icon">▶</span> Explore the demo</Button>
+        </div>
+        <div className="hero-proof"><ShieldCheck size={15} /> No card required <span /> <span className="avatar-stack"><i>A</i><i>F</i><i>C</i></span> Loved by 1,200+ operators</div>
+      </div>
+      <div className="hero-stage">
+        <div className="hero-stage-note note-top"><Sparkles size={14} /> AI that knows your business</div>
+        <div className="dashboard-mock hero-dashboard">
+          <div className="mock-topbar"><span className="window-dots"><i /><i /><i /></span><span className="mock-url">app.naijashop.co / overview</span><span className="mock-status"><span className="pulse-dot" /> Live</span></div>
+          <div className="mock-body">
+            <aside className="mock-rail"><div className="mock-mini-mark">N</div><span className="rail-active"><LayoutDashboard size={13} /></span><span><Package size={13} /></span><span><ReceiptText size={13} /></span><span><Users size={13} /></span><span><BarChart3 size={13} /></span><span><Settings2 size={13} /></span></aside>
+            <div className="mock-content">
+              <div className="mock-heading"><div><small>MONDAY, 08 DECEMBER 2026</small><h3>Good morning, Tayo.</h3></div><div className="mock-avatar">TO</div></div>
+              <div className="mock-kpis"><div><small>Revenue</small><strong>₦1.18m</strong><span className="positive"><ArrowUpRight size={11} /> 18.4%</span></div><div><small>Orders</small><strong>148</strong><span className="positive"><ArrowUpRight size={11} /> 12.8%</span></div><div><small>Avg. order value</small><strong>₦7,980</strong><span className="muted">This month</span></div></div>
+              <div className="mock-lower"><div className="mock-chart"><div className="mini-title"><span>Sales performance</span><small>Last 30 days⌄</small></div><div className="bars">{[42, 55, 49, 66, 53, 70, 61, 82, 73, 92, 76, 88].map((h, i) => <i key={i} style={{ height: `${h}%` }} className={i === 9 ? "hot" : ""} />)}</div><div className="chart-labels"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>Today</span></div></div><div className="mock-ai"><div className="ai-orb"><WandSparkles size={16} /></div><small>Naija AI</small><p>“Your Atlas Runner is moving 2× faster this week. Time to restock?”</p><button>View suggestion <ChevronRight size={13} /></button></div></div>
+            </div>
+          </div>
+        </div>
+        <div className="hero-stage-note note-bottom"><span className="mini-check"><Check size={11} /></span> Payments, stock & insights in sync</div>
+      </div>
+    </section>
+  );
+}
+
+function FeatureBand() {
+  const features = [
+    { icon: Globe2, title: "A store that feels like you", text: "Launch an on-brand storefront in an afternoon, not a quarter." },
+    { icon: Package, title: "Stock without spreadsheets", text: "Know what moved, what’s low and what to do next — at a glance." },
+    { icon: Bot, title: "An AI that does the homework", text: "Ask about your business in plain English. Get answers grounded in your records." },
+  ];
+  return <section id="why-naijashop" className="feature-band"><div className="section-intro"><div className="eyebrow">ONE PLATFORM. LESS BUSYWORK.</div><h2>The operating layer<br /><em>your business deserves.</em></h2></div><div className="feature-grid">{features.map(({ icon: Icon, title, text }, i) => <article className={`feature-item feature-${i}`} key={title}><div className="feature-icon"><Icon size={19} /></div><h3>{title}</h3><p>{text}</p><a href="#product">See how it works <ArrowUpRight size={14} /></a></article>)}</div></section>;
+}
+
+function ProductSection() {
+  const [, setLocation] = useLocation();
+  return <section id="product" className="product-section"><div className="product-copy"><div className="eyebrow"><span className="pulse-dot" /> THE DAILY VIEW</div><h2>See the signal<br />in the noise.</h2><p>Every important number, one clear view. No more stitching together WhatsApp, bank alerts and spreadsheets to figure out how the day is going.</p><div className="product-list"><div className="product-list-item active"><span>01</span><div><strong>Know your numbers</strong><p>Actual revenue, not vanity metrics.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>02</span><div><strong>Move faster</strong><p>Turn low stock into a next action.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>03</span><div><strong>Stay in the loop</strong><p>Orders, people and payments in one place.</p></div><ChevronRight size={16} /></div></div><Button variant="dark" onClick={() => setLocation("/merchant")}>Open the workspace <ArrowUpRight size={16} /></Button></div><div className="product-visual"><div className="visual-sticker">LIVE<br /><span>01</span></div><div className="visual-card main-visual-card"><div className="visual-card-head"><span>Revenue</span><small>DEC 01 — 31, 2026</small></div><strong>₦1,181,000</strong><span className="visual-growth"><ArrowUpRight size={13} /> 18.4% vs last month</span><div className="large-chart"><div className="chart-grid-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 520 180" preserveAspectRatio="none"><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30 V180 H0Z" fill="url(#area)" opacity=".16" /><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg></div><div className="visual-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div><div className="visual-float float-orders"><div className="float-icon green"><ShoppingBag size={15} /></div><div><small>Orders today</small><strong>24 <span>+12%</span></strong></div></div><div className="visual-float float-ai"><div className="float-icon coral"><Sparkles size={15} /></div><div><small>Naija AI says</small><strong>Restock Atlas Runner</strong></div></div></div></section>;
+}
+
+function TemplatesSection() {
+  const [, setLocation] = useLocation();
+  const templates = [{ name: "SoleMate", type: "Footwear", image: "/assets/solemate-sneaker.webp", color: "#292823" }, { name: "Loom & Line", type: "Clothing", image: "/assets/loom-editorial.jpg", color: "#dfe9e2" }, { name: "Nuru Skin", type: "Beauty", image: "/assets/nuru-skincare.jpeg", color: "#e8ddd2" }];
+  return <section id="templates" className="templates-section"><div className="section-head"><div><div className="eyebrow">START WITH A STRONG POINT OF VIEW</div><h2>Templates with<br /><em>somewhere to go.</em></h2></div><Button variant="ghost" onClick={() => setLocation("/templates")}>Browse all templates <ArrowUpRight size={15} /></Button></div><div className="template-grid">{templates.map(t => <button className="template-card" key={t.name} onClick={() => setLocation("/store/solemate")}><div className="template-image" style={{ background: t.color }}><img src={t.image} alt={t.name} /><span className="template-arrow"><ArrowUpRight size={15} /></span></div><div className="template-meta"><span>{t.type}</span><strong>{t.name}</strong></div></button>)}</div></section>;
+}
+
+function PricingSection() {
+  const [, setLocation] = useLocation();
+  return <section id="pricing" className="pricing-section"><div className="section-head"><div><div className="eyebrow">SIMPLE TO START. ROOM TO GROW.</div><h2>Pick your pace.</h2></div><p>Every plan gives you the fundamentals. Upgrade when your ambition needs more runway.</p></div><div className="pricing-grid">{plans.slice(0, 4).map(plan => <div className={`price-card ${plan.id === "GROWTH" ? "featured" : ""}`} key={plan.id}>{plan.id === "GROWTH" && <span className="popular">MOST POPULAR</span>}<div className="price-top"><span>{plan.id}</span><span className="price-desc">{plan.description}</span></div><div className="price-number">{plan.price}<small>{plan.numericPrice > 0 ? "/ month" : "forever"}</small></div><Button variant={plan.id === "GROWTH" ? "coral" : "secondary"} onClick={() => setLocation("/onboarding")} className="full-btn">Start with {plan.id.toLowerCase()}</Button><div className="price-feature-list">{plan.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div></div>)}</div></section>;
+}
+
+function HomeFooter() {
+  const [, setLocation] = useLocation();
+  return <footer className="public-footer"><div className="footer-main"><div><Brand inverse /><p>Commerce, with context.<br />Made for the businesses shaping what’s next.</p></div><div className="footer-links"><div><small>PRODUCT</small><a href="#product">Overview</a><a onClick={() => setLocation("/templates")}>Templates</a><a onClick={() => setLocation("/pricing")}>Pricing</a></div><div><small>COMPANY</small><a href="#why-naijashop">Why NaijaShop</a><a onClick={() => setLocation("/onboarding")}>Assisted setup</a><a href="mailto:hello@naijashop.demo">Contact</a></div><div><small>DEMO</small><a onClick={() => setLocation("/merchant")}>Merchant workspace</a><a onClick={() => setLocation("/store/solemate")}>Customer storefront</a><a onClick={() => setLocation("/admin")}>Super-admin</a></div></div></div><div className="footer-bottom"><span>© 2026 NaijaShop Systems</span><span>Built for Lagos. Ready for everywhere.</span><span>Privacy · Terms</span></div></footer>;
+}
+
+export function PublicSite() {
+  return <div className="public-site"><PublicNav /><main><HomeHero /><LogoStrip /><FeatureBand /><ProductSection /><TemplatesSection /><PricingSection /><section className="cta-band"><div><div className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</div><h2>Build the business<br /><em>you keep imagining.</em></h2></div><Link href="/onboarding" className="btn btn-dark">Start for free <ArrowUpRight size={17} /></Link></section></main><HomeFooter /></div>;
+}
+
+function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Settings", Settings2]] as const }];
+  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
+}
+
+function WorkspaceTopbar({ title, onMobileMenu }: { title: string; onMobileMenu: () => void }) {
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+}
+
+function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
+  return <div className={`metric-card metric-${tone}`}><div className="metric-label"><span>{label}</span><MoreHorizontal size={15} /></div><strong>{value}</strong>{change ? <span className="metric-change"><ArrowUpRight size={12} /> {change}</span> : <span className="metric-note">{note}</span>}</div>;
+}
+
+function SalesChart() {
+  return <div className="panel sales-panel"><div className="panel-heading"><div><small className="eyebrow">THIS MONTH</small><h3>Sales performance</h3></div><button className="select-btn">Last 30 days <ChevronDown size={14} /></button></div><div className="sales-chart"><div className="chart-y"><span>₦1.2m</span><span>₦800k</span><span>₦400k</span><span>₦0</span></div><div className="sales-chart-main"><div className="sales-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none"><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22 V220 H0Z" fill="url(#salesArea)" opacity=".12" /><defs><linearGradient id="salesArea" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg><div className="sales-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div></div></div>;
+}
+
+function OrdersPanel({ orders, onFulfill }: { orders: DemoOrder[]; onFulfill: (id: string) => void }) {
+  return <div className="panel orders-panel"><div className="panel-heading"><div><small className="eyebrow">OPERATIONS</small><h3>Recent orders</h3></div><button className="text-btn">View all <ArrowUpRight size={14} /></button></div><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.slice(0, 4).map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => order.status === "Paid" && onFulfill(order.id)}>{order.status === "Paid" ? <><span className="status-dot" /> Paid · click to process</> : <><span className="status-dot" /> {order.status}</>}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+}
+
+function OverviewView({ onChange }: { onChange: (name: string) => void }) {
+  const [orders, setOrders] = useState(readOrders());
+  const handleFulfill = (id: string) => {
+    const next = orders.map(order => order.id === id ? { ...order, status: "Processing" as const, time: "Just now" } : order);
+    setOrders(next); saveOrders(next);
+  };
+  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">MONDAY, 08 DECEMBER 2026</span><h2>Good morning, Tayo <span>✦</span></h2><p>Here’s the shape of your business today.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={orders} onFulfill={handleFulfill} /></div>;
+}
+
+function ProductsView() {
+  const [products, setProducts] = useState(demoProducts);
+  const [query, setQuery] = useState("");
+  const filtered = products.filter(product => product.name.toLowerCase().includes(query.toLowerCase()) || product.category.toLowerCase().includes(query.toLowerCase()));
+  const addProduct = () => setProducts([...products, { id: `new-${products.length}`, name: "New product draft", category: "Uncategorised", price: 25000, stock: 12, image: "/assets/solemate-sneaker.webp", accent: "#f1ede8", status: "In stock", sku: `SM-NEW-${products.length}` }]);
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div><Button variant="coral" onClick={addProduct}><Plus size={15} /> Add product</Button></div><div className="subview-stats"><div><span>Total products</span><strong>{products.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{products.filter(p => p.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>₦4.7m</strong></div><div><span>Last synced</span><strong>2 mins ago</strong></div></div><div className="toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products" /></div><button className="filter-btn"><Filter size={15} /> Filters</button><button className="filter-btn">All categories <ChevronDown size={14} /></button></div><div className="product-table panel"><div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>{filtered.map(product => <div className="product-row" key={product.id}><div className="product-name-cell"><div className="table-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{product.category}</span></div></div><span className="mono">{product.sku}</span><strong>{formatNaira(product.price)}</strong><span className={product.stock < 10 ? "coral-text" : ""}>{product.stock} units</span><Pill tone={product.status === "Low stock" ? "coral" : "green"}><span className="status-dot" /> {product.status}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+}
+
+function OrdersView() {
+  const [orders, setOrders] = useState(readOrders());
+  const process = (id: string) => { const next = orders.map(o => o.id === id ? { ...o, status: o.status === "Paid" ? "Processing" as const : o.status } : o); setOrders(next); saveOrders(next); };
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary"><Filter size={15} /> Filter orders</Button></div><div className="order-summary-strip"><div><span>All orders</span><strong>{orders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{orders.filter(o => o.status === "Paid").length}</strong></div><div><span>In transit</span><strong>3</strong></div><div><span>Delivered this month</span><strong>106</strong></div></div><div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div></div>;
+}
+
+function BuilderView() {
+  const [template, setTemplate] = useState("Footwear / Atelier");
+  const [instruction, setInstruction] = useState("");
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [applied, setApplied] = useState(false);
+  const suggestions: Record<string, string> = { "Footwear / Atelier": "Make product cards feel more editorial — larger imagery, quieter labels and a warm limestone canvas.", "Clothing / Editorial": "Use a sharper black-and-cream layout with more room for lookbook photography.", "Beauty / Ritual": "Bring in softer spacing, rounded product cards and a calm skincare palette." };
+  return <div className="builder-view"><div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Choose a starting point, then tune the details with your eye — or your words.</p></div><div className="builder-head-actions"><Pill tone="green"><span className="status-dot" /> Published</Pill><Button variant="secondary"><Eye size={15} /> Preview</Button><Button variant="coral" onClick={() => setApplied(true)}><Globe2 size={15} /> Publish changes</Button></div></div><div className="builder-layout"><div className="builder-controls"><div className="control-section"><div className="control-label"><span>STARTING POINT</span><MoreHorizontal size={15} /></div><div className="template-picker">{Object.keys(suggestions).map(name => <button key={name} className={template === name ? "selected" : ""} onClick={() => setTemplate(name)}><div className="picker-thumb"><img src={name.startsWith("Footwear") ? "/assets/solemate-sneaker.webp" : name.startsWith("Beauty") ? "/assets/nuru-skincare.jpeg" : "/assets/loom-editorial.jpg"} alt="" /></div><span>{name}</span>{template === name && <Check size={14} />}</button>)}</div></div><div className="control-section ai-editor"><div className="control-label"><span><WandSparkles size={14} /> ASK NAIJA AI</span><Pill tone="blue">BETA</Pill></div><p>Describe the feeling you want. Naija AI will suggest a direction — you stay in control.</p><textarea value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="e.g. Make my website look more luxurious..." /><Button variant="dark" onClick={() => setSuggestion(instruction || suggestions[template])}><Sparkles size={14} /> Suggest changes</Button>{suggestion && <div className="ai-suggestion"><div className="suggestion-head"><span><Sparkles size={13} /> Suggested direction</span><button onClick={() => setSuggestion(null)}><X size={13} /></button></div><p>{suggestion}</p><div className="suggestion-actions"><Button variant="coral" onClick={() => setApplied(true)}><Check size={13} /> Apply to preview</Button><button onClick={() => setSuggestion(null)}>Not this one</button></div>{applied && <span className="applied-note"><Check size={12} /> Applied to draft preview</span>}</div>}</div><div className="control-section brand-control"><div className="control-label"><span>BRAND SYSTEM</span><MoreHorizontal size={15} /></div><div className="color-row"><i style={{ background: "#292823" }} /><i style={{ background: "#f05d45" }} /><i style={{ background: "#efe7db" }} /><i style={{ background: "#dfe9e2" }} /><button><Plus size={14} /></button><span>Palette</span></div><div className="font-row"><span>Type system</span><strong>Manrope + DM Serif</strong><ChevronDown size={14} /></div></div></div><div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Live preview</span><button className="preview-open"><ExternalLink size={14} /> Open storefront</button></div><div className="store-preview"><div className="store-preview-nav"><strong>SOLE<span>MATE</span></strong><div><span>New arrivals</span><span>Footwear</span><span>Stories</span></div><div><Search size={14} /><ShoppingBag size={14} /></div></div><div className="store-hero-preview"><div><small>THE EVERYDAY EDIT / 2026</small><h3>Move like<br /><em>you mean it.</em></h3><p>Thoughtfully made footwear for full days and the in-between.</p><button>Shop the edit <ArrowUpRight size={14} /></button></div><div className="preview-hero-image"><img src="/assets/solemate-sneaker.webp" alt="SoleMate footwear" /></div></div><div className="preview-products"><div className="preview-section-title"><span>THE LATEST DROP</span><a>View all <ArrowUpRight size={13} /></a></div><div className="preview-product-grid">{demoProducts.slice(0, 3).map(product => <div key={product.id}><div className="preview-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><span>{product.category}</span><strong>{product.name}</strong><small>{formatNaira(product.price)}</small></div>)}</div></div></div></div></div></div>;
+}
+
+function MonitorIcon() { return <span className="monitor-icon" />; }
+function PhoneIcon() { return <span className="phone-icon" />; }
+
+function AssistantView() {
+  const [question, setQuestion] = useState("");
+  const [messages, setMessages] = useState([{ role: "assistant", text: "Morning, Tayo. I’m across SoleMate’s products, orders and policies. What would you like to know?" }]);
+  const ask = (text = question) => { if (!text.trim()) return; setMessages([...messages, { role: "user", text }, { role: "assistant", text: askAssistant(text) }]); setQuestion(""); };
+  const prompts = ["How much did I sell today?", "Which products are running low?", "Show my best-selling products.", "Write a promotional message"];
+  return <div className="assistant-view"><div className="subview-head"><div><span className="eyebrow">NAIJA AI</span><h2>Your business, in plain English.</h2><p>Answers are grounded in your records. Actions always wait for your say-so.</p></div><Pill tone="blue"><Sparkles size={12} /> Business context on</Pill></div><div className="assistant-layout"><div className="assistant-chat panel"><div className="chat-head"><div className="ai-avatar"><Sparkles size={16} /></div><div><strong>Naija AI</strong><span>Grounded in SoleMate · Updated 2 mins ago</span></div><span className="chat-live"><i /> Ready</span></div><div className="chat-messages">{messages.map((message, i) => <div key={i} className={`message ${message.role}`}><div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "TO"}</div><div><p>{message.text}</p>{message.role === "assistant" && i > 0 && <span className="source-tag"><FileText size={11} /> Based on orders & inventory</span>}</div></div>)}</div><div className="quick-prompts">{prompts.map(prompt => <button key={prompt} onClick={() => ask(prompt)}>{prompt}</button>)}</div><form className="chat-input" onSubmit={e => { e.preventDefault(); ask(); }}><input value={question} onChange={e => setQuestion(e.target.value)} placeholder="Ask about your business..." /><button type="submit"><Send size={16} /></button></form><small className="chat-disclaimer"><LockKeyhole size={11} /> Naija AI can suggest actions. You approve before anything changes.</small></div><div className="assistant-side"><div className="panel context-panel"><div className="panel-heading"><div><small className="eyebrow">BUSINESS CONTEXT</small><h3>What I can see</h3></div><Settings2 size={15} /></div>{["Products & inventory", "Orders & revenue", "Delivery policy", "Business profile"].map((item, i) => <div className="context-row" key={item}><span className={`context-icon c-${i}`}><Check size={13} /></span><span>{item}</span><ChevronRight size={14} /></div>)}</div><div className="panel action-panel"><Sparkles size={18} className="coral-icon" /><h3>Need a nudge?</h3><p>I can draft a restock list or a customer message. You’ll review it before it goes anywhere.</p><Button variant="secondary" onClick={() => ask("Write a promotional message")}>Try a safe action <ArrowUpRight size={14} /></Button></div></div></div></div>;
+}
+
+function WhatsAppView() {
+  const [human, setHuman] = useState(false);
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONVERSATIONS</span><h2>WhatsApp, without the guesswork.</h2><p>Official Cloud API architecture, with a safe simulation for your demo.</p></div><Button variant="secondary"><Settings2 size={15} /> Configure</Button></div><div className="integration-banner"><div className="integration-icon"><MessageCircle size={19} /></div><div><strong>Simulation mode</strong><p>Connect a WhatsApp Business phone number to move from demo conversations to live Cloud API messages.</p></div><Pill tone="coral">SIMULATED</Pill><Button variant="dark">Connect account <ArrowUpRight size={14} /></Button></div><div className="whatsapp-layout"><div className="panel inbox-panel"><div className="inbox-head"><div><small className="eyebrow">INBOX</small><h3>Customer conversations <span>2</span></h3></div><button className="filter-btn"><Filter size={14} /> Filter</button></div><div className="conversation-list"><button className="conversation active"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><p>Is the Atlas Runner available in size 41?</p><small>2 min ago · Product enquiry</small></div><span className="unread-dot" /></button><button className="conversation"><div className="conversation-avatar sage">FA</div><div><strong>Femi Adebayo</strong><p>How long to deliver to Yaba?</p><small>48 min ago · Delivery enquiry</small></div></button><button className="conversation"><div className="conversation-avatar sand">CN</div><div><strong>Chioma Nwosu</strong><p>Thanks, received my order!</p><small>Yesterday · Order status</small></div></button></div></div><div className="panel conversation-panel"><div className="conversation-head"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><span>Customer since Aug 2026 · WhatsApp simulation</span></div><button className="human-toggle" onClick={() => setHuman(!human)}>{human ? <><Check size={14} /> Human mode on</> : <>Hand over <ArrowUpRight size={13} /></>}</button></div><div className="conversation-messages"><div className="wa-message customer">Hi! Is the Atlas Runner available in size 41?<small>10:12</small></div><div className="wa-message bot">Hi Adaeze — yes, the Atlas Runner in Onyx is available in size 41. It’s ₦68,500 and ready to ship from Lagos.<small>10:12 · Naija AI</small></div><div className="wa-message customer">Perfect. How much is delivery to Lekki?<small>10:13</small></div><div className="wa-message bot">Delivery to Lekki is ₦2,500 and usually arrives in 1–2 business days. Want me to create an order link?<small>10:13 · Naija AI</small></div></div><div className="conversation-compose"><input placeholder={human ? "Reply as Tayo..." : "Simulation reply..."} /><button><Send size={15} /></button></div></div><div className="panel usage-panel"><div className="panel-heading"><div><small className="eyebrow">USAGE</small><h3>December allowance</h3></div><MoreHorizontal size={15} /></div><div className="usage-number"><strong>142</strong><span>/ 500 messages</span></div><div className="usage-bar"><i style={{ width: "28%" }} /></div><div className="usage-row"><span>AI replies</span><strong>118</strong></div><div className="usage-row"><span>Human handovers</span><strong>24</strong></div><div className="usage-row"><span>Est. cost</span><strong>₦6,840</strong></div><small className="usage-note">Allowance and cost are simulated until a live account is connected.</small></div></div></div>;
+}
+
+function BillingView() {
+  const [current, setCurrent] = useState<PlanId>(readPlan());
+  const [showPlans, setShowPlans] = useState(false);
+  const changePlan = (plan: PlanId) => { setCurrent(plan); savePlan(plan); setShowPlans(false); };
+  return <div className="subview billing-view"><div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan, usage and paid add-ons — in one place.</p></div><Pill tone="green"><span className="status-dot" /> Active</Pill></div><div className="billing-layout"><div className="panel current-plan-card"><div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current}</h3><p>{plans.find(p => p.id === current)?.description}</p></div><div className="plan-price">{plans.find(p => p.id === current)?.price}<small>/ month</small></div></div><div className="plan-progress"><div><span>Product limit</span><strong>{current === "FREE" ? "12 / 15" : current === "GROWTH" ? "86 / 250" : "86 / ∞"}</strong></div><div className="usage-bar"><i style={{ width: current === "FREE" ? "80%" : current === "GROWTH" ? "34%" : "14%" }} /></div></div><div className="plan-features">{plans.find(p => p.id === current)?.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div><Button variant="coral" onClick={() => setShowPlans(!showPlans)}>{showPlans ? "Close plan selector" : "Change plan"} <ChevronDown size={15} /></Button></div><div className="panel invoice-panel"><div className="panel-heading"><div><small className="eyebrow">BILLING HISTORY</small><h3>Recent invoices</h3></div><button className="text-btn">See all <ArrowUpRight size={13} /></button></div>{["Dec 01, 2026", "Nov 01, 2026", "Oct 01, 2026"].map((date, i) => <div className="invoice-row" key={date}><div className="invoice-icon"><ReceiptText size={15} /></div><div><strong>{current} plan</strong><span>{date}</span></div><strong>{plans.find(p => p.id === current)?.price}</strong><Pill tone="green">Paid</Pill><button><ExternalLink size={14} /></button></div>)}</div></div>{showPlans && <div className="plan-selector">{plans.map(plan => <button key={plan.id} className={plan.id === current ? "selected" : ""} onClick={() => changePlan(plan.id)}><div><span>{plan.id}</span><strong>{plan.price}<small>/mo</small></strong></div><p>{plan.description}</p>{plan.id === current ? <Pill tone="green">Current plan</Pill> : <ChevronRight size={16} />}</button>)}</div>}</div>;
+}
+
+function MerchantWorkspace() {
+  const [active, setActive] = useState("Overview");
+  const [mobileRail, setMobileRail] = useState(false);
+  const views: Record<string, React.ReactNode> = { Overview: <OverviewView onChange={setActive} />, Storefront: <BuilderView />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Billing: <BillingView />, Settings: <SettingsView /> };
+  return <div className="workspace-shell"><div className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} /> }<div className="workspace-main"><WorkspaceTopbar title={active} onMobileMenu={() => setMobileRail(true)} /><main className="workspace-content">{views[active]}</main></div></div>;
+}
+
+function CustomersView() {
+  const customers = [{ name: "Adaeze Okafor", email: "adaeze@hey.com", orders: 4, spent: "₦284,500", tag: "Repeat buyer", avatar: "AO" }, { name: "Femi Adebayo", email: "femi@studio.ng", orders: 2, spent: "₦96,000", tag: "WhatsApp", avatar: "FA" }, { name: "Tomiwa Bello", email: "tomiwa@bello.co", orders: 7, spent: "₦412,700", tag: "VIP", avatar: "TB" }, { name: "Chioma Nwosu", email: "chioma@gmail.com", orders: 1, spent: "₦9,500", tag: "New", avatar: "CN" }];
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">RELATIONSHIPS</span><h2>Customers</h2><p>See who is coming back — and who needs a nudge.</p></div><Button variant="secondary"><Plus size={15} /> Add customer</Button></div><div className="subview-stats"><div><span>Total customers</span><strong>864</strong></div><div><span>Repeat rate</span><strong className="green-text">42.8%</strong></div><div><span>Avg. lifetime value</span><strong>₦82,400</strong></div><div><span>New this month</span><strong>126</strong></div></div><div className="panel customer-table"><div className="customer-row table-head"><span>CUSTOMER</span><span>ORDERS</span><span>SPENT</span><span>SEGMENT</span><span /></div>{customers.map(customer => <div className="customer-row" key={customer.email}><div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div><span>{customer.orders}</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : customer.tag === "Repeat buyer" ? "green" : "neutral"}>{customer.tag}</Pill><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+}
+
+function AnalyticsView() {
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Actual recorded revenue stays separate from estimates.</p></div><button className="select-btn">01 Dec — 31 Dec 2026 <ChevronDown size={14} /></button></div><div className="metrics-grid analytics-metrics"><MetricCard label="Recorded revenue" value="₦1.18m" change="18.4%" tone="coral" /><MetricCard label="Est. gross profit" value="₦432k" note="36.6% margin" /><MetricCard label="Products sold" value="326" change="24.6%" tone="green" /><MetricCard label="Repeat purchase rate" value="42.8%" change="5.2%" /></div><div className="analytics-grid"><SalesChart /><div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>{demoProducts.map((product, i) => <div className="best-row" key={product.id}><span className="rank">0{i + 1}</span><div className="best-image"><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{[34, 21, 16, 9][i]} units sold</span></div><strong>{formatNaira(product.price * [34, 21, 16, 9][i])}</strong></div>)}</div></div></div>;
+}
+
+function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
+
+function Storefront() {
+  const [, setLocation] = useLocation();
+  const [cart, setCart] = useState<Product[]>([]);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [ordered, setOrdered] = useState(false);
+  const total = cart.reduce((sum, item) => sum + item.price, 0);
+  const checkout = () => { addDemoOrder("New storefront customer", cart[0] || demoProducts[0]); setOrdered(true); setCart([]); };
+  return <div className="storefront-page"><div className="storefront-topline"><span>Free Lagos delivery on orders over ₦100,000</span><span>Demo storefront · Simulated checkout</span></div><header className="storefront-nav"><button className="store-brand" onClick={() => setLocation("/store/solemate")}><span>SOLE</span>MATE <small>STUDIO</small></button><nav><a>New arrivals</a><a>Footwear</a><a>Journal</a><a>About</a></nav><div className="store-nav-actions"><Search size={17} /><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.length}</span></button><button className="store-menu"><Menu size={18} /></button></div></header><main><section className="storefront-hero"><div className="storefront-hero-copy"><small>THE EVERYDAY EDIT / 2026</small><h1>Move like<br /><em>you mean it.</em></h1><p>Thoughtfully made footwear for full days, long nights and everything in between.</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Shop the edit <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Made to move</span><span><Zap size={14} /> Lagos dispatch</span></div></div><div className="storefront-hero-art"><div className="hero-art-label"><span>01</span><small>THE ATLAS<br />RUNNER</small></div><img src="/assets/solemate-sneaker.webp" alt="Atlas Runner shoe" /><div className="hero-art-circle">EST.<br /><strong>2019</strong></div></div></section><section id="store-products" className="store-products"><div className="store-section-head"><div><small>CURATED FOR THE EVERYDAY</small><h2>Find your next pair.</h2></div><a>View all footwear <ArrowUpRight size={14} /></a></div><div className="store-product-grid">{demoProducts.map(product => <article className="store-product-card" key={product.id}><button className="store-product-image" style={{ background: product.accent }} onClick={() => setCart([...cart, product])}><img src={product.image} alt={product.name} /><span className="quick-add">Add to bag <Plus size={14} /></span></button><div className="store-product-copy"><div><small>{product.category}</small><h3>{product.name}</h3></div><strong>{formatNaira(product.price)}</strong></div><span className="store-stock">{product.stock < 10 ? "Few left" : "In stock"}</span></article>)}</div></section><section className="store-story"><div><small>WHY SOLEMATE</small><h2>Less noise.<br /><em>More movement.</em></h2><p>We make the pairs you reach for without thinking — considered silhouettes, honest materials and a little more joy in every step.</p><a>Read our story <ArrowUpRight size={14} /></a></div><div className="story-image"><img src="/assets/loom-editorial.jpg" alt="SoleMate editorial" /></div></section></main><footer className="store-footer"><strong>SOLE<span>MATE</span></strong><span>Thoughtfully made in Lagos.</span><span>Instagram · WhatsApp · hello@solemate.demo</span></footer>{checkoutOpen && <div className="checkout-overlay" onClick={() => setCheckoutOpen(false)}><div className="checkout-drawer" onClick={e => e.stopPropagation()}><button className="drawer-close" onClick={() => setCheckoutOpen(false)}><X size={17} /></button>{ordered ? <div className="order-success"><div className="success-mark"><Check size={24} /></div><small>DEMO ORDER CREATED</small><h2>You're all set.</h2><p>Your order is saved to the SoleMate merchant workspace as a simulated storefront purchase.</p><strong>Order NS-{1050 + readOrders().length - 1}</strong><Button variant="coral" onClick={() => setLocation("/merchant")}>View in merchant workspace <ArrowUpRight size={15} /></Button></div> : <><small className="eyebrow">YOUR BAG</small><h2>{cart.length ? `${cart.length} item${cart.length > 1 ? "s" : ""}` : "Your bag is empty"}</h2>{cart.length ? <><div className="cart-lines">{cart.map((item, i) => <div className="cart-line" key={`${item.id}-${i}`}><div className="cart-thumb"><img src={item.image} alt="" /></div><div><strong>{item.name}</strong><span>Size 41 · Onyx</span></div><strong>{formatNaira(item.price)}</strong></div>)}</div><div className="cart-total"><span>Total</span><strong>{formatNaira(total)}</strong></div><Button variant="dark" onClick={checkout} className="full-btn">Test checkout <ArrowUpRight size={16} /></Button><small className="simulation-note"><CreditCard size={12} /> Simulated payment · no real charge</small></> : <div className="empty-bag"><ShoppingBag size={28} /><p>Pick a pair from the collection to get started.</p><Button variant="secondary" onClick={() => setCheckoutOpen(false)}>Continue shopping</Button></div>}</>}</div></div>}</div>;
+}
+
+function Onboarding() {
+  const [, setLocation] = useLocation();
+  const [path, setPath] = useState<"self" | "assisted">("self");
+  const [submitted, setSubmitted] = useState(false);
+  return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header><main className="onboarding-main">{submitted ? <div className="onboarding-success"><div className="success-mark"><Check size={26} /></div><span className="eyebrow">YOU’RE ON YOUR WAY</span><h1>Let’s make your<br /><em>next chapter live.</em></h1><p>Your workspace is ready to explore. We’ve loaded a SoleMate demo so you can see the full product before connecting your own business.</p><Button variant="coral" onClick={() => setLocation("/merchant")}>Open my workspace <ArrowUpRight size={16} /></Button></div> : <><div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Choose your<br /><em>starting line.</em></h1><p>Start hands-on in minutes, or let our team build the first version with you.</p></div><div className="path-grid"><button className={`path-card ${path === "self" ? "selected" : ""}`} onClick={() => setPath("self")}><div className="path-card-icon"><WandSparkles size={21} /></div><div className="path-card-top"><span>01 / SELF-SERVICE</span>{path === "self" && <Check size={17} />}</div><h3>Build it yourself</h3><p>Choose a template, add your products and publish a store you’re proud of.</p><span className="path-time"><Clock3 size={14} /> Go live today</span></button><button className={`path-card ${path === "assisted" ? "selected" : ""}`} onClick={() => setPath("assisted")}><div className="path-card-icon assisted"><Headphones size={21} /></div><div className="path-card-top"><span>02 / ASSISTED SETUP</span>{path === "assisted" && <Check size={17} />}</div><h3>Build it with us</h3><p>Our team configures your store, uploads your catalogue and gets your payments ready.</p><span className="path-time"><WalletCards size={14} /> From ₦75,000</span></button></div><div className="onboarding-form"><div className="form-line"><label>What should we call your business?<input placeholder="e.g. SoleMate" /></label><label>What do you sell?<select defaultValue="footwear"><option value="footwear">Footwear & fashion</option><option>Beauty & skincare</option><option>Food & groceries</option><option>Services</option><option>Other retail</option></select></label></div><label>Your email address<input type="email" placeholder="you@yourbusiness.ng" /></label><div className="form-actions"><button className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button><Button variant="coral" onClick={() => setSubmitted(true)}>{path === "assisted" ? "Request assisted setup" : "Create my workspace"} <ArrowUpRight size={16} /></Button></div></div></>}</main></div>;
+}
+
+function AdminDashboard() {
+  const [active, setActive] = useState("Overview");
+  const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", FileText]] as const;
+  return <div className="admin-shell"><aside className="admin-rail"><Brand inverse /><div className="admin-label">PLATFORM CONTROL</div>{adminNav.map(([label, Icon]) => <button key={label} onClick={() => setActive(label)} className={active === label ? "active" : ""}><Icon size={16} />{label}</button>)}<div className="admin-rail-bottom"><Pill tone="green"><span className="status-dot" /> All systems normal</Pill><Link href="/">Exit admin <ArrowUpRight size={13} /></Link></div></aside><main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header><div className="admin-content">{active === "Plans" ? <AdminPlans /> : <><div className="admin-welcome"><div><span className="eyebrow">PLATFORM PULSE</span><h2>Good morning, admin.</h2><p>Here’s the shape of NaijaShop today.</p></div><Button variant="coral"><Plus size={15} /> New announcement</Button></div><div className="admin-metrics"><MetricCard label="Registered businesses" value="1,248" change="8.4% this month" tone="coral" /><MetricCard label="Active subscriptions" value="786" change="14.2% this month" tone="green" /><MetricCard label="Monthly recurring revenue" value="₦18.4m" change="11.6% this month" /><MetricCard label="AI messages this month" value="42.8k" note="78% within allowance" /></div><div className="admin-grid"><div className="panel tenant-panel"><div className="panel-heading"><div><small className="eyebrow">TENANTS</small><h3>Latest businesses</h3></div><button className="text-btn">View all <ArrowUpRight size={13} /></button></div>{[{ name: "SoleMate", owner: "Tayo Oladimeji", plan: "GROWTH", status: "Healthy" }, { name: "Nuru Skin", owner: "Mariam Yusuf", plan: "STARTER", status: "Healthy" }, { name: "Loom & Line", owner: "Kunle Adebayo", plan: "PRO", status: "Setup" }, { name: "Baba's Pantry", owner: "Babatunde O.", plan: "FREE", status: "Trial" }].map(tenant => <div className="tenant-row" key={tenant.name}><div className="tenant-avatar">{tenant.name.slice(0, 2).toUpperCase()}</div><div><strong>{tenant.name}</strong><span>{tenant.owner}</span></div><Pill tone={tenant.plan === "PRO" ? "coral" : "neutral"}>{tenant.plan}</Pill><span className={`tenant-status ${tenant.status.toLowerCase()}`}><i /> {tenant.status}</span><MoreHorizontal size={16} /></div>)}</div><div className="panel cost-panel"><div className="panel-heading"><div><small className="eyebrow">PLATFORM COSTS</small><h3>December to date</h3></div><MoreHorizontal size={15} /></div><div className="cost-total">₦2.84m <span>total cost</span></div><div className="cost-bar"><i style={{ width: "48%" }} /><i style={{ width: "28%" }} /><i style={{ width: "16%" }} /><i style={{ width: "8%" }} /></div><div className="cost-legend"><span><i className="c1" /> AI inference <strong>₦1.36m</strong></span><span><i className="c2" /> WhatsApp <strong>₦794k</strong></span><span><i className="c3" /> Storage <strong>₦454k</strong></span><span><i className="c4" /> Other <strong>₦227k</strong></span></div><div className="cost-note"><ShieldCheck size={13} /> 82% of usage within funded allowances</div></div></div></>}</div></main></div>;
+}
+
+function AdminPlans() {
+  const [selected, setSelected] = useState<PlanId>("GROWTH");
+  return <div className="admin-plans"><div className="admin-welcome"><div><span className="eyebrow">ENTITLEMENT CONTROL</span><h2>Plans that flex with the business.</h2><p>Edit pricing, limits and feature access without touching page code.</p></div><Button variant="coral"><Plus size={15} /> Create plan</Button></div><div className="admin-plan-layout"><div className="admin-plan-list">{plans.map(plan => <button key={plan.id} className={selected === plan.id ? "selected" : ""} onClick={() => setSelected(plan.id)}><span>{plan.id}</span><strong>{plan.price}<small>/ mo</small></strong><span>{plan.limit}</span><ChevronRight size={15} /></button>)}</div><div className="panel plan-editor"><div className="panel-heading"><div><small className="eyebrow">EDITING PLAN</small><h3>{selected}</h3></div><Pill tone="green"><Check size={12} /> Published</Pill></div><label>Display price<input defaultValue={plans.find(p => p.id === selected)?.price} /></label><label>Product limit<input defaultValue={plans.find(p => p.id === selected)?.limit} /></label><div className="feature-toggle-list"><span>FEATURE ACCESS</span>{["Advanced analytics", "Custom domains", "WhatsApp AI", "Staff management", "Priority support"].map((item, i) => <div key={item}><span>{item}</span><i className={`toggle ${i < (selected === "FREE" ? 0 : selected === "STARTER" ? 1 : selected === "GROWTH" ? 3 : 5) ? "on" : ""}`} /></div>)}</div><Button variant="coral"><Check size={14} /> Save plan changes</Button></div></div></div>;
+}
+
+export default function Home() {
+  const [path] = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [path]);
+  if (path.startsWith("/merchant")) return <MerchantWorkspace />;
+  if (path.startsWith("/store/")) return <Storefront />;
+  if (path.startsWith("/onboarding")) return <Onboarding />;
+  if (path.startsWith("/admin")) return <AdminDashboard />;
+  if (path.startsWith("/pricing")) return <div className="standalone-public"><PublicNav /><PricingSection /><HomeFooter /></div>;
+  if (path.startsWith("/templates")) return <div className="standalone-public"><PublicNav /><TemplatesSection /><HomeFooter /></div>;
+  return <PublicSite />;
 }

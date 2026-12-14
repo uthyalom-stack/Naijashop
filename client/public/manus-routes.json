@@ -1,0 +1,1 @@
+{"routes":[{"path":"/","title":"NaijaShop home"},{"path":"/merchant","title":"Merchant workspace"},{"path":"/store/:slug","title":"Customer storefront"},{"path":"/onboarding","title":"Business onboarding"},{"path":"/admin","title":"Super-admin dashboard"},{"path":"/pricing","title":"Pricing"},{"path":"/templates","title":"Templates"},{"path":"/404","title":"Not found"}]}
