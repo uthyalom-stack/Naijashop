@@ -24,7 +24,8 @@ beforeEach(() => {
   vi.stubEnv("R2_ACCOUNT_ID", "test-account");
   vi.stubEnv("R2_ACCESS_KEY_ID", "test-access");
   vi.stubEnv("R2_SECRET_ACCESS_KEY", "test-secret");
-  vi.stubEnv("R2_BUCKET", "naijashop-test");
+  vi.stubEnv("R2_PUBLIC_BUCKET", "naijashop-public-test");
+  vi.stubEnv("R2_PRIVATE_BUCKET", "naijashop-private-test");
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://cdn.example");
   s3Send.mockReset().mockResolvedValue({});
   signedUrl.mockReset().mockImplementation(async (_client: unknown, _command: unknown, options: { expiresIn: number }) => "https://cdn.example/private/object?Expires=" + options.expiresIn);
