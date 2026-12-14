@@ -455,3 +455,14 @@ img { display: block; max-width: 100%; }
 .storefront-page .store-contact-strip { background:var(--store-accent,#1e3a32); }
 .storefront-page .store-footer strong { color:var(--store-accent,#25241f); }
 .storefront-page .store-product-image .quick-add { background:var(--store-accent,#25241f); }
+
+/* The merchant's selected type system applies across the complete public page. */
+.storefront-page[data-font="serif"] h1,
+.storefront-page[data-font="serif"] h2,
+.storefront-page[data-font="serif"] h3 { font-family:Georgia,serif; }
+.storefront-page[data-font="sans"] h1,
+.storefront-page[data-font="sans"] h2,
+.storefront-page[data-font="sans"] h3 { font-family:Arial,sans-serif; letter-spacing:-.035em; }
+.storefront-page[data-font="display"] h1,
+.storefront-page[data-font="display"] h2,
+.storefront-page[data-font="display"] h3 { font-family:"Arial Black",Arial,sans-serif; letter-spacing:-.06em; }
