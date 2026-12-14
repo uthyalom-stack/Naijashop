@@ -38,9 +38,9 @@ pnpm db:push     # Generate and apply schema changes when configured
 
 ## Architecture
 
-The project is a TypeScript modular monolith. The client uses React 19, Vite, Tailwind CSS, Wouter, Lucide React and chart surfaces. The server uses Express with tRPC and the project’s Drizzle/database starter. `client/public` contains Vite-served public assets. `client/public/manus-routes.json` is the user-facing route manifest, and `/api/health` is the deployment health endpoint.
+The project is a TypeScript modular monolith. The client uses React 19, Vite, Tailwind CSS, Wouter, Lucide React and chart surfaces. The server uses Express with tRPC and Drizzle ORM. The pilot database target is PostgreSQL; the Manus-exported MySQL adapter is being retired. Cloudflare R2 is the media-storage target. `client/public` contains Vite-served public assets. `client/public/manus-routes.json` is the user-facing route manifest, and `/api/health` is the deployment health endpoint.
 
-The current Preview keeps the walkthrough immediately usable with seeded records and localStorage persistence for demo orders, preferences and selections. The production seams are documented in `requirements.md` and `architecture.md`: tenant-scoped database tables, secure authentication, RBAC, migrations, audit logs, background jobs, webhook verification, rate limiting, media storage, custom domains, and provider credentials.
+The current Preview keeps the walkthrough immediately usable with seeded records and localStorage persistence for demo orders, preferences and selections. The intended pilot deployment is Docker Compose on one VPS, with PostgreSQL and Caddy, fronted by Cloudflare DNS/proxy/SSL and using R2 for media and off-server backups. See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) and `docs/architecture/0001-pilot-hosting-database-cloudflare.md`. The current Manus OAuth dependency still needs replacement before independent production deployment.
 
 ## Industry operations
 
