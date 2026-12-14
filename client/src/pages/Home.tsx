@@ -56,8 +56,6 @@ import {
   readIndustry,
   readOrders,
   saveIndustry,
-  saveTemplate,
-  readTemplate,
   saveOrders,
   type DemoOrder,
   type Product,
@@ -185,34 +183,33 @@ function ProductSection() {
   return <section id="product" className="product-section"><div className="product-copy"><div className="eyebrow"><span className="pulse-dot" /> THE DAILY VIEW</div><h2>See the signal<br />in the noise.</h2><p>Every important number, one clear view. No more stitching together WhatsApp, bank alerts and spreadsheets to figure out how the day is going.</p><div className="product-list"><div className="product-list-item active"><span>01</span><div><strong>Know your numbers</strong><p>Actual revenue, not vanity metrics.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>02</span><div><strong>Move faster</strong><p>Turn low stock into a next action.</p></div><ChevronRight size={16} /></div><div className="product-list-item"><span>03</span><div><strong>Stay in the loop</strong><p>Orders, people and payments in one place.</p></div><ChevronRight size={16} /></div></div><Button variant="dark" onClick={() => setLocation("/merchant")}>Open the workspace <ArrowUpRight size={16} /></Button></div><div className="product-visual"><div className="visual-sticker">LIVE<br /><span>01</span></div><div className="visual-card main-visual-card"><div className="visual-card-head"><span>Revenue</span><small>DEC 01 — 31, 2026</small></div><strong>₦1,181,000</strong><span className="visual-growth"><ArrowUpRight size={13} /> 18.4% vs last month</span><div className="large-chart"><div className="chart-grid-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 520 180" preserveAspectRatio="none"><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,155 C35,148 50,145 78,154 S118,114 150,128 S190,103 215,118 S245,90 279,107 S315,80 343,91 S380,115 411,80 S456,57 477,68 S502,46 520,30 V180 H0Z" fill="url(#area)" opacity=".16" /><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg></div><div className="visual-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div><div className="visual-float float-orders"><div className="float-icon green"><ShoppingBag size={15} /></div><div><small>Orders today</small><strong>24 <span>+12%</span></strong></div></div><div className="visual-float float-ai"><div className="float-icon coral"><Sparkles size={15} /></div><div><small>Naija AI says</small><strong>Restock Atlas Runner</strong></div></div></div></section>;
 }
 
-function TemplateSitePreview({ template, compact = false, mobile = false, businessName, headline, subtitle }: { template: (typeof industryTemplates)[number]; compact?: boolean; mobile?: boolean; businessName?: string; headline?: string; subtitle?: string }) {
+function TemplateSitePreview({ template, compact = false, mobile = false, businessName, headline, subtitle, config }: { template: (typeof industryTemplates)[number]; compact?: boolean; mobile?: boolean; businessName?: string; headline?: string; subtitle?: string; config?: StorefrontDraft }) {
   const design = template.design;
   const [ink, paper, accent, surface] = design.palette;
   const brand = businessName || template.industryName.split(/[&,]/)[0].trim();
-  const title = headline || (design.composition === "menu" ? "Good food. Good company." : design.composition === "booking" ? "Make time for yourself." : design.composition === "listing" ? "Find a place to call yours." : design.composition === "portfolio" ? "Ideas made tangible." : design.composition === "editorial" ? "Stories worth staying for." : design.composition === "catalogue" ? "Find your next favourite." : "A better way to do business.");
-  const action = design.composition === "booking" ? "Book an appointment" : design.composition === "listing" ? "Explore listings" : design.composition === "portfolio" ? "View selected work" : design.composition === "menu" ? "Explore the menu" : design.composition === "editorial" ? "Read the latest" : "Explore collection";
+  const title = headline || config?.heroTitle || (design.composition === "menu" ? "Good food. Good company." : design.composition === "booking" ? "Make time for yourself." : design.composition === "listing" ? "Find a place to call yours." : design.composition === "portfolio" ? "Ideas made tangible." : design.composition === "editorial" ? "Stories worth staying for." : design.composition === "catalogue" ? "Find your next favourite." : "A better way to do business.");
+  const action = config?.ctaLabel || (design.composition === "booking" ? "Book an appointment" : design.composition === "listing" ? "Explore listings" : design.composition === "portfolio" ? "View selected work" : design.composition === "menu" ? "Explore the menu" : design.composition === "editorial" ? "Read the latest" : "Explore collection");
   const sectionTitle = design.composition === "booking" ? "Our services" : design.composition === "portfolio" ? "Selected projects" : design.composition === "menu" ? "From our kitchen" : design.composition === "listing" ? "Featured spaces" : design.composition === "editorial" ? "The latest stories" : "Explore the collection";
   return (
-    <div className={"template-site-preview " + (compact ? "is-compact " : "") + (mobile ? "is-mobile " : "") + "composition-" + design.composition} style={{ background: surface, color: ink, fontFamily: design.font === "serif" ? "Georgia, serif" : design.font === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" }}>
-      <div className="site-preview-topline" style={{ background: ink, color: paper }}>LAGOS · MADE FOR WHAT'S NEXT <span>ENQUIRIES OPEN</span></div>
+    <div className={"template-site-preview " + (compact ? "is-compact " : "") + (mobile ? "is-mobile " : "") + "composition-" + design.composition} style={{ background: surface, color: ink, fontFamily: config?.fontFamily === "serif" || (!config && design.font === "serif") ? "Georgia, serif" : config?.fontFamily === "display" || (!config && design.font === "display") ? "Arial Black, sans-serif" : "Arial, sans-serif", "--store-primary": config?.primaryColor ?? accent, "--store-accent": config?.accentColor ?? ink } as React.CSSProperties}>
+      {config?.showAnnouncement !== false && <div className="site-preview-topline" style={{ background: ink, color: paper }}>{config?.announcement || "LAGOS · MADE FOR WHAT'S NEXT"} <span>ENQUIRIES OPEN</span></div>}
       <header className="site-preview-nav" style={{ borderColor: ink + "22" }}>
-        <strong>{brand.toUpperCase()}<i style={{ background: accent }} /></strong>
-        <nav><span>Discover</span><span>About</span><span>Contact</span></nav>
+        <strong>{config?.logoUrl ? <img src={config.logoUrl} alt={brand} /> : brand.toUpperCase()}<i style={{ background: accent }} /></strong>
+        <nav><span>Discover</span>{config?.showAbout !== false && <span>About</span>}{config?.showContact !== false && <span>Contact</span>}</nav>
         <b style={{ background: ink, color: paper }}>{design.composition === "catalogue" ? "BAG (0)" : "GET IN TOUCH"}</b>
       </header>
-      <section className={"site-preview-hero hero-" + design.hero} style={{ background: design.hero === "editorial" || design.hero === "banner" ? ink : paper, color: design.hero === "editorial" || design.hero === "banner" ? surface : ink }}>
+      <section className={"site-preview-hero hero-" + design.hero} data-hero-layout={config?.heroLayout ?? "split"} style={{ background: design.hero === "editorial" || design.hero === "banner" ? ink : paper, color: design.hero === "editorial" || design.hero === "banner" ? surface : ink }}>
         <div className="site-preview-copy">
-          <small style={{ color: accent }}>{template.industryName.toUpperCase()} · EST. 2020</small>
+          <small style={{ color: config?.primaryColor ?? accent }}>{template.industryName.toUpperCase()}</small>
           <h3>{title}</h3>
           <p>{subtitle || "Thoughtfully made, carefully selected and ready when you are. Discover the details that make the difference."}</p>
-          <span style={{ background: accent, color: ink }}>{action} ↗</span>
+          <span style={{ background: config?.primaryColor ?? accent, color: ink }}>{action} ↗</span>
         </div>
         <div className={"site-preview-art art-" + design.composition} style={{ background: "linear-gradient(140deg, " + paper + ", " + accent + " 56%, " + ink + ")" }}>
-          <div className="art-orbit" style={{ borderColor: surface + "88" }} />
-          <div className="art-product" style={{ background: surface, color: ink }}><b>N° 01</b><span>FEATURED</span></div>
+          {config?.heroImageUrl ? <img src={config.heroImageUrl} alt={brand + " hero"} /> : <><div className="art-orbit" style={{ borderColor: surface + "88" }} /><div className="art-product" style={{ background: surface, color: ink }}><b>N° 01</b><span>FEATURED</span></div></>}
         </div>
       </section>
-      <section className={"site-preview-content content-" + design.composition}>
+      {config?.showProducts !== false && <section className={"site-preview-content content-" + design.composition}>
         <div className="site-preview-section-heading"><small style={{ color: accent }}>CURATED FOR YOU</small><strong>{sectionTitle}</strong></div>
         <div className="site-preview-cards">
           {Array.from({ length: design.density === "dense" ? 4 : 3 }, (_, index) => (
@@ -223,8 +220,9 @@ function TemplateSitePreview({ template, compact = false, mobile = false, busine
             </article>
           ))}
         </div>
-      </section>
-      <footer style={{ background: ink, color: surface }}><strong>{brand.toUpperCase()}</strong><span>Thoughtfully considered · Lagos, Nigeria</span></footer>
+      </section>}
+      {config?.showAbout !== false && <section className="site-preview-content"><div className="site-preview-section-heading"><small style={{ color: accent }}>OUR STORY</small><strong>{config?.aboutTitle || "A little about us"}</strong></div><p>{config?.aboutBody || "Built around the things that matter to our customers."}</p></section>}
+      <footer style={{ background: ink, color: surface }}><strong>{brand.toUpperCase()}</strong><span>{config?.footerNote || "Thoughtfully considered · Lagos, Nigeria"}</span></footer>
     </div>
   );
 }
@@ -247,8 +245,7 @@ function TemplateLibrary() {
   const toggleFavourite = (id: string) => setFavourites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const chooseTemplate = (template: (typeof industryTemplates)[number]) => {
     saveIndustry(template.industryId);
-    saveTemplate(template.id);
-    setLocation("/merchant");
+    setLocation("/merchant?template=" + encodeURIComponent(template.id));
   };
   return <div className="template-library-page"><PublicNav /><main className="template-library-main">
     <div className="library-hero"><div><span className="eyebrow"><Sparkles size={12} /> TEMPLATE MARKETPLACE</span><h1>A real starting point<br /><em>for every business.</em></h1><p>Browse complete website directions, not colour-swapped wireframes. Choose a business type, preview a real page composition and start with a design built around the way that business works.</p></div><div className="library-count"><strong>{industries.length - 1}+</strong><span>business types<br />{industryTemplates.length.toLocaleString()} website starting points</span></div></div>
@@ -657,13 +654,29 @@ function OrdersView({ businessId }: { businessId?: number }) {
 }
 type StorefrontDraft = {
   templateId?: string | null;
+  fontFamily: "serif" | "sans" | "display";
+  heroLayout: "split" | "center" | "image";
+  showAnnouncement: boolean;
+  showProducts: boolean;
+  showAbout: boolean;
+  showContact: boolean;
+  ctaLabel: string;
+  footerNote: string;
   description: string; heroTitle: string; heroSubtitle: string; announcement: string;
   primaryColor: string; accentColor: string; heroImageUrl: string | null; logoUrl: string | null;
   aboutTitle: string; aboutBody: string;
 };
 
 const emptyStorefrontDraft = (name = "Your business"): StorefrontDraft => ({
-  templateId: readTemplate(),
+  templateId: null,
+  fontFamily: "sans",
+  heroLayout: "split",
+  showAnnouncement: true,
+  showProducts: true,
+  showAbout: true,
+  showContact: true,
+  ctaLabel: "Explore products",
+  footerNote: "Orders are managed directly by this business.",
   description: `Discover products and collections from ${name}.`,
   heroTitle: name,
   heroSubtitle: "Explore the latest collection and place an order directly with the business.",
@@ -686,12 +699,16 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
+    const requestedTemplate = new URLSearchParams(window.location.search).get("template");
     if (settings.data?.config) {
-      const savedTemplate = settings.data.config.templateId || readTemplate();
+      const savedTemplate = requestedTemplate || settings.data.config.templateId || null;
       const selectedTemplate = industryTemplates.find(template => template.id === savedTemplate);
-      setConfig({ ...settings.data.config, templateId: savedTemplate, ...(selectedTemplate ? { primaryColor: selectedTemplate.design.palette[2], accentColor: selectedTemplate.design.palette[0] } : {}) });
+      setConfig({ ...emptyStorefrontDraft(businessName), ...settings.data.config, templateId: savedTemplate, ...(requestedTemplate && requestedTemplate !== settings.data.config.templateId && selectedTemplate ? { primaryColor: selectedTemplate.design.palette[2], accentColor: selectedTemplate.design.palette[0] } : {}), fontFamily: settings.data.config.fontFamily ?? selectedTemplate?.design.font ?? "sans", heroLayout: settings.data.config.heroLayout ?? (selectedTemplate?.design.hero === "center" ? "center" : selectedTemplate?.design.hero === "image" ? "image" : "split"), showAnnouncement: settings.data.config.showAnnouncement ?? true, showProducts: settings.data.config.showProducts ?? true, showAbout: settings.data.config.showAbout ?? true, showContact: settings.data.config.showContact ?? true, ctaLabel: settings.data.config.ctaLabel ?? "Explore products", footerNote: settings.data.config.footerNote ?? "Orders are managed directly by this business." });
     }
-    else if (businessName) setConfig(emptyStorefrontDraft(businessName));
+    else if (businessName) {
+      const selectedTemplate = industryTemplates.find(template => template.id === requestedTemplate);
+      setConfig({ ...emptyStorefrontDraft(businessName), templateId: selectedTemplate?.id ?? null, fontFamily: selectedTemplate?.design.font ?? "sans" });
+    }
   }, [settings.data?.config, businessName]);
   const saveDraft = trpc.storefront.saveDraft.useMutation({
     onSuccess: async () => {
@@ -723,7 +740,7 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
     },
     onError: mutationError => setError(mutationError.message),
   });
-  const update = (key: keyof StorefrontDraft, value: string) => setConfig(current => ({ ...current, [key]: value }));
+  const update = <K extends keyof StorefrontDraft,>(key: K, value: StorefrontDraft[K]) => setConfig(current => ({ ...current, [key]: value }));
   const applySuggestion = () => {
     const prompt = instruction.trim();
     if (!prompt) return;
@@ -736,6 +753,7 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
   };
   const busy = saveDraft.isPending || publish.isPending;
   const activeTemplate = industryTemplates.find(template => template.id === config.templateId);
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   if (!businessId) return <div className="panel empty-state">Create or select a business before editing its storefront.</div>;
   return <div className="builder-view">
     <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
@@ -750,6 +768,18 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
         <div className="control-section"><div className="control-label"><span>SELECTED WEBSITE DESIGN</span><Pill tone="green">{activeTemplate ? activeTemplate.design.name : "Starter"}</Pill></div>
           <p className="form-hint">{activeTemplate ? activeTemplate.description : "Choose a design from the template marketplace to apply its page structure and visual direction."}</p>
           <Button variant="secondary" onClick={() => window.location.assign("/templates")}>Browse website designs <ArrowUpRight size={14} /></Button>
+        </div>
+        <div className="control-section"><div className="control-label"><span>LAYOUT & PAGE SECTIONS</span><LayoutDashboard size={15} /></div>
+          <label>Hero layout<select value={config.heroLayout} onChange={event => update("heroLayout", event.target.value as StorefrontDraft["heroLayout"])}><option value="split">Split image and text</option><option value="center">Centered headline</option><option value="image">Image-led hero</option></select></label>
+          <label>Typography<select value={config.fontFamily} onChange={event => update("fontFamily", event.target.value as StorefrontDraft["fontFamily"])}><option value="sans">Modern sans-serif</option><option value="serif">Editorial serif</option><option value="display">Bold display</option></select></label>
+          <label>Primary call-to-action<input maxLength={48} value={config.ctaLabel} onChange={event => update("ctaLabel", event.target.value)} /></label>
+          <div className="builder-section-toggles">
+            <label><input type="checkbox" checked={config.showAnnouncement} onChange={event => setConfig(current => ({ ...current, showAnnouncement: event.target.checked }))} /> Announcement bar</label>
+            <label><input type="checkbox" checked={config.showProducts} onChange={event => setConfig(current => ({ ...current, showProducts: event.target.checked }))} /> Product catalogue</label>
+            <label><input type="checkbox" checked={config.showAbout} onChange={event => setConfig(current => ({ ...current, showAbout: event.target.checked }))} /> About section</label>
+            <label><input type="checkbox" checked={config.showContact} onChange={event => setConfig(current => ({ ...current, showContact: event.target.checked }))} /> Contact section</label>
+          </div>
+          <label>Footer note<input maxLength={240} value={config.footerNote} onChange={event => update("footerNote", event.target.value)} /></label>
         </div>
         <div className="control-section"><div className="control-label"><span>STORE IDENTITY</span><MoreHorizontal size={15} /></div>
           <label>Announcement<input maxLength={180} value={config.announcement} onChange={event => update("announcement", event.target.value)} /></label>
@@ -779,9 +809,9 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="form-hint" role="status">{notice}</p>}
       </div>
-      <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className="active"><MonitorIcon /></button><button><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
-        <div className="store-preview" style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
-          {activeTemplate ? <TemplateSitePreview template={activeTemplate} businessName={businessName} headline={config.heroTitle} subtitle={config.heroSubtitle} /> : <><div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
+      <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className={previewDevice === "desktop" ? "active" : ""} onClick={() => setPreviewDevice("desktop")} aria-label="Desktop preview"><MonitorIcon /></button><button className={previewDevice === "mobile" ? "active" : ""} onClick={() => setPreviewDevice("mobile")} aria-label="Mobile preview"><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
+        <div className={"store-preview builder-preview-" + previewDevice} data-hero-layout={config.heroLayout} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor, fontFamily: config.fontFamily === "serif" ? "Georgia, serif" : config.fontFamily === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" } as React.CSSProperties}>
+          {activeTemplate ? <TemplateSitePreview template={activeTemplate} businessName={businessName} headline={config.heroTitle} subtitle={config.heroSubtitle} config={config} mobile={previewDevice === "mobile"} /> : <><div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
           <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><button>Explore products <ArrowUpRight size={14} /></button></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
           <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div></>}
         </div>
@@ -1324,18 +1354,18 @@ function Storefront() {
   const business = store.data.business;
   const config = store.data.settings;
   return <div className="storefront-page" data-template={(config.templateId || "").split("-").pop() || "starter"} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor } as React.CSSProperties}>
-    <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>
+    {config.showAnnouncement !== false && <div className="storefront-topline"><span>{config.announcement || business.name}</span><span>Secure order request · No online payment collected here</span></div>}
     <header className="storefront-nav">
       <button className="store-brand" onClick={() => setLocation("/store/" + slug)}>{config.logoUrl ? <img src={config.logoUrl} alt={business.name} /> : business.name}<small>{business.businessType || business.industryId.replaceAll("-", " ")}</small></button>
-      <nav><a href="#store-products">Products</a><a href="#store-contact">Contact</a></nav>
+      <nav>{config.showProducts !== false && <a href="#store-products">Products</a>}{config.showAbout !== false && <a href="#store-about">About</a>}{config.showContact !== false && <a href="#store-contact">Contact</a>}</nav>
       <div className="store-nav-actions"><button onClick={() => setCheckoutOpen(true)} className="cart-btn"><ShoppingBag size={17} /> <span>{cart.reduce((sum, line) => sum + line.quantity, 0)}</span></button></div>
     </header>
     <main>
-      <section className="storefront-hero">
-        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Explore products <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
+      <section className="storefront-hero" data-hero-layout={config.heroLayout ?? "split"} style={{ fontFamily: config.fontFamily === "serif" ? "Georgia, serif" : config.fontFamily === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" }}>
+        <div className="storefront-hero-copy"><small>{business.industryId.replaceAll("-", " ").toUpperCase()}</small><h1>{config.heroTitle}</h1><p>{config.heroSubtitle || config.description}</p><Button variant="dark" onClick={() => document.getElementById(config.showProducts !== false ? "store-products" : config.showAbout !== false ? "store-about" : "store-contact")?.scrollIntoView({ behavior: "smooth" })}>{config.ctaLabel || "Explore products"} <ArrowUpRight size={16} /></Button><div className="hero-detail"><span><ShieldCheck size={14} /> Direct from the business</span><span><Zap size={14} /> Nigeria-first commerce</span></div></div>
         <div className="storefront-hero-art">{config.heroImageUrl ? <img src={config.heroImageUrl} alt={business.name} /> : <div className="hero-art-circle">NAIJA<br /><strong>SHOP</strong></div>}</div>
       </section>
-      <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
+      {config.showProducts !== false && <section id="store-products" className="store-products"><div className="store-section-head"><div><small>THE BUSINESS CATALOGUE</small><h2>{config.description || "Explore the collection."}</h2></div><span>{products.length} products</span></div>
         {products.length ? <div className="store-product-grid">{products.map(product => <article className="store-product-card" key={product.id}>
           <button className="store-product-image" style={{ background: "#f0ece5" }} onClick={() => beginAdd(product.id)} disabled={product.stockQuantity <= 0}>
             {product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <span className="store-image-placeholder"><Package size={30} /></span>}
@@ -1344,10 +1374,11 @@ function Storefront() {
           <div className="store-product-copy"><div><small>{product.category || "Collection"}</small><h3>{product.name}</h3></div><strong>{formatNaira(Number(product.price))}</strong></div>
           <span className="store-stock">{product.stockQuantity > 0 ? (product.stockQuantity < 6 ? "Few left" : "In stock") : "Out of stock"}</span>
         </article>)}</div> : <div className="empty-state">This business has not added any public products yet.</div>}
-      </section>
-      <section id="store-contact" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>
+      </section>}
+      {config.showAbout !== false && <section id="store-about" className="store-story"><div><small>SHOP WITH CONFIDENCE</small><h2>{config.aboutTitle}</h2><p>{config.aboutBody}</p></div><div className="story-image"><div className="store-contact-card"><Store size={26} /><strong>{business.name}</strong><span>{business.businessType || business.industryId.replaceAll("-", " ")}</span></div></div></section>}
+      {config.showContact !== false && <section id="store-contact" className="store-contact-strip"><div><small>HAVE A QUESTION?</small><h2>Speak with {business.name}</h2><p>Contact the business directly about availability, orders and fulfilment.</p></div><Button variant="dark" onClick={() => document.getElementById("store-products")?.scrollIntoView({ behavior: "smooth" })}>Browse catalogue <ArrowUpRight size={16} /></Button></section>}
     </main>
-    <footer className="store-footer"><strong>{business.name}</strong><span>Powered by NaijaShop</span><span>Order records are managed by the business.</span></footer>
+    <footer className="store-footer"><strong>{business.name}</strong><span>{config.footerNote || "Orders are managed directly by this business."}</span><span>Powered by NaijaShop</span></footer>
     {variantProduct && <div className="checkout-overlay" onClick={() => setVariantProductId(null)}><div className="checkout-drawer" onClick={event => event.stopPropagation()}>
       <button className="drawer-close" onClick={() => setVariantProductId(null)}><X size={17} /></button><small className="eyebrow">PRODUCT OPTIONS</small><h2>{variantProduct.name}</h2>
       {variantProduct.options.map(group => <label key={group.name}>{group.name}<select value={selectedOptions[group.name] ?? ""} onChange={event => setSelectedOptions(current => ({ ...current, [group.name]: event.target.value }))}>{group.values.map(value => <option key={value} value={value}>{value}</option>)}</select></label>)}

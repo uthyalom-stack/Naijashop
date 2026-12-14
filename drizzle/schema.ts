@@ -291,6 +291,14 @@ export const inventoryTransactions = pgTable("inventoryTransactions", {
 
 export type StorefrontConfig = {
   templateId?: string | null;
+  fontFamily?: "serif" | "sans" | "display";
+  heroLayout?: "split" | "center" | "image";
+  showAnnouncement?: boolean;
+  showProducts?: boolean;
+  showAbout?: boolean;
+  showContact?: boolean;
+  ctaLabel?: string;
+  footerNote?: string;
   description: string;
   heroTitle: string;
   heroSubtitle: string;
