@@ -201,7 +201,7 @@ export const orderRouter = router({
     const deliveryFeeCents = Math.round(input.deliveryFee * 100);
     const createdId = await db.transaction(async tx => {
       const productRows = await tx.select({
-        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status,
+        id: products.id, name: products.name, sku: products.sku, price: products.price, status: products.status, weightGrams: products.weightGrams,
       }).from(products).where(and(
         eq(products.businessId, input.businessId),
         inArray(products.id, input.items.map(item => item.productId)),
