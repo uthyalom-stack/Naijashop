@@ -1,19 +1,13 @@
 export type ProductOptionGroup = { name: string; values: string[] };
 export type RequestedOrderLine = { productId: number; quantity: number; options?: Record<string, string> };
 export type OrderProductSnapshot = {
-  id: number; name: string; sku: string | null; price: string; status: string;
+  id: number; name: string; sku: string | null; price: string; status: string; weightGrams: number;
   options?: ProductOptionGroup[] | null;
 };
 export type OrderLineSnapshot = {
-  productId: number;
-  productName: string;
-  sku: string | null;
-  unitPrice: string;
-  quantity: number;
-  lineTotal: string;
-  options: Record<string, string> | null;
+  productId: number; productName: string; sku: string | null; weightGrams: number;
+  unitPrice: string; quantity: number; lineTotal: string; options: Record<string, string> | null;
 };
-
 const optionKey = (options?: Record<string, string>) => JSON.stringify(
   Object.entries(options ?? {}).sort(([a], [b]) => a.localeCompare(b)),
 );
@@ -24,9 +18,7 @@ export function buildOrderLineSnapshots(
 ): { items: OrderLineSnapshot[]; subtotal: string } {
   if (!requested.length) throw new Error("An order must contain at least one product.");
   const lineKeys = requested.map(item => item.productId + ":" + optionKey(item.options));
-  if (new Set(lineKeys).size !== lineKeys.length) {
-    throw new Error("Each product and option combination may appear only once in an order.");
-  }
+  if (new Set(lineKeys).size !== lineKeys.length) throw new Error("Each product and option combination may appear only once in an order.");
   const byId = new Map(products.map(product => [product.id, product]));
   let subtotalCents = 0;
   const items = requested.map(line => {
@@ -44,23 +36,18 @@ export function buildOrderLineSnapshots(
     }
     for (const group of groups) {
       const value = selected[group.name];
-      if (!value || !group.values.includes(value)) {
-        throw new Error("Choose a valid " + group.name + " option for " + product.name + ".");
-      }
+      if (!value || !group.values.includes(value)) throw new Error("Choose a valid " + group.name + " option for " + product.name + ".");
     }
-    if (Object.keys(selected).length !== groups.length) {
-      throw new Error("The selected product options are incomplete.");
-    }
+    if (Object.keys(selected).length !== groups.length) throw new Error("The selected product options are incomplete.");
     const unitCents = Math.round(Number(product.price) * 100);
     if (!Number.isSafeInteger(unitCents) || unitCents < 0) throw new Error("The saved price for " + product.name + " is invalid.");
     const lineCents = unitCents * line.quantity;
     if (!Number.isSafeInteger(lineCents)) throw new Error("The order total is too large.");
     subtotalCents += lineCents;
     return {
-      productId: product.id, productName: product.name, sku: product.sku,
+      productId: product.id, productName: product.name, sku: product.sku, weightGrams: product.weightGrams,
       unitPrice: (unitCents / 100).toFixed(2), quantity: line.quantity,
-      lineTotal: (lineCents / 100).toFixed(2),
-      options: Object.keys(selected).length ? selected : null,
+      lineTotal: (lineCents / 100).toFixed(2), options: Object.keys(selected).length ? selected : null,
     };
   });
   if (!Number.isSafeInteger(subtotalCents)) throw new Error("The order total is too large.");
