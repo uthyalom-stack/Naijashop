@@ -106,7 +106,7 @@ export function createShipbubbleLabel(apiKey: string, input: {
 }
 
 export function getShipbubbleLabels(apiKey: string, page = 1, perPage = 50) {
-  return request<{ results: Array<ShipbubbleLabelResult & { events?: Array<{ status: string; datetime: string; location?: string; message?: string }> }>; pagination?: unknown }>(
+  return request<{ results: Array<ShipbubbleLabelResult & { events?: Array<{ status: string; datetime: string; location?: string; message?: string }> }>; pagination?: { next?: number | null; current?: number; total?: number } }>(
     apiKey, "/shipping/labels?Page=" + page + "&PerPage=" + perPage,
   );
 }
