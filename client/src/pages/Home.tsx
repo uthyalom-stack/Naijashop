@@ -344,7 +344,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
-      <label>Unit weight (grams)<input type="number" min="50" max="100000" step="50" required value={weightGrams} onChange={event => setWeightGrams(event.target.value)} /><small className="form-hint">Used to calculate real courier rates. Enter the packaged weight per unit.</small></label>
+      <label>Shipping weight<select value={weightGrams} onChange={event => setWeightGrams(event.target.value)}>{Array.from({ length: 39 }, (_, index) => 100 + index * 50).map(weight => <option key={weight} value={weight}>{weight} g</option>)}</select><small className="form-hint">Packaged weight per unit, used for courier quotes.</small></label>
       <label>Product options<textarea rows={3} value={optionsText} onChange={event => setOptionsText(event.target.value)} placeholder={"Size: 40, 41, 42\nColor: Onyx, Bone"} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
