@@ -281,6 +281,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("0");
+  const [weightGrams, setWeightGrams] = useState("500");
   const [adjustProductId, setAdjustProductId] = useState<number | null>(null);
   const [stockChange, setStockChange] = useState("1");
   const [stockReason, setStockReason] = useState("");
@@ -288,7 +289,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const create = trpc.products.create.useMutation({
     onSuccess: async () => {
       if (businessId) await utils.products.list.invalidate({ businessId });
-      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setError("");
+      setOpen(false); setName(""); setSku(""); setCategory(""); setPrice(""); setStock("0"); setWeightGrams("500"); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -318,7 +319,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!businessId) return;
-    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), images: [], status: "active" });
+    create.mutate({ businessId, name: name.trim(), sku: sku.trim() || undefined, category: category.trim() || undefined, price: Number(price), stockQuantity: Number(stock), weightGrams: Number(weightGrams), images: [], status: "active" });
   };
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
@@ -332,6 +333,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
+      <label>Unit weight (grams)<input type="number" min="50" max="100000" step="50" required value={weightGrams} onChange={event => setWeightGrams(event.target.value)} /><small className="form-hint">Used to calculate real courier rates. Enter the packaged weight per unit.</small></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions"><Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Saving…" : "Save product"}</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>}
