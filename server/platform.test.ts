@@ -67,9 +67,11 @@ describe("current platform integration", () => {
     const pub = await storagePutPublic("avatars/a.png", "ok", "image/png");
     expect(pub.key).toMatch(/^public\/avatars\/a-[0-9a-f]{10}\.png$/);
     expect(pub.url).toBe("https://cdn.example/" + pub.key);
+    expect((s3Send.mock.calls[0][0] as { input: { Bucket: string } }).input.Bucket).toBe("naijashop-public-test");
     const priv = await storagePutPrivate("invoices/inv.pdf", "secret", "application/pdf");
     expect(priv.key).toMatch(/^private\/invoices\/inv-[0-9a-f]{10}\.pdf$/);
     expect("url" in priv).toBe(false);
+    expect((s3Send.mock.calls[1][0] as { input: { Bucket: string } }).input.Bucket).toBe("naijashop-private-test");
     const signed = await storageGetSignedUrl(priv.key, 300);
     expect(signed).toBe("https://cdn.example/private/object?Expires=300");
     expect(signedUrl.mock.calls[0][2]).toMatchObject({ expiresIn: 300 });
