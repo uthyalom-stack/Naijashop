@@ -340,9 +340,12 @@ function OverviewView({ onChange, businessId }: { onChange: (name: string) => vo
 }
 function ProductsView({ businessId }: { businessId?: number }) {
   const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const categoriesQuery = trpc.categories.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [demoItems, setDemoItems] = useState(demoProducts);
   const [search, setSearch] = useState("");
+  const [categoryToManage, setCategoryToManage] = useState("");
+  const [renamedCategory, setRenamedCategory] = useState("");
   const [open, setOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -372,6 +375,20 @@ function ProductsView({ businessId }: { businessId?: number }) {
       setOpen(false); setEditingProductId(null); setName(""); setSku(""); setCategory(""); setPrice("");
       setStock("0"); setWeightGrams("500"); setOptionsText(""); setImagesText(""); setDescription("");
       setProductStatus("active"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const renameCategory = trpc.categories.rename.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.categories.list.invalidate({ businessId }), utils.products.list.invalidate({ businessId })]);
+      setCategoryToManage(""); setRenamedCategory(""); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const removeCategory = trpc.categories.remove.useMutation({
+    onSuccess: async () => {
+      if (businessId) await Promise.all([utils.categories.list.invalidate({ businessId }), utils.products.list.invalidate({ businessId })]);
+      setCategoryToManage(""); setError("");
     },
     onError: mutationError => setError(mutationError.message),
   });
@@ -441,7 +458,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       <div className="panel-heading"><div><small className="eyebrow">CATALOGUE EDITOR</small><h3>{editingProductId !== null ? "Edit product" : "Add a product"}</h3></div></div>
       <label>Product name<input required maxLength={180} value={name} onChange={event => setName(event.target.value)} /></label>
       <label>SKU<input maxLength={80} value={sku} onChange={event => setSku(event.target.value)} /></label>
-      <label>Category<input maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <label>Category<input list="naijashop-product-categories" maxLength={120} value={category} onChange={event => setCategory(event.target.value)} /><datalist id="naijashop-product-categories">{(categoriesQuery.data ?? []).map(value => <option key={value} value={value} />)}</datalist></label>
       <label>Description<textarea rows={3} maxLength={10000} value={description} onChange={event => setDescription(event.target.value)} /></label>
       <label>Price (₦)<input type="number" min="0" step="0.01" required value={price} onChange={event => setPrice(event.target.value)} /></label>
       <label>Opening stock<input type="number" min="0" step="1" required value={stock} onChange={event => setStock(event.target.value)} /></label>
@@ -472,6 +489,13 @@ function ProductsView({ businessId }: { businessId?: number }) {
     </form>}
     <div className="subview-stats"><div><span>Total products</span><strong>{items.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{items.filter(item => item.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(items.reduce((sum, item) => sum + item.price * item.stock, 0))}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="toolbar"><div className="search-field"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search products" /></div></div>
+    {businessId && (categoriesQuery.data?.length ?? 0) > 0 && <div className="panel inline-create-form">
+      <div className="panel-heading"><div><small className="eyebrow">CATALOGUE ORGANISATION</small><h3>Manage categories</h3></div></div>
+      <label>Existing category<select value={categoryToManage} onChange={event => { setCategoryToManage(event.target.value); setRenamedCategory(event.target.value); }}><option value="">Choose a category</option>{categoriesQuery.data?.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label>Rename category<input maxLength={120} value={renamedCategory} onChange={event => setRenamedCategory(event.target.value)} disabled={!categoryToManage} /></label>
+      <div className="form-actions"><Button variant="coral" disabled={!categoryToManage || !renamedCategory.trim() || renamedCategory.trim() === categoryToManage || renameCategory.isPending} onClick={() => renameCategory.mutate({ businessId, currentName: categoryToManage, newName: renamedCategory.trim() })}>{renameCategory.isPending ? "Saving…" : "Rename category"}</Button><Button variant="ghost" disabled={!categoryToManage || removeCategory.isPending} onClick={() => { if (window.confirm("Remove this category from all its products? The products themselves will not be deleted.")) removeCategory.mutate({ businessId, name: categoryToManage }); }}>{removeCategory.isPending ? "Removing…" : "Remove category"}</Button></div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>}
     {adjustProductId !== null && <form className="panel inline-create-form stock-adjust-form" onSubmit={submitStockAdjustment}>
       <strong>Adjust stock</strong>
       <label>Quantity change<input type="number" step="1" min="-100000000" max="100000000" required value={stockChange} onChange={event => setStockChange(event.target.value)} /></label>
