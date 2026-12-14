@@ -860,7 +860,7 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Settings: <SettingsView />,
+    Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
@@ -1003,8 +1003,58 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   </div>;
 }
 
-function SettingsView() { return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><Button variant="coral"><Check size={15} /> Save changes</Button></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input defaultValue="SoleMate" /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business description<textarea defaultValue="Thoughtfully made footwear for full days and the in-between." /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Configured</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack (simulated)</span><i className="toggle on" /></div><div className="toggle-row"><span>Pay on delivery</span><i className="toggle" /></div></label></div></div></div>; }
-
+function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; timezone: string; currency: string } }) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState("");
+  const [businessType, setBusinessType] = useState("");
+  const [timezone, setTimezone] = useState("Africa/Lagos");
+  const [currency, setCurrency] = useState("NGN");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!business) return;
+    setName(business.name); setBusinessType(business.businessType ?? "");
+    setTimezone(business.timezone); setCurrency(business.currency);
+  }, [business?.id, business?.name, business?.businessType, business?.timezone, business?.currency]);
+  const update = trpc.businesses.update.useMutation({
+    onSuccess: async () => {
+      setNotice("Business profile saved."); setError("");
+      await utils.businesses.list.invalidate();
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!business) return;
+    setNotice(""); setError("");
+    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: currency as "NGN" | "USD" | "GBP" | "EUR" });
+  };
+  if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">BUSINESS CONTROL ROOM</span><h2>Business settings</h2><p>Manage the business profile used across your workspace and customer-facing store.</p></div></div>
+    <form className="settings-grid" onSubmit={submit}>
+      <div className="panel settings-card">
+        <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
+        <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
+        <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
+        <label>Store address<div className="input-with-suffix"><input value={business.slug} readOnly /><span>Public slug</span></div></label>
+        <p className="form-hint">Your public store URL is /store/{business.slug}. The slug stays stable when you rename the business.</p>
+      </div>
+      <div className="panel settings-card">
+        <div className="panel-heading"><div><small className="eyebrow">REGIONAL SETTINGS</small><h3>Time and currency</h3></div><Globe2 size={16} /></div>
+        <label>Timezone<input required maxLength={64} value={timezone} onChange={event => setTimezone(event.target.value)} placeholder="Africa/Lagos" /></label>
+        <p className="form-hint">Use an IANA timezone such as Africa/Lagos or Europe/London. This controls business-day analytics and booking dates.</p>
+        <label>Business currency<select value={currency} onChange={event => setCurrency(event.target.value)}><option value="NGN">NGN · Nigerian naira</option><option value="USD">USD · US dollar</option><option value="GBP">GBP · British pound</option><option value="EUR">EUR · Euro</option></select></label>
+        <p className="form-hint">Existing orders keep their recorded currency and amounts. Changing this setting affects new orders and future storefront display.</p>
+      </div>
+      <div className="settings-save-row">
+        {notice && <p className="form-hint">{notice}</p>}{error && <p className="form-error" role="alert">{error}</p>}
+        <Button type="submit" variant="coral" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save business settings"}</Button>
+      </div>
+    </form>
+    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">DELIVERY & PAYMENTS</small><h3>Connected operations</h3></div><Settings2 size={16} /></div><p className="form-hint">Payment account connection is managed in Payments. Delivery rates and shipment tracking will appear here after a supported delivery provider is connected; no delivery fee is currently assumed or simulated.</p></div>
+  </div>;
+}
 function Storefront() {
   const [path, setLocation] = useLocation();
   const slug = path.split("/")[2] ?? "";
