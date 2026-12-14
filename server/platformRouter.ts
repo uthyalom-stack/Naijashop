@@ -1,9 +1,10 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
 import { getDb } from "./db";
 import { buildOrderLineSnapshots } from "./orderLineItems";
+import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
 async function database() {
@@ -51,6 +52,7 @@ export const businessRouter = router({
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
+    await ensureFreeSubscription(db, id);
     await db.insert(auditLogs).values({ businessId: id, actorUserId: ctx.user.id, action: "business.created", entityType: "business", entityId: String(id) });
     const [business] = await db.select().from(businesses).where(eq(businesses.id, id)).limit(1);
     return business;
@@ -70,6 +72,13 @@ export const productRouter = router({
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const plan = await getBusinessPlan(db, input.businessId);
+    const [productCount] = await db.select({ value: count() }).from(products).where(and(
+      eq(products.businessId, input.businessId), eq(products.status, "active"),
+    ));
+    if ((productCount?.value ?? 0) >= plan.productLimit) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The " + plan.name + " plan allows up to " + plan.productLimit.toLocaleString("en-NG") + " active products. Request a plan change to add more." });
+    }
     const inserted = await db.insert(products).values({
       businessId: input.businessId, name: input.name, sku: input.sku ?? null, category: input.category ?? null,
       description: input.description ?? null, price: input.price.toFixed(2), stockQuantity: input.stockQuantity,
@@ -413,6 +422,7 @@ export const onboardingRouter = router({
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
+    await ensureFreeSubscription(db, id);
     await db.insert(auditLogs).values({
       businessId: id, actorUserId: ctx.user.id, action: "business.created",
       entityType: "business", entityId: String(id),
@@ -479,5 +489,112 @@ export const platformAdminRouter = router({
     const db = await database();
     await db.update(onboardingRequests).set({ status: input.status }).where(eq(onboardingRequests.id, input.requestId));
     return { success: true };
+  }),
+
+  plans: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select().from(subscriptionPlans).orderBy(subscriptionPlans.sortOrder);
+  }),
+  updatePlan: adminProcedure.input(z.object({
+    planId: z.number().int().positive(),
+    name: z.string().trim().min(2).max(80).optional(),
+    description: z.string().trim().max(500).optional(),
+    monthlyPrice: z.number().finite().min(0).max(9999999999).optional(),
+    productLimit: z.number().int().min(1).max(1000000).optional(),
+    staffLimit: z.number().int().min(1).max(10000).optional(),
+    aiMonthlyTokenLimit: z.number().int().min(0).max(1000000000).optional(),
+    whatsappEnabled: z.boolean().optional(),
+    customDomain: z.boolean().optional(),
+    features: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
+    active: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(1000).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const [existingPlan] = await db.select({ code: subscriptionPlans.code }).from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, input.planId)).limit(1);
+    if (!existingPlan) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+    if (existingPlan.code === "FREE" && input.active === false) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The FREE plan must remain active as the fallback for every business." });
+    }
+    const { planId, monthlyPrice, ...rest } = input;
+    const [updated] = await db.update(subscriptionPlans).set({
+      ...rest,
+      ...(monthlyPrice !== undefined ? { monthlyPrice: monthlyPrice.toFixed(2) } : {}),
+      updatedAt: new Date(),
+    }).where(eq(subscriptionPlans.id, planId)).returning();
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+    await db.insert(auditLogs).values({
+      actorUserId: ctx.user.id, action: "platform.plan_updated",
+      entityType: "subscription_plan", entityId: updated.code,
+      metadata: { monthlyPrice: updated.monthlyPrice, productLimit: updated.productLimit, staffLimit: updated.staffLimit, aiMonthlyTokenLimit: updated.aiMonthlyTokenLimit, active: updated.active },
+    });
+    return updated;
+  }),
+
+  subscriptions: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      businessId: subscriptions.businessId,
+      businessName: businesses.name,
+      planCode: subscriptionPlans.code,
+      planName: subscriptionPlans.name,
+      status: subscriptions.status,
+      currentPeriodStart: subscriptions.currentPeriodStart,
+      currentPeriodEnd: subscriptions.currentPeriodEnd,
+      updatedAt: subscriptions.updatedAt,
+    }).from(subscriptions)
+      .innerJoin(businesses, eq(subscriptions.businessId, businesses.id))
+      .innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+      .orderBy(desc(subscriptions.updatedAt));
+  }),
+  subscriptionRequests: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: subscriptionRequests.id,
+      businessId: subscriptionRequests.businessId,
+      businessName: businesses.name,
+      userId: subscriptionRequests.userId,
+      requestedPlanCode: subscriptionPlans.code,
+      requestedPlanName: subscriptionPlans.name,
+      status: subscriptionRequests.status,
+      note: subscriptionRequests.note,
+      createdAt: subscriptionRequests.createdAt,
+    }).from(subscriptionRequests)
+      .innerJoin(businesses, eq(subscriptionRequests.businessId, businesses.id))
+      .innerJoin(subscriptionPlans, eq(subscriptionRequests.requestedPlanId, subscriptionPlans.id))
+      .orderBy(desc(subscriptionRequests.createdAt));
+  }),
+  reviewSubscriptionRequest: adminProcedure.input(z.object({
+    requestId: z.number().int().positive(),
+    status: z.enum(["approved", "rejected"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [request] = await tx.select().from(subscriptionRequests)
+        .where(eq(subscriptionRequests.id, input.requestId)).limit(1);
+      if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Plan change request not found." });
+      if (request.status !== "new") throw new TRPCError({ code: "CONFLICT", message: "This request has already been reviewed." });
+      if (input.status === "approved") {
+        const [requestedPlan] = await tx.select({ active: subscriptionPlans.active }).from(subscriptionPlans)
+          .where(eq(subscriptionPlans.id, request.requestedPlanId)).limit(1);
+        if (!requestedPlan?.active) throw new TRPCError({ code: "CONFLICT", message: "This plan is no longer available. Reject the request or ask the merchant to choose another plan." });
+        await tx.insert(subscriptions).values({
+          businessId: request.businessId, planId: request.requestedPlanId, status: "active",
+          currentPeriodStart: new Date(), currentPeriodEnd: null,
+        }).onConflictDoUpdate({
+          target: subscriptions.businessId,
+          set: { planId: request.requestedPlanId, status: "active", currentPeriodStart: new Date(), currentPeriodEnd: null, updatedAt: new Date() },
+        });
+      }
+      await tx.update(subscriptionRequests).set({
+        status: input.status, reviewedBy: ctx.user.id, reviewedAt: new Date(),
+      }).where(eq(subscriptionRequests.id, request.id));
+      await tx.insert(auditLogs).values({
+        businessId: request.businessId, actorUserId: ctx.user.id,
+        action: "subscription.request_reviewed", entityType: "subscription_request",
+        entityId: String(request.id), metadata: { status: input.status, planId: request.requestedPlanId },
+      });
+      return { success: true, status: input.status };
+    });
   }),
 });
