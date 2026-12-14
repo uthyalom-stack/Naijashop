@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import express, { type Express } from "express";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { auditLogs, orders, paymentAccounts, paymentEvents, payments } from "../../drizzle/schema";
@@ -93,7 +93,7 @@ export async function processPaystackWebhook(rawBody: Buffer, signature: string)
 }
 
 export function registerPaystackWebhook(app: Express) {
-  app.post("/api/webhooks/paystack", (awaitRawBody()), async (req, res) => {
+  app.post("/api/webhooks/paystack", express.raw({ type: "application/json", limit: "1mb" }), async (req, res) => {
     const rawBody = req.body;
     const signature = req.header("x-paystack-signature") ?? "";
     if (!Buffer.isBuffer(rawBody) || !signature) {
@@ -113,8 +113,3 @@ export function registerPaystackWebhook(app: Express) {
   });
 }
 
-function awaitRawBody() {
-  // Must be mounted before express.json() so the signature is checked against the exact bytes Paystack sent.
-  const { raw } = require("express") as typeof import("express");
-  return raw({ type: "application/json", limit: "1mb" });
-}
