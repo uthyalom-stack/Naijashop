@@ -1,0 +1,43 @@
+# Pilot deployment: VPS + Cloudflare
+
+This repository is being moved away from its Manus-managed preview environment. Do not treat the preview as production.
+
+## Target layout
+
+- One VPS for the pilot.
+- Docker Compose runs the NaijaShop Node application, PostgreSQL and Caddy.
+- Cloudflare DNS proxies the public hostname to the VPS.
+- Cloudflare R2 is the durable object store for customer media and encrypted off-server backups.
+- Do not expose PostgreSQL or the Node application port publicly. Only Caddy's 80/443 ports are published.
+- Use separate VPS/project/database credentials for staging and production.
+
+## Before provisioning
+
+1. Choose a VPS after comparing current checkout prices, region, SLA, support, backup restore and payment options. The feasibility report's November 2026 prices are planning references, not live quotes.
+2. For initial staging/load tests, evaluate one 2 vCPU / 4 GB instance. For a pilot that runs app + PostgreSQL + Redis/workers together, the report recommends considering 4 vCPU / 8 GB. Measure before upgrading.
+3. Install Docker Engine and the Compose plugin; configure firewall to allow SSH and web traffic only.
+4. Create a strong unique PostgreSQL password and application secrets. Put them in server-side `.env`; do not commit them.
+5. Configure Caddy's hostname and a valid origin certificate. Use a Cloudflare Origin Certificate or a validated ACME DNS challenge. Store private key material only on the VPS with restrictive permissions; never commit it.
+6. In Cloudflare DNS, point the application hostname at the VPS and enable proxying. Set SSL/TLS mode to **Full (strict)**. Restrict origin ingress to Cloudflare IP ranges where operationally practical.
+7. Start the stack with `docker compose up -d --build`.
+
+## Database
+
+The canonical pilot database is PostgreSQL. Run reviewed Drizzle migrations before starting the app. Do not use `drizzle-kit push` against production. Before moving any existing preview or managed database records, inventory them, export them, import into PostgreSQL and compare row counts and relationships. No live database is deleted as part of this repository change.
+
+## R2 and backups
+
+Create a private R2 bucket. Configure S3-compatible access through server-side secrets only. Store uploads by opaque object key; keep ownership, tenant and metadata in PostgreSQL. Configure lifecycle/retention deliberately.
+
+Backups must be encrypted before upload, kept outside the VPS and periodically restored into an isolated database. VPS snapshots alone are insufficient. The automated backup job and restore rehearsal are a separate required release gate; do not claim backups are operational until an end-to-end restore has passed.
+
+## Current blockers before public production
+
+- Replace the remaining Manus OAuth dependency with a self-hostable authentication/session flow or a deliberately selected provider.
+- Complete PostgreSQL migration and prove data migration/rollback.
+- Configure and test R2 media storage and off-site backups.
+- Add Redis/BullMQ with the background-job implementation; verify retries/idempotency for webhooks and notifications.
+- Configure real provider credentials and test payment webhooks, email, custom domains and official WhatsApp Cloud API.
+- Run tenant-isolation, security, load and recovery tests.
+
+This deployment skeleton does not make the remaining Manus dependencies disappear and must not be considered production-ready by itself.
