@@ -1,78 +1,40 @@
 import type { Express } from "express";
-import { ENV } from "./env";
+import { storageGet } from "../storage";
 
-function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | undefined): boolean {
-  if (!rawKey) return false;
-  let current = rawKey;
-  for (let i = 0; i < 3; i++) {
-    let decoded = current;
-    try {
-      decoded = decodeURIComponent(current);
-    } catch {
-      return false;
+function isSafePublicKey(rawKey: string): boolean {
+  if (!rawKey || rawKey.includes("\\") || rawKey.includes("\0")) return false;
+  let decoded = rawKey;
+  try {
+    for (let i = 0; i < 3; i++) {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
     }
-    const cleaned = decoded.replace(/^\/+/, "");
-    if (!cleaned || cleaned.includes("\\") || cleaned.includes("\0")) return false;
-    const segs = cleaned.split("/");
-    if (segs.some((seg) => !seg || seg === "." || seg === "..")) return false;
-    if (segs[0].toLowerCase() === "private") return false;
-    if (decoded === current) break;
-    current = decoded;
+  } catch {
+    return false;
   }
-  const normalized = current.replace(/^\/+/, "");
-  const mode = (modeRaw ?? "").trim();
-  if (mode === "" || mode === "legacy_all") return true;
-  if (mode === "strict_public_only") return normalized.startsWith("public/");
-  return false;
+  const segments = decoded.replace(/^\/+/, "").split("/");
+  return segments[0] === "public" && segments.length > 1 &&
+    segments.every(segment => segment && segment !== "." && segment !== "..");
 }
 
+/** Backward-compatible URL for old public media keys, now resolved through R2. */
 export function registerStorageProxy(app: Express) {
   app.get("/manus-storage/*", async (req, res) => {
     const key = (req.params as Record<string, string>)[0];
-    if (!key) {
-      res.status(400).send("Missing storage key");
-      return;
-    }
-    if (!isStorageGatewayKeyAllowed(key, process.env.MANUS_STORAGE_GATEWAY_MODE)) {
+    if (!key || !isSafePublicKey(key)) {
       res.set("Cache-Control", "no-store");
       res.status(404).send("Not Found");
       return;
     }
-
-    if (!ENV.forgeApiUrl || !ENV.forgeApiKey) {
-      res.status(500).send("Storage proxy not configured");
-      return;
-    }
-
     try {
-      const forgeUrl = new URL(
-        "v1/storage/presign/get",
-        ENV.forgeApiUrl.replace(/\/+$/, "") + "/",
-      );
-      forgeUrl.searchParams.set("path", key);
-
-      const forgeResp = await fetch(forgeUrl, {
-        headers: { Authorization: `Bearer ${ENV.forgeApiKey}` },
-      });
-
-      if (!forgeResp.ok) {
-        const body = await forgeResp.text().catch(() => "");
-        console.error(`[StorageProxy] forge error: ${forgeResp.status} ${body}`);
-        res.status(502).send("Storage backend error");
-        return;
-      }
-
-      const { url } = (await forgeResp.json()) as { url: string };
-      if (!url) {
-        res.status(502).send("Empty signed URL from backend");
-        return;
-      }
-
+      const asset = await storageGet(key);
+      res.set("Cache-Control", "public, max-age=300");
+      res.redirect(302, asset.url);
+    } catch (error) {
+      console.warn("[StorageProxy] R2 asset resolution failed:", error instanceof Error ? error.message : "unknown error");
       res.set("Cache-Control", "no-store");
-      res.redirect(307, url);
-    } catch (err) {
-      console.error("[StorageProxy] failed:", err);
-      res.status(502).send("Storage proxy error");
+      res.status(404).send("Not Found");
     }
   });
 }
