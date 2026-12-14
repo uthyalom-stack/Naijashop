@@ -517,7 +517,7 @@ export const platformAdminRouter = router({
     }).where(eq(subscriptionPlans.id, planId)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
     return updated;
-  }),,
+  }),
 
   subscriptions: adminProcedure.query(async () => {
     const db = await database();
