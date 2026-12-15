@@ -993,7 +993,6 @@ export const platformAdminRouter = router({
       .where(filters.length ? and(...filters) : undefined)
       .orderBy(desc(auditLogs.createdAt)).limit(input?.limit ?? 100);
   }),
-,
   supportTickets: adminProcedure.query(async () => {
     const db = await database();
     return db.select({
