@@ -39,3 +39,11 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
+      - name: Install browser for Phase 1 end-to-end tests
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Run Phase 1 browser end-to-end tests
+        run: node scripts/phase1-e2e.mjs
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test

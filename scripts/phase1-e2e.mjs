@@ -95,8 +95,8 @@ try {
   await page.getByLabel("6-digit authenticator code").fill(totp());
   await page.getByRole("button", { name: /Confirm and enable MFA/ }).click();
   await page.getByText(/Save these recovery codes now/).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: /Sign out of all devices/ }).click();
   page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: /Sign out of all devices/ }).click();
   await page.waitForURL("**/login", { timeout: 10000 });
   await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
   await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
