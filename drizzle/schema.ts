@@ -7,6 +7,7 @@ export const users = pgTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
+  emailVerifiedAt: timestamp("emailVerifiedAt", { withTimezone: true }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 32 }).default("user").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -481,4 +482,18 @@ export const businessInvitations = pgTable("businessInvitations", {
 }, t => ({
   businessCreatedIdx: index("business_invitations_business_created_idx").on(t.businessId, t.createdAt),
   emailStatusIdx: index("business_invitations_email_idx").on(t.businessId, t.invitedEmail, t.expiresAt),
+}));
+
+
+export const accountTokens = pgTable("accountTokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 32 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  usedAt: timestamp("usedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  userTypeCreatedIdx: index("account_tokens_user_type_created_idx").on(t.userId, t.type, t.createdAt),
+  expiryIdx: index("account_tokens_expiry_idx").on(t.expiresAt),
 }));
