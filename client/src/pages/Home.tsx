@@ -1773,10 +1773,11 @@ function AdminOverview() {
       <MetricCard label="Setup requests" value={String(stats?.onboardingRequests ?? 0)} note="Awaiting admin review" />
       <MetricCard label="AI requests · 30 days" value={String(stats?.aiRequestsLast30Days ?? 0)} note="Recorded assistant calls" />
       <MetricCard label="AI tokens · 30 days" value={Number(stats?.aiTokensLast30Days ?? 0).toLocaleString("en-NG")} note="Input and output tokens" />
+      <MetricCard label="Subscription MRR estimate" value={formatNaira(Number(stats?.subscriptionMrrEstimate ?? 0))} note="Active plan prices; not confirmed cash collected" />
       <MetricCard label="Merchant sales · 30 days" value={formatNaira(Number(stats?.merchantSalesLast30Days ?? 0))} note="Paid customer transactions; not NaijaShop revenue" />
       <MetricCard label="Estimated AI spend · 30 days" value={formatNaira(Number(stats?.aiEstimatedCostLast30Days ?? 0))} note="Only where provider cost data was recorded" />
     </div>}
-    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Merchant sales are payment volume processed for businesses, not platform subscription revenue. AI spend is an estimate from recorded provider cost values; missing provider pricing is not guessed.</span></div>
+    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Subscription MRR is the monthly list-price value of active subscriptions, not confirmed cash collected. Merchant sales are payment volume processed for businesses. AI spend is estimated only from recorded provider cost values; missing provider pricing is not guessed.</span></div>
   </div>;
 }
 
