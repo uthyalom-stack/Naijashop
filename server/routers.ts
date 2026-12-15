@@ -41,6 +41,10 @@ export const appRouter = router({
       await db.updateUserPassword(ctx.user.id, await hashPassword(input.newPassword));
       return { success: true as const };
     }),
+    logoutAll: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.revokeUserSessions(ctx.user.id);
+      return { success: true as const };
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });

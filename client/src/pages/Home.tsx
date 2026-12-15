@@ -1508,6 +1508,7 @@ function AccountView() {
   });
   const [, setLocation] = useLocation();
   const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/login") });
+  const logoutAll = trpc.auth.logoutAll.useMutation({ onSuccess: () => setLocation("/login") });
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">PERSONAL ACCOUNT</span><h2>Account and security.</h2><p>Manage the account you use to access your NaijaShop workspaces.</p></div><Pill tone="green">Private account</Pill></div>
     <form className="panel settings-card" onSubmit={event => { event.preventDefault(); profile.mutate({ name: name.trim() }); }}>
@@ -1526,7 +1527,7 @@ function AccountView() {
       {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint">{notice}</p>}
       <Button type="submit" variant="coral" disabled={password.isPending}>{password.isPending ? "Updating…" : "Change password"}</Button>
     </form>
-    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">SESSION</small><h3>Sign out</h3></div><LockKeyhole size={16} /></div><p className="form-hint">Sign out of this browser when you are finished.</p><Button variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>{logout.isPending ? "Signing out…" : "Sign out"}</Button></div>
+    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">SESSION</small><h3>Sign out</h3></div><LockKeyhole size={16} /></div><p className="form-hint">Sign out of this browser when you are finished.</p><Button variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>{logout.isPending ? "Signing out…" : "Sign out"}</Button><Button variant="ghost" onClick={() => { if (window.confirm("Sign out of all devices? You will need to log in again here.")) logoutAll.mutate(); }} disabled={logoutAll.isPending}>{logoutAll.isPending ? "Revoking sessions…" : "Sign out of all devices"}</Button></div>
   </div>;
 }
 

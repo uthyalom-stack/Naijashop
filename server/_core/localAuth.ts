@@ -98,8 +98,8 @@ function publicUser(user: Awaited<ReturnType<typeof db.createLocalUser>>) {
   };
 }
 
-function setSession(res: Response, req: Request, openId: string, name: string) {
-  return sdk.createSessionToken(openId, { name, expiresInMs: SESSION_TTL_MS }).then(token => {
+function setSession(res: Response, req: Request, openId: string, name: string, sessionVersion = 0) {
+  return sdk.createSessionToken(openId, { name, sessionVersion, expiresInMs: SESSION_TTL_MS }).then(token => {
     res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS });
   });
 }
@@ -188,7 +188,7 @@ export function registerLocalAuthRoutes(app: Express) {
         if (!token) throw new Error("This reset link is invalid or expired.");
         await tx.update(users).set({
           passwordHash: await hashPassword(parsed.data.password),
-          emailVerifiedAt: new Date(), updatedAt: new Date(),
+          emailVerifiedAt: new Date(), sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: new Date(),
         }).where(eq(users.id, token.userId));
         await tx.update(accountTokens).set({ usedAt: new Date() }).where(and(
           eq(accountTokens.userId, token.userId), eq(accountTokens.type, "password_reset"),
@@ -253,7 +253,7 @@ export function registerLocalAuthRoutes(app: Express) {
         lastSignedIn: new Date(),
         ...(promoteToAdmin ? { role: "admin" as const } : {}),
       });
-      await setSession(res, req, user.openId, user.name ?? "");
+      await setSession(res, req, user.openId, user.name ?? "", user.sessionVersion);
       res.json({ user: publicUser(user as Awaited<ReturnType<typeof db.createLocalUser>>) });
     } catch (error) {
       console.error("[Auth] Login failed:", error instanceof Error ? error.message : "unknown error");

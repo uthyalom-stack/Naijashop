@@ -8,6 +8,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
   emailVerifiedAt: timestamp("emailVerifiedAt", { withTimezone: true }),
+  sessionVersion: integer("sessionVersion").default(0).notNull(),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 32 }).default("user").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
