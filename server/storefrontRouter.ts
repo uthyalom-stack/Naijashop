@@ -73,7 +73,7 @@ async function enforceCheckoutLimit(database: NonNullable<Awaited<ReturnType<typ
 
 export const storefrontRouter = router({
   settings: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
     const [business] = await db.select({ name: businesses.name }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
     if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
@@ -90,7 +90,7 @@ export const storefrontRouter = router({
     businessId: z.number().int().positive(),
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     await db.insert(storefrontSettings).values({
       businessId: input.businessId, draftConfig: input.config, isPublished: false,
     }).onConflictDoUpdate({
@@ -108,7 +108,7 @@ export const storefrontRouter = router({
     businessId: z.number().int().positive(),
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     return db.transaction(async tx => {
       const [saved] = await tx.insert(storefrontSettings).values({
         businessId: input.businessId, draftConfig: input.config,
@@ -137,7 +137,7 @@ export const storefrontRouter = router({
   }),
 
   revisions: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
     return db.select({
       id: storefrontRevisions.id, revision: storefrontRevisions.revision,
       createdAt: storefrontRevisions.createdAt,
@@ -148,7 +148,7 @@ export const storefrontRouter = router({
   restoreRevision: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), revisionId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     return db.transaction(async tx => {
       const [revision] = await tx.select().from(storefrontRevisions).where(and(
         eq(storefrontRevisions.id, input.revisionId),
