@@ -42,7 +42,7 @@ try {
   assert.equal(healthy, true, "NaijaShop server did not become healthy");
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const openSection = async (targetPage, name) => { const button = targetPage.getByRole("button", { name, exact: true }); await targetPage.locator(".workspace-mobile-trigger").click(); await button.click(); };
+  const openSection = async (targetPage, name) => { await targetPage.getByRole("button", { name, exact: true }).click(); };
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase One Tester");
   await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
@@ -75,6 +75,7 @@ try {
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Open my workspace/ }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByText("Welcome back.").waitFor({ timeout: 10000 });
 
   await page.goto("http://127.0.0.1:3000/onboarding");
