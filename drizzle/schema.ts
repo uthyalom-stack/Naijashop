@@ -388,3 +388,60 @@ export type Customer = typeof customers.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
+
+
+
+export const aiConversations = pgTable("aiConversations", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 180 }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessUpdatedIdx: index("ai_conversations_business_updated_idx").on(t.businessId, t.updatedAt),
+  userIdx: index("ai_conversations_user_idx").on(t.userId),
+}));
+
+export const aiConversationMessages = pgTable("aiConversationMessages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversationId").notNull().references(() => aiConversations.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 16 }).notNull(),
+  content: text("content").notNull(),
+  sources: jsonb("sources").$type<string[]>(),
+  inputTokens: integer("inputTokens").default(0).notNull(),
+  outputTokens: integer("outputTokens").default(0).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  conversationCreatedIdx: index("ai_conversation_messages_created_idx").on(t.conversationId, t.createdAt),
+}));
+
+export const communicationAccounts = pgTable("communicationAccounts", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }).unique(),
+  whatsappPhoneNumberId: varchar("whatsappPhoneNumberId", { length: 100 }),
+  whatsappBusinessAccountId: varchar("whatsappBusinessAccountId", { length: 100 }),
+  whatsappAccessTokenEncrypted: text("whatsappAccessTokenEncrypted"),
+  whatsappVerifyTokenEncrypted: text("whatsappVerifyTokenEncrypted"),
+  whatsappEnabled: boolean("whatsappEnabled").default(false).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+export const customerMessages = pgTable("customerMessages", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
+  channel: varchar("channel", { length: 16 }).notNull(),
+  direction: varchar("direction", { length: 12 }).notNull(),
+  recipient: varchar("recipient", { length: 320 }).notNull(),
+  subject: varchar("subject", { length: 240 }),
+  content: text("content").notNull(),
+  providerMessageId: varchar("providerMessageId", { length: 180 }),
+  status: varchar("status", { length: 24 }).default("queued").notNull(),
+  error: text("error"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("customer_messages_business_created_idx").on(t.businessId, t.createdAt),
+  customerIdx: index("customer_messages_customer_idx").on(t.customerId, t.createdAt),
+}));
