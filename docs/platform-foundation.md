@@ -41,3 +41,8 @@ Invitation delivery requires RESEND_API_KEY, RESEND_FROM_EMAIL and APP_URL (or A
 ## Account controls
 
 Authenticated merchants can update their account display name and change their password after confirming the current password. Password changes are re-hashed with salted scrypt; email addresses remain read-only until a dedicated verification flow is implemented. Business profile settings remain separate from personal account settings.
+
+
+## Onboarding and workspace navigation
+
+The self-service onboarding form now persists an in-progress draft in the current browser so a refresh does not discard the business name, contact email or selected setup path. A successful onboarding submission clears the draft. Merchants with multiple workspaces can switch the active business from the dashboard top bar; the selection is retained in the browser. The dashboard identity now uses the authenticated account and selected business rather than the original SoleMate demo identity.
