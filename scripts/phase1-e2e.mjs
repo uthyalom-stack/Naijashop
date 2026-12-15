@@ -41,7 +41,7 @@ try {
   }
   assert.equal(healthy, true, "NaijaShop server did not become healthy");
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const openSection = async (targetPage, name) => { await targetPage.getByRole("button", { name, exact: true }).click(); };
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase One Tester");
@@ -67,10 +67,18 @@ try {
   await page.getByLabel("Business street address").fill("12 Test Street");
   await page.getByLabel("City").fill("Ikeja");
   await page.getByLabel("State").fill("Lagos");
-  await delay(1100);
-  await page.reload();
+  await delay(2000);
+  await page.close();
+  const freshDeviceContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  page = await freshDeviceContext.newPage();
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.goto("http://127.0.0.1:3000/onboarding");
   await page.getByLabel("What should we call your business?").waitFor();
-  assert.equal(await page.getByLabel("What should we call your business?").inputValue(), "Phase One Demo Store", "Server-backed onboarding draft did not restore");
+  assert.equal(await page.getByLabel("What should we call your business?").inputValue(), "Phase One Demo Store", "Server-backed onboarding draft did not restore on a fresh device");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Open my workspace/ }).click();
