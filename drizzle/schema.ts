@@ -526,3 +526,19 @@ export const mediaAssets = pgTable("mediaAssets", {
   businessCreatedIdx: index("media_assets_business_created_idx").on(t.businessId, t.createdAt),
   purposeStatusIdx: index("media_assets_purpose_status_idx").on(t.businessId, t.purpose, t.status),
 }));
+
+
+export const onboardingDrafts = pgTable("onboardingDrafts", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  businessName: varchar("businessName", { length: 160 }),
+  industryId: varchar("industryId", { length: 80 }),
+  businessType: varchar("businessType", { length: 120 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  address: varchar("address", { length: 255 }),
+  city: varchar("city", { length: 120 }),
+  state: varchar("state", { length: 120 }),
+  setupMode: varchar("setupMode", { length: 24 }).default("self_service").notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
