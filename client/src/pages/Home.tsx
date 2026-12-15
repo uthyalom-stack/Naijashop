@@ -986,9 +986,61 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
   </div>;
 }
 
-function WhatsAppView() {
-  const [human, setHuman] = useState(false);
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONVERSATIONS</span><h2>WhatsApp, without the guesswork.</h2><p>Official Cloud API architecture, with a safe simulation for your demo.</p></div><Button variant="secondary"><Settings2 size={15} /> Configure</Button></div><div className="integration-banner"><div className="integration-icon"><MessageCircle size={19} /></div><div><strong>Simulation mode</strong><p>Connect a WhatsApp Business phone number to move from demo conversations to live Cloud API messages.</p></div><Pill tone="coral">SIMULATED</Pill><Button variant="dark">Connect account <ArrowUpRight size={14} /></Button></div><div className="whatsapp-layout"><div className="panel inbox-panel"><div className="inbox-head"><div><small className="eyebrow">INBOX</small><h3>Customer conversations <span>2</span></h3></div><button className="filter-btn"><Filter size={14} /> Filter</button></div><div className="conversation-list"><button className="conversation active"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><p>Is the Atlas Runner available in size 41?</p><small>2 min ago · Product enquiry</small></div><span className="unread-dot" /></button><button className="conversation"><div className="conversation-avatar sage">FA</div><div><strong>Femi Adebayo</strong><p>How long to deliver to Yaba?</p><small>48 min ago · Delivery enquiry</small></div></button><button className="conversation"><div className="conversation-avatar sand">CN</div><div><strong>Chioma Nwosu</strong><p>Thanks, received my order!</p><small>Yesterday · Order status</small></div></button></div></div><div className="panel conversation-panel"><div className="conversation-head"><div className="conversation-avatar">AO</div><div><strong>Adaeze Okafor</strong><span>Customer since Aug 2026 · WhatsApp simulation</span></div><button className="human-toggle" onClick={() => setHuman(!human)}>{human ? <><Check size={14} /> Human mode on</> : <>Hand over <ArrowUpRight size={13} /></>}</button></div><div className="conversation-messages"><div className="wa-message customer">Hi! Is the Atlas Runner available in size 41?<small>10:12</small></div><div className="wa-message bot">Hi Adaeze — yes, the Atlas Runner in Onyx is available in size 41. It’s ₦68,500 and ready to ship from Lagos.<small>10:12 · Naija AI</small></div><div className="wa-message customer">Perfect. How much is delivery to Lekki?<small>10:13</small></div><div className="wa-message bot">Delivery to Lekki is ₦2,500 and usually arrives in 1–2 business days. Want me to create an order link?<small>10:13 · Naija AI</small></div></div><div className="conversation-compose"><input placeholder={human ? "Reply as Tayo..." : "Simulation reply..."} /><button><Send size={15} /></button></div></div><div className="panel usage-panel"><div className="panel-heading"><div><small className="eyebrow">USAGE</small><h3>December allowance</h3></div><MoreHorizontal size={15} /></div><div className="usage-number"><strong>142</strong><span>/ 500 messages</span></div><div className="usage-bar"><i style={{ width: "28%" }} /></div><div className="usage-row"><span>AI replies</span><strong>118</strong></div><div className="usage-row"><span>Human handovers</span><strong>24</strong></div><div className="usage-row"><span>Est. cost</span><strong>₦6,840</strong></div><small className="usage-note">Allowance and cost are simulated until a live account is connected.</small></div></div></div>;
+function WhatsAppView({ businessId }: { businessId?: number }) {
+  const [phoneNumberId, setPhoneNumberId] = useState("");
+  const [businessAccountId, setBusinessAccountId] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [verifyToken, setVerifyToken] = useState("");
+  const [customerId, setCustomerId] = useState("");
+  const [channel, setChannel] = useState<"email" | "whatsapp">("email");
+  const [subject, setSubject] = useState("A message from your business");
+  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const utils = trpc.useUtils();
+  const settings = trpc.communications.settings.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const customers = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const history = trpc.communications.history.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const connect = trpc.communications.configureWhatsApp.useMutation({
+    onSuccess: async () => { setAccessToken(""); setVerifyToken(""); setNotice("WhatsApp credentials saved securely."); await settings.refetch(); },
+    onError: error => setNotice(error.message),
+  });
+  const disconnect = trpc.communications.disconnectWhatsApp.useMutation({
+    onSuccess: async () => { setNotice("WhatsApp disconnected."); await settings.refetch(); },
+    onError: error => setNotice(error.message),
+  });
+  const send = trpc.communications.send.useMutation({
+    onSuccess: async () => { setMessage(""); setNotice("Message accepted by the provider."); await history.refetch(); },
+    onError: error => setNotice(error.message),
+  });
+  const selectedCustomer = customers.data?.find(customer => String(customer.id) === customerId);
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">CUSTOMER COMMUNICATIONS</span><h2>Email and WhatsApp messaging.</h2><p>Send real customer messages from this business. Provider credentials stay on the server and are encrypted before storage.</p></div><Pill tone={settings.data?.whatsappConfigured ? "green" : "coral"}>{settings.data?.whatsappConfigured ? "WhatsApp connected" : "WhatsApp not connected"}</Pill></div>
+    <div className="communications-grid">
+      <div className="panel communications-compose">
+        <div className="panel-heading"><div><small className="eyebrow">SEND A MESSAGE</small><h3>Contact a customer</h3></div><MessageCircle size={18}/></div>
+        <label>Customer<select value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Choose customer</option>{customers.data?.map(customer => <option key={customer.id} value={customer.id}>{customer.name} · {customer.email || customer.phone || "No contact"}</option>)}</select></label>
+        <label>Channel<select value={channel} onChange={event => setChannel(event.target.value as "email" | "whatsapp")}><option value="email">Email</option><option value="whatsapp">WhatsApp</option></select></label>
+        {channel === "email" && <label>Subject<input value={subject} onChange={event => setSubject(event.target.value)} maxLength={240}/></label>}
+        <label>Message<textarea rows={6} value={message} onChange={event => setMessage(event.target.value)} maxLength={4000} placeholder="Write a message to your customer…"/></label>
+        <Button variant="coral" disabled={!businessId || !selectedCustomer || !message.trim() || send.isPending || (channel === "email" && !selectedCustomer.email) || (channel === "whatsapp" && !selectedCustomer.phone)} onClick={() => send.mutate({ businessId: businessId!, customerId: Number(customerId), channel, ...(channel === "email" ? { subject } : {}), message })}>{send.isPending ? "Sending…" : "Send message"} <Send size={14}/></Button>
+        {notice && <p className="form-hint" role="status">{notice}</p>}
+      </div>
+      <div className="panel communications-settings">
+        <div className="panel-heading"><div><small className="eyebrow">WHATSAPP CLOUD API</small><h3>Connect business number</h3></div><Settings2 size={18}/></div>
+        <p className="settings-description">Requires a Meta WhatsApp Business Platform app, a phone number ID, business account ID and permanent access token. The current subscription must include WhatsApp.</p>
+        <label>Phone number ID<input value={phoneNumberId} onChange={event => setPhoneNumberId(event.target.value)} placeholder="Meta phone number ID"/></label>
+        <label>WhatsApp Business account ID<input value={businessAccountId} onChange={event => setBusinessAccountId(event.target.value)} placeholder="WABA ID"/></label>
+        <label>Permanent access token<input type="password" value={accessToken} onChange={event => setAccessToken(event.target.value)} placeholder="Meta system-user token"/></label>
+        <label>Webhook verify token<input type="password" value={verifyToken} onChange={event => setVerifyToken(event.target.value)} placeholder="Create a long random token"/></label>
+        <Button variant="coral" disabled={!businessId || connect.isPending || !phoneNumberId.trim() || !businessAccountId.trim() || accessToken.length < 20 || verifyToken.length < 16} onClick={() => connect.mutate({ businessId: businessId!, phoneNumberId, businessAccountId, accessToken, verifyToken })}>{connect.isPending ? "Saving…" : "Save WhatsApp connection"}</Button>
+        {settings.data?.whatsappConfigured && <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate({ businessId: businessId! })}>Disconnect WhatsApp</Button>}
+        <div className="email-status"><strong>Email provider</strong><Pill tone={settings.data?.emailConfigured ? "green" : "coral"}>{settings.data?.emailConfigured ? "Resend configured" : "Needs server configuration"}</Pill><small>Set RESEND_API_KEY and RESEND_FROM_EMAIL on the server to enable email sending.</small></div>
+      </div>
+    </div>
+    <div className="panel communications-history"><div className="panel-heading"><div><small className="eyebrow">MESSAGE LOG</small><h3>Recent customer messages</h3></div><Pill>{history.data?.length ?? 0} records</Pill></div>
+      {history.data?.length ? history.data.map(item => <div className="admin-record-row" key={item.id}><div><strong>{item.channel.toUpperCase()} · {item.recipient}</strong><span>{item.content}</span></div><Pill tone={item.status === "sent" ? "green" : item.status === "failed" ? "coral" : "blue"}>{item.status}</Pill><small>{new Date(item.createdAt).toLocaleString("en-NG")}</small></div>) : <div className="empty-state">Messages sent through this workspace will appear here.</div>}
+    </div>
+  </div>;
 }
 
 function BillingView({ businessId }: { businessId?: number }) {
@@ -1159,7 +1211,7 @@ function MerchantWorkspace() {
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
     Analytics: <AnalyticsView businessId={businessId} />,
-    WhatsApp: <WhatsAppView />,
+    WhatsApp: <WhatsAppView businessId={businessId} />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
