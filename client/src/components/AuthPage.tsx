@@ -41,7 +41,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
       if (response.status === 202 && result.mfaRequired) { setMfaRequired(true); setNotice("Enter the six-digit code from your authenticator app, or use a one-time recovery code."); return; }
       setMfaRequired(false); setMfaCode("");
       const inviteToken = new URLSearchParams(window.location.search).get("invite");
-      setLocation(inviteToken ? `/merchant?invite=${encodeURIComponent(inviteToken)}` : mode === "register" ? "/onboarding" : "/merchant");
+      window.location.assign(inviteToken ? `/merchant?invite=${encodeURIComponent(inviteToken)}` : mode === "register" ? "/onboarding" : "/merchant");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Try again.");
     } finally {
