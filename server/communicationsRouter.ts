@@ -39,6 +39,7 @@ export const communicationsRouter = router({
       whatsappPhoneNumberId: communicationAccounts.whatsappPhoneNumberId,
       whatsappBusinessAccountId: communicationAccounts.whatsappBusinessAccountId,
       whatsappEnabled: communicationAccounts.whatsappEnabled,
+      whatsappAutoReplyEnabled: communicationAccounts.whatsappAutoReplyEnabled,
     }).from(communicationAccounts).where(eq(communicationAccounts.businessId, input.businessId)).limit(1);
     return { whatsappConfigured: Boolean(account?.whatsappPhoneNumberId && account?.whatsappEnabled), ...account, emailConfigured: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL) };
   }),
@@ -47,6 +48,7 @@ export const communicationsRouter = router({
     businessId: z.number().int().positive(), phoneNumberId: z.string().trim().min(5).max(100),
     businessAccountId: z.string().trim().min(5).max(100), accessToken: z.string().trim().min(20).max(5000),
     verifyToken: z.string().trim().min(16).max(200),
+    autoReplyEnabled: z.boolean().default(false),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     const plan = await getBusinessPlan(db, input.businessId);
@@ -57,12 +59,12 @@ export const communicationsRouter = router({
     await db.insert(communicationAccounts).values({
       businessId: input.businessId, whatsappPhoneNumberId: input.phoneNumberId,
       whatsappBusinessAccountId: input.businessAccountId, whatsappAccessTokenEncrypted: accessToken,
-      whatsappVerifyTokenEncrypted: verifyToken, whatsappEnabled: true,
+      whatsappVerifyTokenEncrypted: verifyToken, whatsappEnabled: true, whatsappAutoReplyEnabled: input.autoReplyEnabled,
     }).onConflictDoUpdate({
       target: communicationAccounts.businessId,
       set: { whatsappPhoneNumberId: input.phoneNumberId, whatsappBusinessAccountId: input.businessAccountId,
         whatsappAccessTokenEncrypted: accessToken, whatsappVerifyTokenEncrypted: verifyToken,
-        whatsappEnabled: true, updatedAt: new Date() },
+        whatsappEnabled: true, whatsappAutoReplyEnabled: input.autoReplyEnabled, updatedAt: new Date() },
     });
     return { success: true };
   }),
@@ -70,7 +72,7 @@ export const communicationsRouter = router({
   disconnectWhatsApp: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
     await db.update(communicationAccounts).set({
-      whatsappEnabled: false, whatsappAccessTokenEncrypted: null, whatsappVerifyTokenEncrypted: null, updatedAt: new Date(),
+      whatsappEnabled: false, whatsappAutoReplyEnabled: false, whatsappAccessTokenEncrypted: null, whatsappVerifyTokenEncrypted: null, updatedAt: new Date(),
     }).where(eq(communicationAccounts.businessId, input.businessId));
     return { success: true };
   }),
