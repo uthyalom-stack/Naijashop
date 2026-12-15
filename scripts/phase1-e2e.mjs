@@ -89,6 +89,7 @@ try {
   assert.equal((await switcher.locator("option:checked").textContent())?.trim(), "Phase One Demo Store", "Business workspace switcher did not select the first business");
 
   await openSection(page, "Account");
+  await page.getByLabel("Current password to enable MFA").fill("NaijaShop-E2E-Strong-Password-2026");
   await page.getByRole("button", { name: /Set up authenticator/ }).click();
   await page.getByText(/Add this key manually in your authenticator app/).waitFor();
   const bodyText = await page.locator("body").innerText();
