@@ -28,8 +28,8 @@ All hand-authored SQL migrations use Drizzle statement-breakpoint markers and ar
 The PostgreSQL team-invitation migration adds secure, single-use invitations. Invitation tokens are generated with cryptographically secure randomness; only SHA-256 hashes are stored. Invitations expire after seven days, can be revoked, and can only be accepted by an authenticated account whose email matches the invitation. The raw token is delivered only by email.
 
 Team access uses four workspace roles:
-- admin: can manage workspace team membership and perform normal workspace operations.
-- manager: can perform normal workspace operations but cannot administer team membership.
+- admin: reserved for platform-level administration; workspace owners retain ultimate business ownership.
+- manager: can perform normal workspace operations and administer team membership.
 - staff: can perform normal workspace operations.
 - viewer: read-only workspace access.
 
