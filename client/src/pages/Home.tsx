@@ -999,6 +999,7 @@ function WhatsAppView({ businessId }: { businessId?: number }) {
   const [notice, setNotice] = useState("");
   const utils = trpc.useUtils();
   const settings = trpc.communications.settings.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  useEffect(() => { if (settings.data) setAutoReplyEnabled(Boolean(settings.data.whatsappAutoReplyEnabled)); }, [settings.data]);
   const customers = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const history = trpc.communications.history.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const connect = trpc.communications.configureWhatsApp.useMutation({
