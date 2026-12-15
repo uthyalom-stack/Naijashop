@@ -31,9 +31,9 @@ async function allowAttempt(req: Request): Promise<boolean> {
     }).onConflictDoUpdate({
       target: rateLimitBuckets.key,
       set: {
-        count: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= ${now} THEN 1 ELSE ${rateLimitBuckets.count} + 1 END`,
-        resetAt: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= ${now} THEN ${resetAt} ELSE ${rateLimitBuckets.resetAt} END`,
-        updatedAt: now,
+        count: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= now() THEN 1 ELSE ${rateLimitBuckets.count} + 1 END`,
+        resetAt: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= now() THEN now() + interval '15 minutes' ELSE ${rateLimitBuckets.resetAt} END`,
+        updatedAt: sql`now()`,
       },
     }).returning({ count: rateLimitBuckets.count });
     if (Math.random() < 0.01) {
