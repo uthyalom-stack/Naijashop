@@ -176,6 +176,13 @@
       "when": 1797369000000,
       "tag": "0024_member_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797370000000,
+      "tag": "0025_workspace_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -556,3 +556,18 @@ export const rateLimitBuckets = pgTable("rateLimitBuckets", {
   resetAt: timestamp("resetAt", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ resetAtIdx: index("rate_limit_buckets_reset_at_idx").on(t.resetAt) }));
+
+
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 180 }).notNull(),
+  body: varchar("body", { length: 500 }).notNull(),
+  href: varchar("href", { length: 255 }).default("/merchant").notNull(),
+  readAt: timestamp("readAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  userUnreadIdx: index("notifications_user_unread_idx").on(t.userId, t.readAt, t.createdAt),
+  businessCreatedIdx: index("notifications_business_created_idx").on(t.businessId, t.createdAt),
+}));
