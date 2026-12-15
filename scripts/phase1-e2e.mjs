@@ -122,7 +122,7 @@ try {
   await teammate.getByRole("button", { name: /Create account/ }).click();
   await teammate.getByText(/account has been created/i).waitFor({ timeout: 15000 });
   email = messages.at(-1)?.text ?? "";
-  const teammateVerifyUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/verify-email\?token=[a-f0-9]{64}[^\\s]*/)?.[0];
+  const teammateVerifyUrl = email.split(" ").find(part => part.startsWith("http://127.0.0.1:3000/api/auth/verify-email?"))?.replace(/[.,]+$/, "");
   assert.ok(teammateVerifyUrl, "Team member verification email was not captured");
   await teammate.goto(teammateVerifyUrl);
   await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
