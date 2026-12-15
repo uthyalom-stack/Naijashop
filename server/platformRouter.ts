@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -992,6 +992,41 @@ export const platformAdminRouter = router({
       .leftJoin(users, eq(auditLogs.actorUserId, users.id))
       .where(filters.length ? and(...filters) : undefined)
       .orderBy(desc(auditLogs.createdAt)).limit(input?.limit ?? 100);
+  }),
+,
+  supportTickets: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: supportTickets.id, businessId: supportTickets.businessId, businessName: businesses.name,
+      createdByUserId: supportTickets.createdByUserId, subject: supportTickets.subject,
+      message: supportTickets.message, priority: supportTickets.priority, status: supportTickets.status,
+      adminReply: supportTickets.adminReply, createdAt: supportTickets.createdAt, updatedAt: supportTickets.updatedAt,
+    }).from(supportTickets).innerJoin(businesses, eq(supportTickets.businessId, businesses.id))
+      .orderBy(desc(supportTickets.createdAt)).limit(200);
+  }),
+  updateSupportTicket: adminProcedure.input(z.object({
+    ticketId: z.number().int().positive(),
+    status: z.enum(["open", "in_progress", "resolved", "closed"]),
+    adminReply: z.string().trim().max(5000).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [ticket] = await tx.select().from(supportTickets)
+        .where(eq(supportTickets.id, input.ticketId)).limit(1).for("update");
+      if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Support ticket not found." });
+      const [updated] = await tx.update(supportTickets).set({
+        status: input.status,
+        ...(input.adminReply !== undefined ? { adminReply: input.adminReply } : {}),
+        resolvedAt: input.status === "resolved" || input.status === "closed" ? new Date() : null,
+        updatedAt: new Date(),
+      }).where(eq(supportTickets.id, input.ticketId)).returning();
+      await tx.insert(auditLogs).values({
+        businessId: ticket.businessId, actorUserId: ctx.user.id,
+        action: "platform.support_ticket_updated", entityType: "support_ticket", entityId: String(ticket.id),
+        metadata: { status: input.status, replied: input.adminReply !== undefined },
+      });
+      return updated;
+    });
   }),
 
 });
