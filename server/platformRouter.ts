@@ -16,9 +16,13 @@ async function database() {
 
 export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
-  const [owned] = await db.select({ id: businesses.id }).from(businesses)
-    .where(and(eq(businesses.id, businessId), eq(businesses.ownerUserId, userId))).limit(1);
-  if (owned) return db;
+  const [business] = await db.select({ id: businesses.id, ownerUserId: businesses.ownerUserId, status: businesses.status })
+    .from(businesses).where(eq(businesses.id, businessId)).limit(1);
+  if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+  if (business.status !== "active") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is currently unavailable. Contact platform support." });
+  }
+  if (business.ownerUserId === userId) return db;
   const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
