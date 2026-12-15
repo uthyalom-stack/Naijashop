@@ -1459,20 +1459,20 @@ export const workspaceRouter = router({
     return results.slice(0, 12);
   }),
   notifications: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
     return db.select({ id: notifications.id, title: notifications.title, body: notifications.body, href: notifications.href, readAt: notifications.readAt, createdAt: notifications.createdAt })
       .from(notifications).where(and(eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id)))
       .orderBy(desc(notifications.createdAt)).limit(30);
   }),
   markRead: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), notificationId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
     await db.update(notifications).set({ readAt: new Date() }).where(and(
       eq(notifications.id, input.notificationId), eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id),
     ));
     return { success: true as const };
   }),
   markAllRead: protectedProcedure.input(businessIdInput).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
     await db.update(notifications).set({ readAt: new Date() }).where(and(
       eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id), sql`${notifications.readAt} IS NULL`,
     ));
