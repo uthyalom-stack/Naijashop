@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
-import { storagePutPublic } from "./storage";
+import { storageDelete, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -298,6 +298,22 @@ export const productRouter = router({
       return { success: true as const };
     });
   }),
+
+  delete: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const [asset] = await db.select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey }).from(mediaAssets).where(and(
+      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+    )).limit(1);
+    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
+    try { await storageDelete(asset.objectKey); }
+    catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The stored image could not be deleted. Check R2 configuration and try again." }); }
+    await db.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId)));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "media.deleted", entityType: "media_asset", entityId: String(asset.id) });
+    return { success: true as const };
+  }),
+
   archive: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
@@ -1321,7 +1337,7 @@ export const mediaRouter = router({
     purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
   })).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
-    return db.select({
+    const assets = await db.select({
       id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
       url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
       createdAt: mediaAssets.createdAt,
@@ -1329,6 +1345,10 @@ export const mediaRouter = router({
       eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
       ...(input.purpose ? [eq(mediaAssets.purpose, input.purpose)] : []),
     )).orderBy(desc(mediaAssets.createdAt)).limit(200);
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
+      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    return { assets, usageBytes: Number(usage?.bytes ?? 0), quotaBytes };
   }),
 
   upload: protectedProcedure.input(z.object({
@@ -1349,6 +1369,10 @@ export const mediaRouter = router({
       "image/avif": bytes => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp" && /avif|avis/.test(bytes.toString("ascii", 8, 16)),
     };
     if (!signatures[input.contentType](data)) throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file does not match its declared image format." });
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` }).from(mediaAssets)
+      .where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit. Archive or delete unused assets before uploading more." });
     const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const)[input.contentType];
     const objectKey = `businesses/${input.businessId}/media/${input.purpose}/${crypto.randomUUID()}.${extension}`;
     try {
