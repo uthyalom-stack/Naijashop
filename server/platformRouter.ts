@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -764,7 +764,11 @@ export const platformAdminRouter = router({
     const [usage] = await db.select({
       requests: count(),
       totalTokens: sql<number>`COALESCE(SUM(${aiUsage.totalTokens}), 0)::int`,
+      estimatedCost: sql<string>`COALESCE(SUM(${aiUsage.estimatedCost}), 0)::text`,
     }).from(aiUsage).where(gte(aiUsage.createdAt, thirtyDaysAgo));
+    const [merchantSales] = await db.select({
+      total: sql<string>`COALESCE(SUM(${payments.amount}), 0)::text`,
+    }).from(payments).where(and(eq(payments.status, "paid"), gte(payments.paidAt, thirtyDaysAgo)));
     return {
       businesses: businessCount?.value ?? 0,
       activeBusinesses: activeBusinessCount?.value ?? 0,
@@ -773,6 +777,8 @@ export const platformAdminRouter = router({
       onboardingRequests: requestCount?.value ?? 0,
       aiRequestsLast30Days: usage?.requests ?? 0,
       aiTokensLast30Days: usage?.totalTokens ?? 0,
+      aiEstimatedCostLast30Days: usage?.estimatedCost ?? "0",
+      merchantSalesLast30Days: merchantSales?.total ?? "0",
     };
   }),
   aiUsage: adminProcedure.query(async () => {
