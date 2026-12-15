@@ -162,7 +162,7 @@ try {
   await page.getByLabel("New email address").fill("phase-one-new-email@example.test");
   await page.getByLabel("Current password").first().fill("NaijaShop-E2E-Strong-Password-2026");
   await page.getByRole("button", { name: /Send verification link/ }).click();
-  await page.getByText(/confirmation link has been sent/i).waitFor({ timeout: 10000 });
+  await page.getByText(/confirmation link has been sent/i).first().waitFor({ timeout: 10000 });
   email = messages.at(-1)?.text ?? "";
   const emailChangeUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/confirm-email-change\?token=[a-f0-9]{64}/)?.[0];
   assert.ok(emailChangeUrl, "Email-change confirmation email was not captured");
