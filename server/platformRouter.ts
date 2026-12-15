@@ -1,7 +1,8 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -13,6 +14,11 @@ async function database() {
   if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Business database is not configured." });
   return db;
 }
+
+export const BUSINESS_ROLES = ["admin", "manager", "staff", "viewer"] as const;
+export type BusinessRole = typeof BUSINESS_ROLES[number];
+export function canWriteBusinessRole(role: string): boolean { return role === "admin" || role === "manager" || role === "staff"; }
+export function canManageBusinessTeam(role: string): boolean { return role === "admin"; }
 
 export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
@@ -1033,4 +1039,189 @@ export const platformAdminRouter = router({
     });
   }),
 
+});
+
+
+export const businessTeamRouter = router({
+  list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
+    const members = await db.select({
+      id: businessMembers.id, userId: businessMembers.userId, name: users.name, email: users.email,
+      role: businessMembers.role, status: businessMembers.status, createdAt: businessMembers.createdAt,
+    }).from(businessMembers).innerJoin(users, eq(businessMembers.userId, users.id))
+      .where(eq(businessMembers.businessId, input.businessId)).orderBy(businessMembers.createdAt);
+    const invitations = await db.select({
+      id: businessInvitations.id, invitedEmail: businessInvitations.invitedEmail,
+      role: businessInvitations.role, expiresAt: businessInvitations.expiresAt,
+      createdAt: businessInvitations.createdAt,
+    }).from(businessInvitations).where(and(
+      eq(businessInvitations.businessId, input.businessId),
+      sql`${businessInvitations.acceptedAt} IS NULL`,
+      sql`${businessInvitations.revokedAt} IS NULL`,
+      gt(businessInvitations.expiresAt, new Date()),
+    )).orderBy(desc(businessInvitations.createdAt));
+    const owner = await db.select({ id: users.id, name: users.name, email: users.email })
+      .from(users).where(eq(users.id, business.ownerUserId)).limit(1);
+    return { owner: owner[0] ?? null, members, invitations };
+  }),
+
+  invite: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    email: z.string().trim().email().max(320),
+    role: z.enum(["manager", "staff", "viewer"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [business] = await db.select({ id: businesses.id, name: businesses.name, ownerUserId: businesses.ownerUserId })
+      .from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actorMembership] = await db.select({ role: businessMembers.role }).from(businessMembers)
+      .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"))).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actorMembership?.role ?? "")) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the business owner or an administrator can invite team members." });
+    }
+    const email = input.email.toLowerCase();
+    if (ctx.user.email?.toLowerCase() === email) throw new TRPCError({ code: "BAD_REQUEST", message: "You are already the owner of this workspace." });
+    const [existingUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (existingUser) {
+      const [existingMember] = await db.select({ id: businessMembers.id }).from(businessMembers)
+        .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, existingUser.id))).limit(1);
+      if (existingMember) throw new TRPCError({ code: "CONFLICT", message: "This person is already a member of the workspace." });
+    }
+    const [existingInvite] = await db.select({ id: businessInvitations.id }).from(businessInvitations).where(and(
+      eq(businessInvitations.businessId, input.businessId), eq(businessInvitations.invitedEmail, email),
+      sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
+      gt(businessInvitations.expiresAt, new Date()),
+    )).limit(1);
+    if (existingInvite) throw new TRPCError({ code: "CONFLICT", message: "There is already a pending invitation for this email." });
+
+    const plan = await getBusinessPlan(db, input.businessId);
+    const [memberCount] = await db.select({ value: count() }).from(businessMembers)
+      .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active")));
+    const [pendingCount] = await db.select({ value: count() }).from(businessInvitations).where(and(
+      eq(businessInvitations.businessId, input.businessId), sql`${businessInvitations.acceptedAt} IS NULL`,
+      sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
+    ));
+    if ((memberCount?.value ?? 0) + (pendingCount?.value ?? 0) >= plan.staffLimit) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade your plan to invite more people.` });
+    }
+
+    const apiKey = process.env.RESEND_API_KEY ?? "";
+    const from = process.env.RESEND_FROM_EMAIL ?? "";
+    const appUrl = (process.env.APP_URL ?? (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")).replace(/\/+$/, "");
+    if (!apiKey || !from || !appUrl) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Team invitations require RESEND_API_KEY, RESEND_FROM_EMAIL and APP_URL (or APP_DOMAIN) to be configured." });
+    const rawToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const [invitation] = await db.insert(businessInvitations).values({
+      businessId: input.businessId, invitedEmail: email, role: input.role, tokenHash,
+      invitedByUserId: ctx.user.id, expiresAt,
+    }).returning({ id: businessInvitations.id });
+    const inviteUrl = `${appUrl}/register?invite=${rawToken}`;
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          from, to: [email], subject: `Invitation to join ${business?.name ?? "a NaijaShop workspace"}`,
+          text: `You have been invited to join ${business?.name ?? "a NaijaShop workspace"} as ${input.role}. Sign in or create an account using ${email}, then accept the invitation here: ${inviteUrl}. This invitation expires in 7 days.`,
+        }),
+      });
+      const result = await response.json().catch(() => ({})) as { id?: string; message?: string };
+      if (!response.ok || !result.id) throw new Error(result.message ?? "Email provider rejected the invitation.");
+    } catch (error) {
+      await db.delete(businessInvitations).where(eq(businessInvitations.id, invitation.id));
+      throw new TRPCError({ code: "BAD_GATEWAY", message: "The invitation email could not be sent. No invitation was left pending." });
+    }
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id, action: "team.invitation_sent",
+      entityType: "business_invitation", entityId: String(invitation.id), metadata: { email, role: input.role },
+    });
+    return { success: true as const, invitationId: invitation.id, expiresAt };
+  }),
+
+  accept: protectedProcedure.input(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i) })).mutation(async ({ ctx, input }) => {
+    if (!ctx.user.email) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add an email address to your account before accepting a workspace invitation." });
+    const db = await database();
+    const tokenHash = createHash("sha256").update(input.token).digest("hex");
+    return db.transaction(async tx => {
+      const [invitation] = await tx.select().from(businessInvitations).where(and(
+        eq(businessInvitations.tokenHash, tokenHash), sql`${businessInvitations.acceptedAt} IS NULL`,
+        sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
+      )).limit(1).for("update");
+      if (!invitation) throw new TRPCError({ code: "NOT_FOUND", message: "This invitation is invalid, expired or has already been used." });
+      if (invitation.invitedEmail.toLowerCase() !== ctx.user.email.toLowerCase()) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Sign in using the email address this invitation was sent to." });
+      }
+      const [business] = await tx.select({ id: businesses.id, status: businesses.status }).from(businesses)
+        .where(eq(businesses.id, invitation.businessId)).limit(1);
+      if (!business || business.status !== "active") throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is not available." });
+      await tx.insert(businessMembers).values({
+        businessId: invitation.businessId, userId: ctx.user.id, role: invitation.role, status: "active",
+      }).onConflictDoUpdate({
+        target: [businessMembers.businessId, businessMembers.userId],
+        set: { role: invitation.role, status: "active" },
+      });
+      await tx.update(businessInvitations).set({ acceptedAt: new Date() }).where(eq(businessInvitations.id, invitation.id));
+      await tx.insert(auditLogs).values({
+        businessId: invitation.businessId, actorUserId: ctx.user.id, action: "team.invitation_accepted",
+        entityType: "business_member", entityId: String(ctx.user.id), metadata: { role: invitation.role },
+      });
+      return { success: true as const, businessId: invitation.businessId };
+    });
+  }),
+
+  updateRole: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+    role: z.enum(["manager", "staff", "viewer"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can change team roles." });
+    const [member] = await db.update(businessMembers).set({ role: input.role }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).returning();
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.role_updated", entityType: "business_member", entityId: String(member.userId), metadata: { role: input.role } });
+    return { success: true as const };
+  }),
+
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can remove team members." });
+    const [member] = await db.select({ userId: businessMembers.userId }).from(businessMembers).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).limit(1);
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be removed from their own workspace." });
+    await db.delete(businessMembers).where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId)));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_removed", entityType: "business_member", entityId: String(member.userId) });
+    return { success: true as const };
+  }),
+
+  revokeInvitation: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), invitationId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can revoke invitations." });
+    const [revoked] = await db.update(businessInvitations).set({ revokedAt: new Date() }).where(and(
+      eq(businessInvitations.id, input.invitationId), eq(businessInvitations.businessId, input.businessId),
+      sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
+    )).returning({ id: businessInvitations.id });
+    if (!revoked) throw new TRPCError({ code: "NOT_FOUND", message: "Pending invitation not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.invitation_revoked", entityType: "business_invitation", entityId: String(input.invitationId) });
+    return { success: true as const };
+  }),
 });

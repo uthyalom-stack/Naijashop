@@ -465,3 +465,20 @@ export const supportTickets = pgTable("supportTickets", {
   businessCreatedIdx: index("support_tickets_business_created_idx").on(t.businessId, t.createdAt),
   statusCreatedIdx: index("support_tickets_status_created_idx").on(t.status, t.createdAt),
 }));
+
+
+export const businessInvitations = pgTable("businessInvitations", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  invitedEmail: varchar("invitedEmail", { length: 320 }).notNull(),
+  role: varchar("role", { length: 24 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  invitedByUserId: integer("invitedByUserId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("acceptedAt", { withTimezone: true }),
+  revokedAt: timestamp("revokedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("business_invitations_business_created_idx").on(t.businessId, t.createdAt),
+  emailStatusIdx: index("business_invitations_email_idx").on(t.businessId, t.invitedEmail, t.expiresAt),
+}));

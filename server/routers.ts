@@ -9,7 +9,7 @@ import { supportRouter } from "./supportRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
-import { businessRouter, productRouter, categoryRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
+import { businessRouter, businessTeamRouter, productRouter, categoryRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -32,7 +32,7 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
-  businesses: businessRouter,
+  businesses: businessRouter,\n  team: businessTeamRouter,
   products: productRouter,
   categories: categoryRouter,
   customers: customerRouter,

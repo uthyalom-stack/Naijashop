@@ -21,3 +21,18 @@ Back up the configured MySQL database first, then run `pnpm db:migrate`. Do not 
 - No payment is captured and no WhatsApp message is sent by these procedures.
 
 All hand-authored SQL migrations use Drizzle statement-breakpoint markers and are applied to a clean MySQL 8.4 service in CI before code checks.
+
+
+## Phase 1 team management update
+
+The PostgreSQL team-invitation migration adds secure, single-use invitations. Invitation tokens are generated with cryptographically secure randomness; only SHA-256 hashes are stored. Invitations expire after seven days, can be revoked, and can only be accepted by an authenticated account whose email matches the invitation. The raw token is delivered only by email.
+
+Team access uses four workspace roles:
+- admin: can manage workspace team membership and perform normal workspace operations.
+- manager: can perform normal workspace operations but cannot administer team membership.
+- staff: can perform normal workspace operations.
+- viewer: read-only workspace access.
+
+The business owner is represented by the business owner relationship and cannot be demoted or removed through team membership APIs. Active members and pending invitations both consume the plan's staff-seat allowance. Team changes and invitations are written to the business audit log.
+
+Invitation delivery requires RESEND_API_KEY, RESEND_FROM_EMAIL and APP_URL (or APP_DOMAIN). If email delivery fails, the invitation record is removed so the workspace does not show an invitation that was never delivered.
