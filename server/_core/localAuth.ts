@@ -70,7 +70,7 @@ async function sendAccountEmail(to: string, subject: string, text: string): Prom
   const key = process.env.RESEND_API_KEY ?? "";
   const from = process.env.RESEND_FROM_EMAIL ?? "";
   if (!key || !from) return false;
-  const response = await fetch("https://api.resend.com/emails", {
+  const response = await fetch(process.env.RESEND_API_URL ?? "https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify({ from, to: [to], subject, text }),
