@@ -13,7 +13,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { hashPassword, verifyPassword } from "./_core/localAuth";
 import * as db from "./db";
-import { businessRouter, businessTeamRouter, productRouter, categoryRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
+import { businessRouter, businessTeamRouter, productRouter, categoryRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter, mediaRouter } from "./platformRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -53,6 +53,7 @@ export const appRouter = router({
   }),
   businesses: businessRouter,
   team: businessTeamRouter,
+  media: mediaRouter,
   products: productRouter,
   categories: categoryRouter,
   customers: customerRouter,

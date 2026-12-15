@@ -18,6 +18,7 @@ import {
   Globe2,
   Headphones,
   LayoutDashboard,
+  Image,
   LifeBuoy,
   LockKeyhole,
   Menu,
@@ -291,7 +292,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange, userName, businessName }: { active: string; onChange: (value: string) => void; userName?: string | null; businessName?: string }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Account", Users], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus], ["Media", Image] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Account", Users], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{userName || "Account"}</strong><span>Workspace · {businessName || "No business selected"}</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -1234,7 +1235,7 @@ function MerchantWorkspace() {
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
-    Team: <TeamView businessId={businessId} />,
+    Team: <TeamView businessId={businessId} />,\n    Media: <MediaView businessId={businessId} />,
     Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView businessId={businessId} />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
@@ -1254,6 +1255,47 @@ function MerchantWorkspace() {
           {views[active]}
         </>}
       </main>
+    </div>
+  </div>;
+}
+
+function MediaView({ businessId }: { businessId?: number }) {
+  const query = trpc.media.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [purpose, setPurpose] = useState<"logo" | "hero" | "website" | "document">("website");
+  const [error, setError] = useState("");
+  const upload = trpc.media.upload.useMutation({
+    onSuccess: async () => { setError(""); if (businessId) await utils.media.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const archive = trpc.media.archive.useMutation({
+    onSuccess: async () => { if (businessId) await utils.media.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const chooseFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !businessId) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) { setError("Upload a JPEG, PNG, WebP or AVIF image."); return; }
+    const reader = new FileReader();
+    reader.onload = () => upload.mutate({ businessId, purpose, fileName: file.name, contentType: file.type as "image/jpeg" | "image/png" | "image/webp" | "image/avif", dataBase64: String(reader.result) });
+    reader.onerror = () => setError("The selected image could not be read.");
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  };
+  if (!businessId) return <div className="panel empty-state">Create a business workspace before uploading media.</div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">BUSINESS ASSETS</span><h2>Your media library.</h2><p>Upload and manage reusable images for logos, hero banners and website content.</p></div><Pill tone="green">Tenant-scoped storage</Pill></div>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">UPLOAD ASSET</small><h3>Add an image</h3></div><Image size={17} /></div>
+      <label>Asset purpose<select value={purpose} onChange={event => setPurpose(event.target.value as "logo" | "hero" | "website" | "document")}><option value="logo">Business logo</option><option value="hero">Hero / banner</option><option value="website">Website image</option><option value="document">Other business image</option></select></label>
+      <label>Choose image<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={chooseFile} disabled={upload.isPending} /></label>
+      <p className="form-hint">JPEG, PNG, WebP and AVIF · maximum 5 MB per file. R2 storage must be configured.</p>
+      {upload.isPending && <p className="form-hint">Uploading and validating image…</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">SAVED ASSETS</small><h3>Media library</h3></div><Pill>{query.data?.length ?? 0} files</Pill></div>
+      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? <div className="media-library-grid">{query.data.map(asset => <div className="media-library-item" key={asset.id}><img src={asset.url} alt={asset.fileName} /><div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions"><button type="button" onClick={() => GenUI.copy(asset.url)}>Copy URL</button><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
     </div>
   </div>;
 }
