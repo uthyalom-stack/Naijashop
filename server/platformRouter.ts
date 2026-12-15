@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzl
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -725,6 +725,32 @@ export const inventoryRouter = router({
 });
 
 export const onboardingRouter = router({
+  getDraft: protectedProcedure.query(async ({ ctx }) => {
+    const db = await database();
+    const [draft] = await db.select().from(onboardingDrafts).where(eq(onboardingDrafts.userId, ctx.user.id)).limit(1);
+    return draft ?? null;
+  }),
+  saveDraft: protectedProcedure.input(z.object({
+    businessName: z.string().trim().max(160).optional(),
+    industryId: z.string().trim().max(80).optional(),
+    businessType: z.string().trim().max(120).optional(),
+    contactEmail: z.string().trim().email().max(320).optional().or(z.literal("")),
+    phone: z.string().trim().max(32).optional(),
+    address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(),
+    state: z.string().trim().max(120).optional(),
+    setupMode: z.enum(["self_service", "assisted"]).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    await db.insert(onboardingDrafts).values({ userId: ctx.user.id, ...input })
+      .onConflictDoUpdate({ target: onboardingDrafts.userId, set: { ...input, updatedAt: new Date() } });
+    return { success: true as const };
+  }),
+  clearDraft: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await database();
+    await db.delete(onboardingDrafts).where(eq(onboardingDrafts.userId, ctx.user.id));
+    return { success: true as const };
+  }),
   submit: protectedProcedure.input(z.object({
     businessName: z.string().trim().min(2).max(160),
     industryId: z.string().trim().min(2).max(80),
