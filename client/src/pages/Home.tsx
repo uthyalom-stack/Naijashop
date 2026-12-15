@@ -1506,6 +1506,8 @@ function AccountView() {
     onSuccess: () => { setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setNotice("Password changed successfully."); setError(""); },
     onError: cause => setError(cause.message),
   });
+  const [, setLocation] = useLocation();
+  const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/login") });
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">PERSONAL ACCOUNT</span><h2>Account and security.</h2><p>Manage the account you use to access your NaijaShop workspaces.</p></div><Pill tone="green">Private account</Pill></div>
     <form className="panel settings-card" onSubmit={event => { event.preventDefault(); profile.mutate({ name: name.trim() }); }}>
