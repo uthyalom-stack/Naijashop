@@ -1538,6 +1538,14 @@ function AccountView() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [securityBusy, setSecurityBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { if (auth.data?.name) setName(auth.data.name); }, [auth.data?.name]);
@@ -1558,7 +1566,10 @@ function AccountView() {
       <div className="panel-heading"><div><small className="eyebrow">PROFILE</small><h3>Your details</h3></div><Users size={16} /></div>
       <label>Full name<input required minLength={2} maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>
       <label>Email address<input value={auth.data?.email ?? ""} readOnly /></label>
-      <p className="form-hint">Email changes require a separate verification flow and are not editable here.</p>
+      <p className="form-hint">To change your login email, confirm ownership of the new address.</p>
+      <label>New email address<input type="email" required value={newEmail} onChange={event => setNewEmail(event.target.value)} placeholder="you@example.com" /></label>
+      <label>Current password<input type="password" required value={emailPassword} onChange={event => setEmailPassword(event.target.value)} /></label>
+      <Button type="button" variant="ghost" disabled={securityBusy || !newEmail || !emailPassword} onClick={async () => { setSecurityBusy(true); setEmailNotice(""); try { const response = await fetch("/api/auth/email-change/request", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ email: newEmail, password: emailPassword }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not request email change."); setEmailNotice(data.message || "Check your new email for a confirmation link."); setNewEmail(""); setEmailPassword(""); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "Email change failed."); } finally { setSecurityBusy(false); } }}>Send verification link</Button>{emailNotice && <p className="form-hint" role="status">{emailNotice}</p>}
       <Button type="submit" variant="coral" disabled={profile.isPending}>{profile.isPending ? "Saving…" : "Save profile"}</Button>
     </form>
     <form className="panel settings-card" onSubmit={event => { event.preventDefault(); setError(""); setNotice(""); if (newPassword !== confirmPassword) { setError("The new passwords do not match."); return; } password.mutate({ currentPassword, newPassword }); }}>
@@ -1570,6 +1581,19 @@ function AccountView() {
       {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint">{notice}</p>}
       <Button type="submit" variant="coral" disabled={password.isPending}>{password.isPending ? "Updating…" : "Change password"}</Button>
     </form>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">MULTI-FACTOR AUTHENTICATION</small><h3>{auth.data?.mfaEnabled ? "Authenticator enabled" : "Protect your account"}</h3></div><ShieldCheck size={16} /></div>
+      <p className="form-hint">Use an authenticator app with time-based one-time passwords. Recovery codes are shown once when you enable it.</p>
+      {!auth.data?.mfaEnabled ? <>
+        <Button variant="ghost" disabled={securityBusy} onClick={async () => { setSecurityBusy(true); setEmailNotice(""); try { const response = await fetch("/api/auth/mfa/setup", { method: "POST", credentials: "include" }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "MFA setup failed."); setMfaSecret(data.secret); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA setup failed."); } finally { setSecurityBusy(false); } }}>Set up authenticator</Button>
+        {mfaSecret && <><p className="form-hint">Add this key manually in your authenticator app: <strong>{mfaSecret}</strong></p><label>6-digit authenticator code<input inputMode="numeric" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\\D/g, ""))} /></label><Button variant="coral" disabled={securityBusy || mfaCode.length !== 6} onClick={async () => { setSecurityBusy(true); try { const response = await fetch("/api/auth/mfa/enable", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ code: mfaCode }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not enable MFA."); setRecoveryCodes(data.recoveryCodes || []); setMfaSecret(""); setMfaCode(""); await utils.auth.me.invalidate(); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA activation failed."); } finally { setSecurityBusy(false); } }}>Confirm and enable MFA</Button></>}
+      </> : <>
+        <label>Current password<input type="password" value={mfaPassword} onChange={event => setMfaPassword(event.target.value)} /></label><label>Authenticator or recovery code<input value={mfaCode} onChange={event => setMfaCode(event.target.value)} /></label>
+        <Button variant="ghost" disabled={securityBusy || !mfaPassword || !mfaCode} onClick={async () => { setSecurityBusy(true); try { const response = await fetch("/api/auth/mfa/disable", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ password: mfaPassword, code: mfaCode }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not disable MFA."); window.location.assign("/login"); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA update failed."); } finally { setSecurityBusy(false); } }}>Disable MFA</Button>
+      </>}
+      {recoveryCodes.length > 0 && <div><strong>Save these recovery codes now. Each can be used once.</strong><ul>{recoveryCodes.map(code => <li key={code}><code>{code}</code></li>)}</ul><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(recoveryCodes.join("\\n")); }}>Copy recovery codes</Button></div>}
+      {emailNotice && <p className="form-hint" role="status">{emailNotice}</p>}
+    </div>
     <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">SESSION</small><h3>Sign out</h3></div><LockKeyhole size={16} /></div><p className="form-hint">Sign out of this browser when you are finished.</p><Button variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>{logout.isPending ? "Signing out…" : "Sign out"}</Button><Button variant="ghost" onClick={() => { if (window.confirm("Sign out of all devices? You will need to log in again here.")) logoutAll.mutate(); }} disabled={logoutAll.isPending}>{logoutAll.isPending ? "Revoking sessions…" : "Sign out of all devices"}</Button></div>
   </div>;
 }

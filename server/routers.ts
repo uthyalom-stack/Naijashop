@@ -26,6 +26,7 @@ export const appRouter = router({
         openId: user.openId,
         name: user.name,
         email: user.email,
+        mfaEnabled: user.mfaEnabled,
         loginMethod: user.loginMethod,
         role: user.role,
       };
