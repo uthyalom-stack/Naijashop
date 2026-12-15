@@ -1,9 +1,12 @@
-import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { and, eq, gt, sql } from "drizzle-orm";
+import { accountTokens, users } from "../../drizzle/schema";
 import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import * as db from "../db";
+import { getDb } from "../db";
 import { ENV } from "./env";
 import { getSessionCookieOptions } from "./cookies";
 import { sdk } from "./sdk";
@@ -45,6 +48,41 @@ function allowAttempt(req: Request): boolean {
   if (current.count >= 10) return false;
   current.count += 1;
   return true;
+}
+
+
+async function sendAccountEmail(to: string, subject: string, text: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY ?? "";
+  const from = process.env.RESEND_FROM_EMAIL ?? "";
+  if (!key || !from) return false;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ from, to: [to], subject, text }),
+  });
+  const data = await response.json().catch(() => ({})) as { id?: string };
+  return response.ok && Boolean(data.id);
+}
+
+async function issueAccountToken(userId: number, type: "email_verification" | "password_reset", email: string): Promise<boolean> {
+  const database = await getDb();
+  if (!database) return false;
+  const appUrl = (process.env.APP_URL ?? (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")).replace(/\/+$/, "");
+  if (!appUrl) return false;
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const expiresAt = new Date(Date.now() + (type === "email_verification" ? 24 : 1) * 60 * 60 * 1000);
+  await database.insert(accountTokens).values({ userId, type, tokenHash, expiresAt });
+  const url = type === "email_verification"
+    ? `${appUrl}/api/auth/verify-email?token=${rawToken}`
+    : `${appUrl}/reset-password?token=${rawToken}`;
+  const subject = type === "email_verification" ? "Verify your NaijaShop email" : "Reset your NaijaShop password";
+  const message = type === "email_verification"
+    ? `Verify your email address to activate your NaijaShop account: ${url}. This link expires in 24 hours.`
+    : `A password reset was requested for your NaijaShop account. Choose a new password here: ${url}. This link expires in 1 hour. If you did not request this, ignore this email.`;
+  const sent = await sendAccountEmail(email, subject, message).catch(() => false);
+  if (!sent) await database.delete(accountTokens).where(eq(accountTokens.tokenHash, tokenHash));
+  return sent;
 }
 
 function publicUser(user: Awaited<ReturnType<typeof db.createLocalUser>>) {
@@ -93,8 +131,12 @@ export function registerLocalAuthRoutes(app: Express) {
         passwordHash: await hashPassword(parsed.data.password),
         role: ENV.superAdminEmail && email === ENV.superAdminEmail ? "admin" : "user",
       });
-      await setSession(res, req, user.openId, user.name ?? "");
-      res.status(201).json({ user: publicUser(user) });
+      const verificationSent = await issueAccountToken(user.id, "email_verification", email);
+      if (!verificationSent) {
+        res.status(503).json({ error: "Your account was created, but verification email could not be sent. Ask for a new verification email after email delivery is configured." });
+        return;
+      }
+      res.status(201).json({ verificationRequired: true });
     } catch (error) {
       if ((error as { code?: string })?.code === "23505") {
         res.status(409).json({ error: "An account with this email already exists." });
@@ -103,6 +145,75 @@ export function registerLocalAuthRoutes(app: Express) {
       console.error("[Auth] Registration failed:", error instanceof Error ? error.message : "unknown error");
       res.status(500).json({ error: "Account creation failed. Please try again." });
     }
+  });
+
+
+  app.post("/api/auth/resend-verification", async (req: Request, res: Response) => {
+    const parsed = z.object({ email: emailSchema }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
+    try {
+      const user = await db.getUserByEmail(parsed.data.email.toLowerCase());
+      if (user && !user.emailVerifiedAt) await issueAccountToken(user.id, "email_verification", user.email ?? parsed.data.email);
+    } catch { /* Keep account existence private. */ }
+    res.json({ message: "If this account needs verification, a new email will be sent when delivery is available." });
+  });
+
+  app.post("/api/auth/password-reset/request", async (req: Request, res: Response) => {
+    const parsed = z.object({ email: emailSchema }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
+    try {
+      const user = await db.getUserByEmail(parsed.data.email.toLowerCase());
+      if (user?.passwordHash && user.email) await issueAccountToken(user.id, "password_reset", user.email);
+    } catch { /* Keep account existence private. */ }
+    res.json({ message: "If an account exists for that email, password reset instructions will be sent." });
+  });
+
+  app.post("/api/auth/password-reset/confirm", async (req: Request, res: Response) => {
+    const parsed = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i), password: passwordSchema }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Use a valid reset link and a password of at least 12 characters." }); return; }
+    const database = await getDb();
+    if (!database) { res.status(503).json({ error: "Account service is unavailable." }); return; }
+    const tokenHash = createHash("sha256").update(parsed.data.token).digest("hex");
+    try {
+      await database.transaction(async tx => {
+        const [token] = await tx.select().from(accountTokens).where(and(
+          eq(accountTokens.tokenHash, tokenHash), eq(accountTokens.type, "password_reset"),
+          sql`${accountTokens.usedAt} IS NULL`, gt(accountTokens.expiresAt, new Date()),
+        )).limit(1).for("update");
+        if (!token) throw new Error("This reset link is invalid or expired.");
+        await tx.update(users).set({
+          passwordHash: await hashPassword(parsed.data.password),
+          emailVerifiedAt: new Date(), updatedAt: new Date(),
+        }).where(eq(users.id, token.userId));
+        await tx.update(accountTokens).set({ usedAt: new Date() }).where(and(
+          eq(accountTokens.userId, token.userId), eq(accountTokens.type, "password_reset"),
+          sql`${accountTokens.usedAt} IS NULL`,
+        ));
+      });
+      res.json({ success: true });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Password reset failed." });
+    }
+  });
+
+  app.get("/api/auth/verify-email", async (req: Request, res: Response) => {
+    const rawToken = typeof req.query.token === "string" ? req.query.token : "";
+    if (!/^[a-f0-9]{64}$/i.test(rawToken)) { res.redirect("/login?verification=invalid"); return; }
+    const database = await getDb();
+    if (!database) { res.redirect("/login?verification=unavailable"); return; }
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    try {
+      await database.transaction(async tx => {
+        const [token] = await tx.select().from(accountTokens).where(and(
+          eq(accountTokens.tokenHash, tokenHash), eq(accountTokens.type, "email_verification"),
+          sql`${accountTokens.usedAt} IS NULL`, gt(accountTokens.expiresAt, new Date()),
+        )).limit(1).for("update");
+        if (!token) throw new Error("This verification link is invalid or expired.");
+        await tx.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, token.userId));
+        await tx.update(accountTokens).set({ usedAt: new Date() }).where(eq(accountTokens.id, token.id));
+      });
+      res.redirect("/login?verification=success");
+    } catch { res.redirect("/login?verification=invalid"); }
   });
 
   app.post("/api/auth/login", async (req: Request, res: Response) => {
@@ -123,6 +234,10 @@ export function registerLocalAuthRoutes(app: Express) {
       const user = await db.getUserByEmail(parsed.data.email.toLowerCase());
       if (!user?.passwordHash || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
         res.status(401).json({ error: "Email or password is incorrect." });
+        return;
+      }
+      if (!user.emailVerifiedAt) {
+        res.status(403).json({ error: "Verify your email address before signing in. Check your inbox for the verification link." });
         return;
       }
       const promoteToAdmin = Boolean(ENV.superAdminEmail && user.email?.toLowerCase() === ENV.superAdminEmail && user.role !== "admin");
