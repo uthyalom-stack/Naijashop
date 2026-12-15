@@ -1840,7 +1840,11 @@ function IndustryPicker() {
 
 function Onboarding() {
   const auth = trpc.auth.me.useQuery();
+  const draftQuery = trpc.onboarding.getDraft.useQuery(undefined, { enabled: Boolean(auth.data) });
+  const saveDraft = trpc.onboarding.saveDraft.useMutation();
+  const clearDraft = trpc.onboarding.clearDraft.useMutation();
   const [, setLocation] = useLocation();
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const [path, setPath] = useState<"self_service" | "assisted">("self_service");
   const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
@@ -1851,22 +1855,30 @@ function Onboarding() {
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!draftQuery.isFetched || draftHydrated) return;
     try {
-      const draft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "{}") as { path?: "self_service" | "assisted"; businessName?: string; email?: string; phone?: string; address?: string; city?: string; state?: string };
-      if (draft.path === "self_service" || draft.path === "assisted") setPath(draft.path);
-      if (typeof draft.businessName === "string") setBusinessName(draft.businessName);
-      if (typeof draft.email === "string") setEmail(draft.email);
-      if (typeof draft.phone === "string") setPhone(draft.phone);
-      if (typeof draft.address === "string") setAddress(draft.address);
-      if (typeof draft.city === "string") setCity(draft.city);
-      if (typeof draft.state === "string") setState(draft.state);
+      const localDraft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "null");
+      const draft = localDraft ?? draftQuery.data;
+      if (draft?.path === "self_service" || draft?.path === "assisted") setPath(draft.path);
+      if (typeof draft?.businessName === "string") setBusinessName(draft.businessName);
+      if (typeof draft?.email === "string") setEmail(draft.email);
+      if (typeof draft?.contactEmail === "string") setEmail(draft.contactEmail);
+      if (typeof draft?.phone === "string") setPhone(draft.phone);
+      if (typeof draft?.address === "string") setAddress(draft.address);
+      if (typeof draft?.city === "string") setCity(draft.city);
+      if (typeof draft?.state === "string") setState(draft.state);
     } catch { localStorage.removeItem("naijashop-onboarding-draft"); }
-  }, []);
+    setDraftHydrated(true);
+  }, [draftQuery.isFetched, draftHydrated]);
   useEffect(() => {
-    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ path, businessName, email, phone, address, city, state }));
-  }, [path, businessName, email, phone, address, city, state]);
+    if (!draftHydrated || !auth.data || result) return;
+    const draft = { businessName, contactEmail: email, phone, address, city, state, setupMode: path };
+    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ ...draft, path }));
+    const timer = window.setTimeout(() => saveDraft.mutate(draft), 700);
+    return () => window.clearTimeout(timer);
+  }, [draftHydrated, auth.data?.id, path, businessName, email, phone, address, city, state, result]);
   const onboarding = trpc.onboarding.submit.useMutation({
-    onSuccess: data => { localStorage.removeItem("naijashop-onboarding-draft"); if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
+    onSuccess: data => { localStorage.removeItem("naijashop-onboarding-draft"); clearDraft.mutate(); if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
   });
 
