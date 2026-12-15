@@ -1183,6 +1183,9 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   const history = trpc.payments.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const summary = trpc.payments.financialSummary.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
+  const [publicKey, setPublicKey] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [error, setError] = useState("");
   const refund = trpc.payments.refund.useMutation({
     onSuccess: async () => {
       if (!businessId) return;
@@ -1191,9 +1194,6 @@ function PaymentsView({ businessId }: { businessId?: number }) {
     },
     onError: mutationError => setError(mutationError.message),
   });
-  const [publicKey, setPublicKey] = useState("");
-  const [secretKey, setSecretKey] = useState("");
-  const [error, setError] = useState("");
   useEffect(() => { if (config.data?.publicKey) setPublicKey(config.data.publicKey); }, [config.data?.publicKey]);
   const save = trpc.payments.configurePaystack.useMutation({
     onSuccess: async () => {
