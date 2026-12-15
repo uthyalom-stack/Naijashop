@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { accountTokens, users } from "../../drizzle/schema";
 import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
@@ -73,7 +73,7 @@ async function issueAccountToken(userId: number, type: "email_verification" | "p
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
   const expiresAt = new Date(Date.now() + (type === "email_verification" ? 24 : 1) * 60 * 60 * 1000);
   await database.delete(accountTokens).where(and(eq(accountTokens.userId, userId), eq(accountTokens.type, type), sql`${accountTokens.usedAt} IS NULL`));
-  await database.delete(accountTokens).where(gt(new Date(), accountTokens.expiresAt));
+  await database.delete(accountTokens).where(lt(accountTokens.expiresAt, new Date()));
   await database.insert(accountTokens).values({ userId, type, tokenHash, expiresAt });
   const url = type === "email_verification"
     ? `${appUrl}/api/auth/verify-email?token=${rawToken}${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`
