@@ -148,7 +148,7 @@ export const paymentRouter = router({
       console.error("[Paystack] Transaction initialization failed:", error instanceof Error ? error.message : "unknown error");
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Paystack could not start this payment. Check the merchant account and try again." });
     }
-  }),,
+  }),
 
   refunds: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
