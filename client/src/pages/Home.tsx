@@ -901,7 +901,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
   const [conversationId, setConversationId] = useState<number | undefined>();
   const conversations = trpc.assistant.conversations.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const savedMessages = trpc.assistant.messages.useQuery({ businessId: businessId ?? 0, conversationId: conversationId ?? 0 }, { enabled: Boolean(businessId && conversationId) });
-  const askMutation = trpc.assistant.ask.useMutation({ onSuccess: async result => { setConversationId(result.conversationId); await Promise.all([conversations.refetch(), savedMessages.refetch()]); } });
+  const askMutation = trpc.assistant.ask.useMutation({ onSuccess: async result => { setConversationId(result.conversationId); await conversations.refetch(); } });
 
   useEffect(() => {
     setConversationId(undefined);
