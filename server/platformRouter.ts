@@ -1200,7 +1200,7 @@ export const businessTeamRouter = router({
     });
     const inviteUrl = `${appUrl}/register?invite=${rawToken}`;
     try {
-      const response = await fetch("https://api.resend.com/emails", {
+      const response = await fetch(process.env.RESEND_API_URL ?? "https://api.resend.com/emails", {
         method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({
           from, to: [email], subject: `Invitation to join ${business?.name ?? "a NaijaShop workspace"}`,
