@@ -44,6 +44,7 @@ export const businessMembers = pgTable("businessMembers", {
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: varchar("role", { length: 24 }).default("staff").notNull(),
+  permissions: jsonb("permissions").$type<Record<string, { read?: boolean; write?: boolean }>>().default({}).notNull(),
   status: varchar("status", { length: 20 }).default("active").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
