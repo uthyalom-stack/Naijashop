@@ -769,6 +769,10 @@ export const platformAdminRouter = router({
     const [merchantSales] = await db.select({
       total: sql<string>`COALESCE(SUM(${payments.amount}), 0)::text`,
     }).from(payments).where(and(eq(payments.status, "paid"), gte(payments.paidAt, thirtyDaysAgo)));
+    const [subscriptionMrr] = await db.select({
+      total: sql<string>`COALESCE(SUM(${subscriptionPlans.monthlyPrice}), 0)::text`,
+    }).from(subscriptions).innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+      .where(eq(subscriptions.status, "active"));
     return {
       businesses: businessCount?.value ?? 0,
       activeBusinesses: activeBusinessCount?.value ?? 0,
@@ -779,6 +783,7 @@ export const platformAdminRouter = router({
       aiTokensLast30Days: usage?.totalTokens ?? 0,
       aiEstimatedCostLast30Days: usage?.estimatedCost ?? "0",
       merchantSalesLast30Days: merchantSales?.total ?? "0",
+      subscriptionMrrEstimate: subscriptionMrr?.total ?? "0",
     };
   }),
   aiUsage: adminProcedure.query(async () => {
