@@ -552,3 +552,5 @@ img { display: block; max-width: 100%; }
 .team-permissions-grid .team-permission-module{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;border-bottom:1px solid #f1ece7;padding:6px 0}
 .team-permissions-grid .team-permission-module>strong{font-size:11px;text-transform:capitalize}
 .team-permissions-grid .team-permission-module label{display:flex;align-items:center;gap:4px;font-size:10px;color:#786f66}
+
+.mock-action{display:inline-flex;align-items:center;gap:6px;color:#c35e48;font-size:12px;font-weight:650}
