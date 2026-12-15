@@ -78,3 +78,13 @@ export function initializePaystackTransaction(secret: string, input: {
 export function verifyPaystackTransaction(secret: string, reference: string): Promise<VerifiedTransaction> {
   return paystackRequest<VerifiedTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`, secret);
 }
+
+
+export type PaystackRefund = { id?: number; status?: string; transaction?: { reference?: string }; amount?: number; currency?: string; };
+export function createPaystackRefund(secret: string, input: { transaction: string; amountKobo?: number; customerNote?: string }): Promise<PaystackRefund> {
+  return paystackRequest<PaystackRefund>("/refund", secret, {
+    transaction: input.transaction,
+    ...(input.amountKobo ? { amount: input.amountKobo } : {}),
+    ...(input.customerNote ? { customer_note: input.customerNote } : {}),
+  });
+}

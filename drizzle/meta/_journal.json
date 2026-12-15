@@ -71,6 +71,20 @@
       "when": 1797268000000,
       "tag": "0009_delivery_addresses_weights",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797321600000,
+      "tag": "0010_shipments",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797321601000,
+      "tag": "0011_payment_refunds",
+      "breakpoints": true
     }
   ]
 }

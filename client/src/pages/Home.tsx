@@ -518,6 +518,73 @@ function ProductsView({ businessId }: { businessId?: number }) {
     </div>
   </div>;
 }
+
+function ShippingControls({ businessId, order }: { businessId: number; order: { id: number; fulfillmentMethod: string; paymentStatus: string; shippingAddress: { recipientName: string; phone: string; email: string | null; address: string; city: string; state: string; postalCode: string; country: string } | null } }) {
+  const utils = trpc.useUtils();
+  const [senderCode, setSenderCode] = useState("");
+  const [categoryId, setCategoryId] = useState("1");
+  const [pickupDate, setPickupDate] = useState(new Date().toISOString().slice(0, 10));
+  const [email, setEmail] = useState(order.shippingAddress?.email ?? "");
+  const [addressCode, setAddressCode] = useState<number | null>(null);
+  const [shipmentId, setShipmentId] = useState<number | null>(null);
+  const [couriers, setCouriers] = useState<Array<Record<string, any>>>([]);
+  const [selectedCourier, setSelectedCourier] = useState("");
+  const [message, setMessage] = useState("");
+  const list = trpc.shipping.list.useQuery({ businessId, orderId: order.id });
+  const validate = trpc.shipping.validateAddress.useMutation({
+    onSuccess: data => {
+      const code = Number((data as Record<string, unknown>).address_code);
+      if (!Number.isInteger(code) || code <= 0) { setMessage("Shipbubble did not return a validated address code."); return; }
+      setAddressCode(code); setMessage("Recipient address validated.");
+    },
+    onError: error => setMessage(error.message),
+  });
+  const quote = trpc.shipping.quote.useMutation({
+    onSuccess: data => {
+      setShipmentId(data.shipmentId ?? null);
+      setCouriers(data.couriers as Array<Record<string, any>>);
+      setSelectedCourier("");
+      setMessage("Courier rates loaded. Select a courier to book delivery.");
+    },
+    onError: error => setMessage(error.message),
+  });
+  const book = trpc.shipping.book.useMutation({
+    onSuccess: async () => {
+      setMessage("Shipment booked with Shipbubble.");
+      setCouriers([]);
+      await Promise.all([list.refetch(), utils.orders.list.invalidate({ businessId })]);
+    },
+    onError: error => setMessage(error.message),
+  });
+  const sync = trpc.shipping.syncTracking.useMutation({
+    onSuccess: async () => { setMessage("Tracking details refreshed."); await list.refetch(); },
+    onError: error => setMessage(error.message),
+  });
+  const recipient = order.shippingAddress;
+  if (order.fulfillmentMethod !== "delivery" || !recipient) return null;
+  const selected = couriers.find(rate => String(rate.courier_id) === selectedCourier);
+  const validateRecipient = () => {
+    if (!recipient || !email.trim()) { setMessage("Add the customer's email to validate this address."); return; }
+    validate.mutate({ businessId, address: { name: recipient.recipientName, email: email.trim(), phone: recipient.phone, address: [recipient.address, recipient.city, recipient.state, recipient.postalCode, recipient.country].filter(Boolean).join(", ") } });
+  };
+  return <div className="shipping-order-controls">
+    <div className="shipping-order-heading"><strong>Delivery · Shipbubble</strong>{list.data?.[0]?.status && <Pill tone="blue">{list.data[0].status}</Pill>}</div>
+    {list.data?.[0]?.providerOrderId ? <div className="form-actions"><span>{list.data[0].courierName ?? "Courier"} · {list.data[0].trackingCode ?? list.data[0].providerOrderId}</span>{list.data[0].trackingUrl && <a href={list.data[0].trackingUrl} target="_blank" rel="noopener noreferrer">Track shipment</a>}<Button variant="ghost" disabled={sync.isPending} onClick={() => sync.mutate({ businessId, orderId: order.id })}>Refresh tracking</Button></div> : <>
+      <div className="form-row">
+        <label>Sender address code<input inputMode="numeric" value={senderCode} onChange={event => setSenderCode(event.target.value)} placeholder="Shipbubble pickup address code" /></label>
+        <label>Package category ID<input inputMode="numeric" value={categoryId} onChange={event => setCategoryId(event.target.value)} /></label><label>Pickup date<input type="date" value={pickupDate} onChange={event => setPickupDate(event.target.value)} /></label>
+        <label>Recipient email<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Customer email" /></label>
+      </div>
+      <div className="form-actions">
+        <Button variant="secondary" disabled={validate.isPending} onClick={validateRecipient}>{validate.isPending ? "Validating…" : addressCode ? "Address validated" : "Validate recipient address"}</Button>
+        <Button variant="secondary" disabled={!addressCode || !senderCode || quote.isPending} onClick={() => quote.mutate({ businessId, orderId: order.id, senderAddressCode: Number(senderCode), recipientAddressCode: addressCode!, pickupDate, categoryId: Number(categoryId) })}>{quote.isPending ? "Getting rates…" : "Get courier rates"}</Button>
+      </div>
+      {couriers.length > 0 && <div className="form-row"><label>Courier<select value={selectedCourier} onChange={event => setSelectedCourier(event.target.value)}><option value="">Choose courier</option>{couriers.map((rate, index) => <option key={String(rate.courier_id) + index} value={String(rate.courier_id)}>{rate.courier_name} · {formatNaira(Number(rate.rate_card_amount ?? rate.total))} · {rate.delivery_eta ?? "ETA unavailable"}</option>)}</select></label><Button variant="coral" disabled={!selected || book.isPending || !shipmentId} onClick={() => { if (!selected || !shipmentId) return; book.mutate({ businessId, orderId: order.id, shipmentId, courierId: selected.courier_id, serviceCode: selected.service_code }); }}>{book.isPending ? "Booking…" : "Book shipment"}</Button></div>}
+    </>}
+    {message && <small className="form-hint">{message}</small>}
+  </div>;
+}
+
 function OrdersView({ businessId }: { businessId?: number }) {
   const query = trpc.orders.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const productsQuery = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
@@ -638,14 +705,14 @@ function OrdersView({ businessId }: { businessId?: number }) {
     </form>}
     <div className="order-summary-strip"><div><span>All orders</span><strong>{businessId ? saved.length : demoOrders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{needsProcessing}</strong></div><div><span>Paid orders</span><strong>{businessId ? saved.filter(order => order.paymentStatus === "paid").length : "—"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>DETAIL</span><span>AMOUNT</span><span>STATUS</span><span /></div>
-      {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-row" key={order.id}>
+      {query.isLoading && businessId ? <div className="empty-state">Loading orders…</div> : businessId ? saved.map(order => <div className="order-list-item" key={order.id}><div className="order-row">
         <span className="order-id">{order.orderNumber}<small>{order.channel} · {new Date(order.createdAt).toLocaleString("en-NG")}</small></span>
         <span>{order.customerId ? "Customer #" + order.customerId : "Walk-in customer"}</span>
         <span>{order.items.length ? order.items.map(item => `${item.productName}${item.options ? " (" + Object.entries(item.options).map(([key, value]) => key + ": " + value).join(", ") + ")" : ""} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}<small>{order.fulfillmentMethod === "delivery" ? "Delivery · " + (order.shippingAddress?.city ?? "") + ", " + (order.shippingAddress?.state ?? "") : "Pickup"}</small></span>
         <strong>{formatNaira(Number(order.total))}</strong>
         <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>{order.paymentStatus !== "paid" && order.status !== "cancelled" && order.paymentStatus !== "pending" ? <button className="text-btn" onClick={() => { setPaymentOrderId(order.id); setPaymentEmail(""); setPaymentLink(""); setError(""); }}>Collect payment</button> : null}
         <button className="row-more"><MoreHorizontal size={16} /></button>
-      </div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
+      </div><ShippingControls businessId={businessId!} order={order} /></div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
         <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
       </div>)}
       {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order with saved catalogue products. Storefront demo checkout remains simulated.</div>}
@@ -1181,10 +1248,19 @@ function AnalyticsView({ businessId }: { businessId?: number }) {
 function PaymentsView({ businessId }: { businessId?: number }) {
   const config = trpc.payments.paystackConfig.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const history = trpc.payments.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const summary = trpc.payments.financialSummary.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [publicKey, setPublicKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
   const [error, setError] = useState("");
+  const refund = trpc.payments.refund.useMutation({
+    onSuccess: async () => {
+      if (!businessId) return;
+      await Promise.all([utils.payments.list.invalidate({ businessId }), utils.payments.refunds.invalidate({ businessId }), utils.payments.financialSummary.invalidate({ businessId })]);
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
   useEffect(() => { if (config.data?.publicKey) setPublicKey(config.data.publicKey); }, [config.data?.publicKey]);
   const save = trpc.payments.configurePaystack.useMutation({
     onSuccess: async () => {
@@ -1216,11 +1292,17 @@ function PaymentsView({ businessId }: { businessId?: number }) {
         </form>
         <small className="chat-disclaimer"><LockKeyhole size={11} /> Requires PAYMENT_ENCRYPTION_KEY to be configured on the application server. Configure Paystack webhook URL as /api/webhooks/paystack.</small>
       </div>
+      <div className="dashboard-stats payment-finance-stats">
+        <div className="stat-card"><small>GROSS COLLECTED</small><strong>{formatNaira(Number(summary.data?.grossCollected ?? 0))}</strong></div>
+        <div className="stat-card"><small>REFUNDS</small><strong>{formatNaira(Number(summary.data?.refundsInProgressOrCompleted ?? 0))}</strong></div>
+        <div className="stat-card"><small>PENDING PAYMENTS</small><strong>{formatNaira(Number(summary.data?.pendingPayments ?? 0))}</strong></div>
+        <div className="stat-card"><small>NET AFTER REFUNDS</small><strong>{formatNaira(Number(summary.data?.netAfterRefunds ?? 0))}</strong></div>
+      </div>
       <div className="panel full-orders-panel">
         <div className="panel-heading"><div><small className="eyebrow">PAYMENT RECORDS</small><h3>Recent transactions</h3></div></div>
         {history.isLoading ? <div className="empty-state">Loading payments…</div> : history.data?.length ? <div className="orders-table">
           <div className="order-row table-head"><span>REFERENCE</span><span>ORDER</span><span>PROVIDER</span><span>AMOUNT</span><span>STATUS</span><span /></div>
-          {history.data.map(payment => <div className="order-row" key={payment.id}><span className="order-id">{payment.reference}<small>{new Date(payment.createdAt).toLocaleString("en-NG")}</small></span><span>#{payment.orderId}</span><span>{payment.provider}</span><strong>{formatNaira(Number(payment.amount))}</strong><Pill tone={payment.status === "paid" ? "green" : payment.status === "failed" ? "coral" : "blue"}>{payment.status}</Pill><span /></div>)}
+          {history.data.map(payment => <div className="order-row" key={payment.id}><span className="order-id">{payment.reference}<small>{new Date(payment.createdAt).toLocaleString("en-NG")}</small></span><span>#{payment.orderId}</span><span>{payment.provider}</span><strong>{formatNaira(Number(payment.amount))}</strong><Pill tone={payment.status === "paid" ? "green" : payment.status === "failed" ? "coral" : "blue"}>{payment.status}</Pill>{payment.status === "paid" ? <Button variant="ghost" disabled={refund.isPending} onClick={() => { if (window.confirm("Issue a full refund for this payment through Paystack?")) refund.mutate({ businessId: businessId!, paymentId: payment.id }); }}>Refund</Button> : <span />}</div>)}
         </div> : <div className="empty-state">No payment attempts have been recorded yet.</div>}
       </div>
     </>}
