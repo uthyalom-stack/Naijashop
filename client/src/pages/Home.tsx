@@ -295,8 +295,8 @@ function WorkspaceRail({ active, onChange, userName, businessName }: { active: s
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{userName || "Account"}</strong><span>Workspace · {businessName || "No business selected"}</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
-function WorkspaceTopbar({ title, onMobileMenu, storeHref, businessName }: { title: string; onMobileMenu: () => void; storeHref?: string; businessName?: string }) {
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>{businessName || "NAIJASHOP"} / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+function WorkspaceTopbar({ title, onMobileMenu, storeHref, businessName, businesses, activeBusinessId, onBusinessChange, userName }: { title: string; onMobileMenu: () => void; storeHref?: string; businessName?: string; businesses: Array<{ id: number; name: string }>; activeBusinessId?: number; onBusinessChange: (id: number) => void; userName?: string | null }) {
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>{businessName || "NAIJASHOP"} / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><select aria-label="Switch business workspace" className="business-switcher" value={activeBusinessId ?? ""} disabled={businesses.length < 2} onChange={event => onBusinessChange(Number(event.target.value))}><option value="" disabled>Select business</option>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -1247,7 +1247,7 @@ function MerchantWorkspace() {
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} userName={auth.data.name} businessName={business?.name} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
-    <div className="workspace-main"><WorkspaceTopbar title={active} businessName={business?.name} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
+    <div className="workspace-main"><WorkspaceTopbar title={active} businessName={business?.name} businesses={businessQuery.data ?? []} activeBusinessId={businessId} onBusinessChange={id => { setSavedId(id); localStorage.setItem("naijashop-active-business-id", String(id)); }} userName={auth.data.name} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
       <main className="workspace-content">
         {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
           {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
@@ -1788,8 +1788,19 @@ function Onboarding() {
   const [email, setEmail] = useState("");
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    try {
+      const draft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "{}") as { path?: "self_service" | "assisted"; businessName?: string; email?: string };
+      if (draft.path === "self_service" || draft.path === "assisted") setPath(draft.path);
+      if (typeof draft.businessName === "string") setBusinessName(draft.businessName);
+      if (typeof draft.email === "string") setEmail(draft.email);
+    } catch { localStorage.removeItem("naijashop-onboarding-draft"); }
+  }, []);
+  useEffect(() => {
+    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ path, businessName, email }));
+  }, [path, businessName, email]);
   const onboarding = trpc.onboarding.submit.useMutation({
-    onSuccess: data => { if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
+    onSuccess: data => { localStorage.removeItem("naijashop-onboarding-draft"); if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
   });
 
