@@ -1315,7 +1315,7 @@ function MediaView({ businessId }: { businessId?: number }) {
       const reader = new FileReader();
       reader.onload = () => {
         setReplaceAssetId(assetId ?? null);
-        upload.mutate({ businessId, purpose, fileName: file.name.replace(/\\.[^.]+$/, "") + ".webp", contentType: "image/webp", dataBase64: String(reader.result) });
+        upload.mutate({ businessId, purpose, fileName: file.name.replace(/\.[^.]+$/, "") + ".webp", contentType: "image/webp", dataBase64: String(reader.result) });
       };
       reader.onerror = () => setError("The selected image could not be read.");
       reader.readAsDataURL(blob);
