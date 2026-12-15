@@ -1714,7 +1714,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -1757,6 +1757,10 @@ function AdminUsage() {
 
 function AdminBusinesses() {
   const query = trpc.platformAdmin.businesses.useQuery();
+  const utils = trpc.useUtils();
+  const updateStatus = trpc.platformAdmin.updateBusinessStatus.useMutation({
+    onSuccess: async () => { await Promise.all([utils.platformAdmin.businesses.invalidate(), utils.platformAdmin.stats.invalidate(), utils.platformAdmin.auditLogs.invalidate()]); },
+  });
   return <div className="panel admin-record-panel">
     <div className="panel-heading"><div><small className="eyebrow">TENANT DIRECTORY</small><h3>Registered businesses</h3></div><Pill>{query.data?.length ?? 0} records</Pill></div>
     {query.isLoading ? <div className="empty-state">Loading businesses…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(business => <div className="admin-record-row" key={business.id}>
@@ -1764,7 +1768,27 @@ function AdminBusinesses() {
       <div><strong>{business.name}</strong><span>{business.industryId.replaceAll("-", " ")} · {business.businessType ?? "Business type not set"}</span></div>
       <Pill tone={business.status === "active" ? "green" : "coral"}>{business.status}</Pill>
       <small>{new Date(business.createdAt).toLocaleDateString("en-NG")}</small>
+      <select aria-label={"Change status for " + business.name} value={business.status} disabled={updateStatus.isPending} onChange={event => {
+        const status = event.target.value as "active" | "suspended" | "archived";
+        const reason = window.prompt("Reason for this platform status change (required):");
+        if (reason && reason.trim().length >= 3) updateStatus.mutate({ businessId: business.id, status, reason: reason.trim() });
+      }}>
+        <option value="active">Active</option><option value="suspended">Suspend</option><option value="archived">Archive</option>
+      </select>
     </div>) : <div className="empty-state">No businesses have been registered yet.</div>}
+    {updateStatus.error && <p className="form-error" role="alert">{updateStatus.error.message}</p>}
+  </div>;
+}
+
+function AdminAuditLogs() {
+  const query = trpc.platformAdmin.auditLogs.useQuery({ limit: 150 });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">PLATFORM ACTIVITY</small><h3>Administrative and business audit trail</h3></div><Pill>{query.data?.length ?? 0} events</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading audit events…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(item => <div className="admin-record-row" key={item.id}>
+      <div className="tenant-avatar"><ReceiptText size={16} /></div>
+      <div><strong>{item.action.replaceAll(".", " ")}</strong><span>{item.businessName ?? "Platform-wide"} · {item.actorName ?? item.actorEmail ?? "System"} · {item.entityType}{item.entityId ? " #" + item.entityId : ""}</span></div>
+      <small>{new Date(item.createdAt).toLocaleString("en-NG")}</small>
+    </div>) : <div className="empty-state">No audit events have been recorded yet.</div>}
   </div>;
 }
 
