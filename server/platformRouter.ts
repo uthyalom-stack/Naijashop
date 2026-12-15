@@ -1,8 +1,8 @@
-import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, gt, ilike, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -38,6 +38,18 @@ export async function assertBusinessAccess(businessId: number, userId: number, w
     throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes in this module." });
   }
   return db;
+}
+
+
+async function notifyWorkspace(database: Awaited<ReturnType<typeof getDb>>, businessId: number, actorUserId: number, title: string, body: string, href: string) {
+  if (!database) return;
+  const [business] = await database.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, businessId)).limit(1);
+  const members = await database.select({ userId: businessMembers.userId }).from(businessMembers).where(and(
+    eq(businessMembers.businessId, businessId), eq(businessMembers.status, "active"),
+  ));
+  const recipients = [...new Set([business?.ownerUserId, ...members.map(item => item.userId)].filter((id): id is number => typeof id === "number" && id !== actorUserId))];
+  if (!recipients.length) return;
+  await database.insert(notifications).values(recipients.map(userId => ({ businessId, userId, title, body, href })));
 }
 
 const businessIdInput = z.object({ businessId: z.number().int().positive() });
@@ -520,6 +532,7 @@ export const orderRouter = router({
     });
     const [order] = await db.select().from(orders).where(eq(orders.id, createdId)).limit(1);
     const items = await db.select().from(orderItems).where(eq(orderItems.orderId, createdId)).orderBy(orderItems.id);
+    await notifyWorkspace(db, input.businessId, ctx.user.id, "New order created", `${orderNumber} has been added to your orders.`, "/merchant").catch(error => console.error("[Notifications] Could not create order notification:", error));
     return { ...order, items };
   }),
 
@@ -1372,6 +1385,55 @@ export const mediaRouter = router({
       businessId: input.businessId, actorUserId: ctx.user.id, action: "media.archived",
       entityType: "media_asset", entityId: String(asset.id),
     });
+    return { success: true as const };
+  }),
+});
+
+export const workspaceRouter = router({
+  search: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    query: z.string().trim().min(2).max(100),
+  })).query(async ({ ctx, input }) => {
+    const term = `%${input.query.replace(/[\\%_]/g, "\\$&")}%`;
+    const results: Array<{ id: number; type: string; title: string; detail: string; href: string }> = [];
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
+      const rows = await db.select({ id: products.id, name: products.name, sku: products.sku, status: products.status })
+        .from(products).where(and(eq(products.businessId, input.businessId), ilike(products.name, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Product", title: row.name, detail: row.sku || row.status, href: "/merchant?section=Products" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "orders");
+      const rows = await db.select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, total: orders.total })
+        .from(orders).where(and(eq(orders.businessId, input.businessId), ilike(orders.orderNumber, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Order", title: row.orderNumber, detail: `${row.status} · ₦${row.total}`, href: "/merchant?section=Orders" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "customers");
+      const rows = await db.select({ id: customers.id, name: customers.name, email: customers.email, phone: customers.phone })
+        .from(customers).where(and(eq(customers.businessId, input.businessId), ilike(customers.name, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Customer", title: row.name, detail: row.email || row.phone || "Customer record", href: "/merchant?section=Customers" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    return results.slice(0, 12);
+  }),
+  notifications: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    return db.select({ id: notifications.id, title: notifications.title, body: notifications.body, href: notifications.href, readAt: notifications.readAt, createdAt: notifications.createdAt })
+      .from(notifications).where(and(eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id)))
+      .orderBy(desc(notifications.createdAt)).limit(30);
+  }),
+  markRead: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), notificationId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    await db.update(notifications).set({ readAt: new Date() }).where(and(
+      eq(notifications.id, input.notificationId), eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id),
+    ));
+    return { success: true as const };
+  }),
+  markAllRead: protectedProcedure.input(businessIdInput).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    await db.update(notifications).set({ readAt: new Date() }).where(and(
+      eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id), sql`${notifications.readAt} IS NULL`,
+    ));
     return { success: true as const };
   }),
 });
