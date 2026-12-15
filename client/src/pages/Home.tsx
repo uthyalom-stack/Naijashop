@@ -339,14 +339,6 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const categoriesQuery = trpc.categories.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
-  const refund = trpc.payments.refund.useMutation({
-    onSuccess: async () => {
-      if (!businessId) return;
-      await Promise.all([utils.payments.list.invalidate({ businessId }), utils.payments.refunds.invalidate({ businessId }), utils.payments.financialSummary.invalidate({ businessId })]);
-      setError("");
-    },
-    onError: mutationError => setError(mutationError.message),
-  });
   const [demoItems, setDemoItems] = useState(demoProducts);
   const [search, setSearch] = useState("");
   const [categoryToManage, setCategoryToManage] = useState("");
@@ -1191,6 +1183,14 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   const history = trpc.payments.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const summary = trpc.payments.financialSummary.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
+  const refund = trpc.payments.refund.useMutation({
+    onSuccess: async () => {
+      if (!businessId) return;
+      await Promise.all([utils.payments.list.invalidate({ businessId }), utils.payments.refunds.invalidate({ businessId }), utils.payments.financialSummary.invalidate({ businessId })]);
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
   const [publicKey, setPublicKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
   const [error, setError] = useState("");
