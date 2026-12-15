@@ -87,7 +87,7 @@ export const businessRouter = router({
     timezone: z.string().trim().min(2).max(64),
     currency: z.literal("NGN"),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "settings");
     try { new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date()); }
     catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
     const [updated] = await db.update(businesses).set({
@@ -113,7 +113,7 @@ export const productRouter = router({
     contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
     dataBase64: z.string().min(1).max(7_000_000),
   })).mutation(async ({ ctx, input }) => {
-    await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
     const data = Buffer.from(encoded, "base64");
     if (!data.length || data.length > 5 * 1024 * 1024) {
@@ -146,7 +146,7 @@ export const productRouter = router({
     }
   }),
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "products");
     return db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(products.createdAt);
   }),
   create: protectedProcedure.input(z.object({
@@ -169,7 +169,7 @@ export const productRouter = router({
     images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const plan = await getBusinessPlan(db, input.businessId);
     const product = await db.transaction(async tx => {
       // Serialize catalogue writes per business so simultaneous creates cannot bypass plan limits.
@@ -218,7 +218,7 @@ export const productRouter = router({
     images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12),
     status: z.enum(["draft", "active", "archived"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const [existing] = await db.select({ id: products.id }).from(products).where(and(
       eq(products.id, input.productId), eq(products.businessId, input.businessId),
     )).limit(1);
@@ -269,7 +269,7 @@ export const productRouter = router({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -290,7 +290,7 @@ export const productRouter = router({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -311,7 +311,7 @@ export const productRouter = router({
 
 export const categoryRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "products");
     const rows = await db.selectDistinct({ name: products.category }).from(products)
       .where(eq(products.businessId, input.businessId)).orderBy(products.category);
     return rows.map(row => row.name).filter((name): name is string => Boolean(name?.trim()));
@@ -321,7 +321,7 @@ export const categoryRouter = router({
     currentName: z.string().trim().min(1).max(120),
     newName: z.string().trim().min(1).max(120),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     if (input.currentName.toLowerCase() === input.newName.toLowerCase()) return { success: true as const, updated: 0 };
     return db.transaction(async tx => {
       const [existing] = await tx.select({ id: products.id }).from(products).where(and(
@@ -344,7 +344,7 @@ export const categoryRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(1).max(120),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const changed = await tx.update(products).set({ category: null, updatedAt: new Date() }).where(and(
         eq(products.businessId, input.businessId), eq(products.category, input.name),
@@ -362,7 +362,7 @@ export const categoryRouter = router({
 
 export const customerRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "customers");
     return db.select().from(customers).where(eq(customers.businessId, input.businessId)).orderBy(customers.createdAt);
   }),
   update: protectedProcedure.input(z.object({
@@ -370,7 +370,7 @@ export const customerRouter = router({
     name: z.string().trim().min(1).max(160), email: z.string().trim().email().max(320).nullable().optional(),
     phone: z.string().trim().max(32).nullable().optional(), notes: z.string().max(10000).nullable().optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "customers");
     const [updated] = await db.update(customers).set({
       name: input.name, ...(input.email !== undefined ? { email: input.email } : {}),
       ...(input.phone !== undefined ? { phone: input.phone } : {}),
@@ -384,7 +384,7 @@ export const customerRouter = router({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(160),
     email: z.string().trim().email().max(320).optional(), phone: z.string().trim().max(32).optional(), notes: z.string().max(10000).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "customers");
     const inserted = await db.insert(customers).values({
       businessId: input.businessId, name: input.name, email: input.email ?? null, phone: input.phone ?? null, notes: input.notes ?? null,
     }).returning({ id: customers.id });
@@ -398,14 +398,14 @@ export const customerRouter = router({
 
 export const serviceRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "bookings");
     return db.select().from(services).where(eq(services.businessId, input.businessId)).orderBy(services.createdAt);
   }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(),
     durationMinutes: z.number().int().min(5).max(1440).default(60), price: z.number().finite().nonnegative().max(9999999999),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     const inserted = await db.insert(services).values({
       businessId: input.businessId, name: input.name, description: input.description ?? null,
       durationMinutes: input.durationMinutes, price: input.price.toFixed(2),
@@ -422,7 +422,7 @@ export const serviceRouter = router({
     durationMinutes: z.number().int().min(5).max(1440), price: z.number().finite().nonnegative().max(9999999999),
     active: z.boolean(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     const [updated] = await db.update(services).set({
       name: input.name, description: input.description ?? null, durationMinutes: input.durationMinutes,
       price: input.price.toFixed(2), active: input.active, updatedAt: new Date(),
@@ -435,7 +435,7 @@ export const serviceRouter = router({
 
 export const orderRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "orders");
     const rows = await db.select().from(orders)
       .where(eq(orders.businessId, input.businessId)).orderBy(desc(orders.createdAt));
     if (!rows.length) return [];
@@ -467,7 +467,7 @@ export const orderRouter = router({
       ctx.addIssue({ code: "custom", message: "Add each product option combination once and change its quantity instead of duplicating it.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "orders");
     if (input.customerId) {
       const [customer] = await db.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).limit(1);
@@ -528,7 +528,7 @@ export const orderRouter = router({
     orderId: z.number().int().positive(),
     status: z.enum(["confirmed", "processing", "shipped", "delivered", "cancelled"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "orders");
     return db.transaction(async tx => {
       const [order] = await tx.select().from(orders).where(and(
         eq(orders.id, input.orderId), eq(orders.businessId, input.businessId),
@@ -604,14 +604,14 @@ export const orderRouter = router({
 
 export const bookingRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "bookings");
     return db.select().from(bookings).where(eq(bookings.businessId, input.businessId)).orderBy(bookings.startsAt);
   }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), customerId: z.number().int().positive().optional(),
     serviceId: z.number().int().positive().optional(), startsAt: z.coerce.date(), endsAt: z.coerce.date(), notes: z.string().max(10000).optional(),
   }).refine(value => value.endsAt > value.startsAt, { message: "Booking end must be after its start.", path: ["endsAt"] })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     if (input.customerId) {
       const [customer] = await db.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).limit(1);
@@ -645,7 +645,7 @@ export const bookingRouter = router({
     businessId: z.number().int().positive(), bookingId: z.number().int().positive(),
     status: z.enum(["confirmed", "completed", "cancelled", "no_show"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     return db.transaction(async tx => {
       const [booking] = await tx.select().from(bookings).where(and(
         eq(bookings.id, input.bookingId), eq(bookings.businessId, input.businessId),
@@ -670,7 +670,7 @@ export const bookingRouter = router({
 
 export const inventoryRouter = router({
   summary: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "inventory");
     const [totals] = await db.select({
       products: count(),
       units: sql<number>`COALESCE(SUM(${products.stockQuantity}), 0)::int`,
@@ -684,7 +684,7 @@ export const inventoryRouter = router({
     return { products: totals?.products ?? 0, units: totals?.units ?? 0, lowStock: totals?.lowStock ?? 0, outOfStock: totals?.outOfStock ?? 0, lowStockItems };
   }),
   history: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "inventory");
     return db.select().from(inventoryTransactions)
       .where(eq(inventoryTransactions.businessId, input.businessId))
       .orderBy(desc(inventoryTransactions.createdAt)).limit(100);
@@ -695,7 +695,7 @@ export const inventoryRouter = router({
     quantityChange: z.number().int().min(-100000000).max(100000000).refine(value => value !== 0, "Stock change cannot be zero."),
     note: z.string().trim().min(3).max(500),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "inventory");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -1089,7 +1089,7 @@ export const platformAdminRouter = router({
 
 export const businessTeamRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
     const members = await db.select({
@@ -1117,7 +1117,7 @@ export const businessTeamRouter = router({
     email: z.string().trim().email().max(320),
     role: z.enum(["manager", "staff", "viewer"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
     const [business] = await db.select({ id: businesses.id, name: businesses.name, ownerUserId: businesses.ownerUserId })
       .from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [actorMembership] = await db.select({ role: businessMembers.role }).from(businessMembers)
@@ -1224,7 +1224,7 @@ export const businessTeamRouter = router({
     businessId: z.number().int().positive(), memberId: z.number().int().positive(),
     role: z.enum(["manager", "staff", "viewer"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
       eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
@@ -1241,7 +1241,7 @@ export const businessTeamRouter = router({
   remove: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), memberId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
       eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
@@ -1266,7 +1266,7 @@ export const businessTeamRouter = router({
       write: z.boolean().optional(),
     })).refine(value => Object.keys(value).length <= 20, "Too many permission modules."),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
       eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
@@ -1286,7 +1286,7 @@ export const businessTeamRouter = router({
   revokeInvitation: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), invitationId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
     const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
       eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
@@ -1307,7 +1307,7 @@ export const mediaRouter = router({
     businessId: z.number().int().positive(),
     purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
   })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "media");
     return db.select({
       id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
       url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
@@ -1325,7 +1325,7 @@ export const mediaRouter = router({
     contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
     dataBase64: z.string().min(1).max(7_000_000),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
     const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
     const data = Buffer.from(encoded, "base64");
     if (!data.length || data.length > 5 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "Images must be smaller than 5 MB." });
@@ -1363,7 +1363,7 @@ export const mediaRouter = router({
   archive: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), assetId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
     const [asset] = await db.update(mediaAssets).set({ status: "archived", updatedAt: new Date() }).where(and(
       eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
     )).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName });
