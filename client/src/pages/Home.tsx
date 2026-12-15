@@ -1219,7 +1219,8 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Support: <SupportView businessId={businessId} />,\n    Settings: <SettingsView business={business} />,
+    Support: <SupportView businessId={businessId} />,
+    Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
