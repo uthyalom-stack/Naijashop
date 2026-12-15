@@ -334,6 +334,33 @@ export const storefrontRevisions = pgTable("storefrontRevisions", {
   businessCreatedIdx: index("storefront_revisions_business_created_idx").on(t.businessId, t.createdAt),
 }));
 
+
+
+export const shipments = pgTable("shipments", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  orderId: integer("orderId").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  provider: varchar("provider", { length: 24 }).default("shipbubble").notNull(),
+  providerOrderId: varchar("providerOrderId", { length: 120 }),
+  trackingCode: varchar("trackingCode", { length: 120 }),
+  trackingUrl: text("trackingUrl"),
+  courierName: varchar("courierName", { length: 120 }),
+  status: varchar("status", { length: 32 }).default("quoted").notNull(),
+  requestToken: varchar("requestToken", { length: 180 }),
+  courierId: varchar("courierId", { length: 80 }),
+  serviceCode: varchar("serviceCode", { length: 80 }),
+  shippingFee: decimal("shippingFee", { precision: 12, scale: 2 }),
+  currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
+  waybillUrl: text("waybillUrl"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessCreatedIdx: index("shipments_business_created_idx").on(t.businessId, t.createdAt),
+  orderIdx: index("shipments_order_idx").on(t.orderId),
+  providerOrderUnique: uniqueIndex("shipments_provider_order_unique").on(t.providerOrderId),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Business = typeof businesses.$inferSelect;
