@@ -153,7 +153,7 @@ try {
   await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
   await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
   await teammate.getByRole("button", { name: /Log in/ }).click();
-  await teammate.waitForFunction(() => window.location.pathname === "/merchant" && !window.location.search.includes("invite"), { timeout: 15000 });
+  try { await teammate.waitForFunction(() => window.location.pathname === "/merchant" && !window.location.search.includes("invite"), { timeout: 15000 }); } catch { const reason = await teammate.locator("[role=alert]").textContent().catch(() => "no invitation error shown"); throw new Error("Invitation acceptance did not complete: " + reason); }
   await teammate.getByRole("heading", { name: /Bring your team into the business/ }).waitFor({ timeout: 15000 });
   await teammate.getByText("phase-one-teammate@example.test").waitFor({ timeout: 15000 });
   await teammate.close();
