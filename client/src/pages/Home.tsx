@@ -1530,18 +1530,25 @@ function AccountView() {
   </div>;
 }
 
-function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; timezone: string; currency: string } }) {
+function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; contactEmail: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; timezone: string; currency: string } }) {
   const utils = trpc.useUtils();
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [timezone, setTimezone] = useState("Africa/Lagos");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     if (!business) return;
     setName(business.name); setBusinessType(business.businessType ?? "");
+    setContactEmail(business.contactEmail ?? ""); setPhone(business.phone ?? "");
+    setAddress(business.address ?? ""); setCity(business.city ?? ""); setState(business.state ?? "");
     setTimezone(business.timezone);
-  }, [business?.id, business?.name, business?.businessType, business?.timezone]);
+  }, [business?.id, business?.name, business?.businessType, business?.contactEmail, business?.phone, business?.address, business?.city, business?.state, business?.timezone]);
   const update = trpc.businesses.update.useMutation({
     onSuccess: async () => {
       setNotice("Business profile saved."); setError("");
@@ -1553,7 +1560,7 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
     event.preventDefault();
     if (!business) return;
     setNotice(""); setError("");
-    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: "NGN" });
+    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, contactEmail: contactEmail.trim() || null, phone: phone.trim() || null, address: address.trim() || null, city: city.trim() || null, state: state.trim() || null, timezone: timezone.trim(), currency: "NGN" });
   };
   if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
   return <div className="subview">
@@ -1563,6 +1570,10 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
         <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
         <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
         <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
+        <label>Business contact email<input type="email" maxLength={320} value={contactEmail} onChange={event => setContactEmail(event.target.value)} placeholder="hello@yourbusiness.ng" /></label>
+        <label>Business phone<input type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+234…" /></label>
+        <label>Street address<input maxLength={255} value={address} onChange={event => setAddress(event.target.value)} placeholder="Street and number" /></label>
+        <div className="form-line"><label>City<input maxLength={120} value={city} onChange={event => setCity(event.target.value)} /></label><label>State<input maxLength={120} value={state} onChange={event => setState(event.target.value)} placeholder="Lagos" /></label></div>
         <label>Store address<div className="input-with-suffix"><input value={business.slug} readOnly /><span>Public slug</span></div></label>
         <p className="form-hint">Your public store URL is /store/{business.slug}. The slug stays stable when you rename the business.</p>
       </div>
@@ -1789,19 +1800,27 @@ function Onboarding() {
   const [path, setPath] = useState<"self_service" | "assisted">("self_service");
   const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     try {
-      const draft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "{}") as { path?: "self_service" | "assisted"; businessName?: string; email?: string };
+      const draft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "{}") as { path?: "self_service" | "assisted"; businessName?: string; email?: string; phone?: string; address?: string; city?: string; state?: string };
       if (draft.path === "self_service" || draft.path === "assisted") setPath(draft.path);
       if (typeof draft.businessName === "string") setBusinessName(draft.businessName);
       if (typeof draft.email === "string") setEmail(draft.email);
+      if (typeof draft.phone === "string") setPhone(draft.phone);
+      if (typeof draft.address === "string") setAddress(draft.address);
+      if (typeof draft.city === "string") setCity(draft.city);
+      if (typeof draft.state === "string") setState(draft.state);
     } catch { localStorage.removeItem("naijashop-onboarding-draft"); }
   }, []);
   useEffect(() => {
-    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ path, businessName, email }));
-  }, [path, businessName, email]);
+    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ path, businessName, email, phone, address, city, state }));
+  }, [path, businessName, email, phone, address, city, state]);
   const onboarding = trpc.onboarding.submit.useMutation({
     onSuccess: data => { localStorage.removeItem("naijashop-onboarding-draft"); if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
@@ -1817,6 +1836,8 @@ function Onboarding() {
       industryId,
       businessType,
       contactEmail: email.trim() || undefined,
+      phone: phone.trim() || undefined, address: address.trim() || undefined,
+      city: city.trim() || undefined, state: state.trim() || undefined,
       setupMode: path,
     });
   };
@@ -1852,7 +1873,10 @@ function Onboarding() {
             <label>What should we call your business?<input value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="e.g. SoleMate" required minLength={2} maxLength={160} /></label>
             <IndustryPicker />
           </div>
-          <label>Your email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@yourbusiness.ng" /></label>
+          <label>Your business email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@yourbusiness.ng" /></label>
+          <label>Business phone number<input type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+234…" /></label>
+          <label>Business street address<input maxLength={255} value={address} onChange={event => setAddress(event.target.value)} placeholder="Street and number" /></label>
+          <div className="form-line"><label>City<input maxLength={120} value={city} onChange={event => setCity(event.target.value)} placeholder="e.g. Ikeja" /></label><label>State<input maxLength={120} value={state} onChange={event => setState(event.target.value)} placeholder="e.g. Lagos" /></label></div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="form-actions">
             <button type="button" className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button>
