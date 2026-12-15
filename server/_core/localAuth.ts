@@ -138,7 +138,7 @@ function decryptMfaSecret(value: string): string {
   return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
 }
 function verifyTotp(secret: string, code: string): boolean {
-  if (!/^\\d{6}$/.test(code)) return false;
+  if (!/^\d{6}$/.test(code)) return false;
   const key = base32Decode(secret), now = Math.floor(Date.now() / 30000);
   for (const step of [now - 1, now, now + 1]) {
     const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(step));
@@ -323,7 +323,7 @@ export function registerLocalAuthRoutes(app: Express) {
   app.post("/api/auth/mfa/enable", async (req: Request, res: Response) => {
     const user = await authenticatedUser(req);
     if (!user) { res.status(401).json({ error: "Sign in to enable multi-factor authentication." }); return; }
-    const parsed = z.object({ code: z.string().regex(/^\\d{6}$/) }).safeParse(req.body);
+    const parsed = z.object({ code: z.string().regex(/^\d{6}$/) }).safeParse(req.body);
     if (!parsed.success || !user.mfaPendingSecretEncrypted) { res.status(400).json({ error: "Start MFA setup and enter the six-digit code from your authenticator." }); return; }
     try {
       const secret = decryptMfaSecret(user.mfaPendingSecretEncrypted);
