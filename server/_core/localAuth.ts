@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { accountTokens, users } from "../../drizzle/schema";
+import { accountTokens, rateLimitBuckets, users } from "../../drizzle/schema";
 import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
@@ -15,7 +15,36 @@ const scrypt = promisify(scryptCallback);
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const passwordSchema = z.string().min(12).max(128);
 const emailSchema = z.string().trim().email().max(320);
-const attempts = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_ATTEMPTS = 10;
+
+async function allowAttempt(req: Request): Promise<boolean> {
+  const database = await getDb();
+  if (!database) return false;
+  const now = new Date();
+  const resetAt = new Date(now.getTime() + RATE_LIMIT_WINDOW_MS);
+  const identity = req.ip || req.socket.remoteAddress || "unknown";
+  const key = createHash("sha256").update(`auth:${req.path}:${identity}`).digest("hex");
+  try {
+    const [bucket] = await database.insert(rateLimitBuckets).values({
+      key, count: 1, resetAt, updatedAt: now,
+    }).onConflictDoUpdate({
+      target: rateLimitBuckets.key,
+      set: {
+        count: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= ${now} THEN 1 ELSE ${rateLimitBuckets.count} + 1 END`,
+        resetAt: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= ${now} THEN ${resetAt} ELSE ${rateLimitBuckets.resetAt} END`,
+        updatedAt: now,
+      },
+    }).returning({ count: rateLimitBuckets.count });
+    if (Math.random() < 0.01) {
+      await database.delete(rateLimitBuckets).where(lt(rateLimitBuckets.resetAt, new Date(now.getTime() - 24 * 60 * 60 * 1000)));
+    }
+    return Boolean(bucket && bucket.count <= RATE_LIMIT_MAX_ATTEMPTS);
+  } catch (error) {
+    console.error("[Auth] Database rate limit check failed:", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
 
 async function derivePassword(password: string, salt: Buffer): Promise<Buffer> {
   return await scrypt(password, salt, 64) as Buffer;
@@ -106,7 +135,7 @@ function setSession(res: Response, req: Request, openId: string, name: string, s
 
 export function registerLocalAuthRoutes(app: Express) {
   app.post("/api/auth/register", async (req: Request, res: Response) => {
-    if (!allowAttempt(req)) {
+    if (!(await allowAttempt(req))) {
       res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
       return;
     }
