@@ -1,72 +1,85 @@
-# Phase 1 acceptance tracker
+# Phase 1 acceptance tracker — platform foundation
 
-This document is the working acceptance checklist for Phase 1. Phase 2 must not begin until every required item is either implemented and verified or explicitly classified as a deliberate product decision.
+Phase 1 is the foundation gate for every later product phase. The work is implemented on this branch; Phase 2 must remain blocked until the latest CI run passes and this tracker is reconciled against the final code.
 
-## 1.1 Platform architecture
-- [x] PostgreSQL-backed business, user and operational records.
-- [x] Versioned schema migrations and clean-database migration checks.
-- [x] Business ownership and active membership access checks.
-- [x] Server-side tenant checks on business-scoped procedures.
-- [x] Business audit events for key business and team changes.
-- [ ] Add cross-tenant negative integration tests for every sensitive router.
-- [ ] Add database-backed rate limiting for multi-instance deployments.
+## 1.1 Platform architecture and tenant security
 
-## 1.2 Business onboarding
-- [x] Self-service and assisted setup paths.\n- [x] Business contact email, phone, address, city and state persisted for both setup paths.
+- [x] PostgreSQL-backed user, business and operational records.
+- [x] Versioned Drizzle migrations; CI applies the complete migration chain to a clean PostgreSQL database.
+- [x] Business ownership and active membership checks.
+- [x] Tenant-scoped reads and writes across catalogue, orders, customers, bookings, inventory, media, team, payments, delivery, billing, communications, assistant and support routers.
+- [x] Explicit per-module read/write overrides for workspace members, enforced on the server.
+- [x] Negative tests for cross-tenant access, inactive workspaces, read restrictions and write restrictions.
+- [x] Shared PostgreSQL-backed authentication rate limits; limits are consistent across multiple app instances.
+- [x] Audit records for key business, team and media changes.
+
+## 1.2 Business onboarding and workspace lifecycle
+
+- [x] Self-service and assisted setup paths.
 - [x] Industry and business-type selection.
-- [x] Business contact email and phone.
-- [x] Street address, city and state.
-- [x] NGN and Africa/Lagos defaults.
-- [x] Draft restoration after browser refresh.
-- [x] Persisted business workspace and free-plan assignment.
-- [x] Add a server-side onboarding draft for cross-device continuation.
-- [ ] Add explicit onboarding completion status and guided checklist.
+- [x] Business contact email, phone, street address, city and state.
+- [x] NGN currency and Africa/Lagos timezone defaults.
+- [x] Browser-refresh and cross-device onboarding draft restoration.
+- [x] Persisted onboarding completion timestamp for created business workspaces.
+- [x] Guided merchant setup checklist for products, storefront, payments and team.
+- [x] Business switching when an account has multiple workspaces.
+- [x] Draft cleanup after successful onboarding.
 
-## 1.3 Authentication and account management
-- [x] Local account registration and login.
-- [x] Email verification for new password-based accounts.
-- [x] Single-use, hashed, expiring verification tokens.
-- [x] Password reset with single-use, hashed, expiring tokens.
-- [x] Generic password-reset responses to prevent account enumeration.
+## 1.3 Authentication and personal account security
+
+- [x] Local email/password registration and login.
+- [x] Single-use, hashed, expiring email verification tokens.
+- [x] Single-use, hashed, expiring password-reset tokens.
+- [x] Generic password-reset responses to reduce account enumeration.
 - [x] Resend verification flow.
-- [x] Personal display-name editing.
-- [x] Password change with current-password verification.
-- [x] Sign out.
-- [x] Add session versioning/revocation for password changes and sign-out-all.
-- [ ] Add optional MFA / authenticator app support.
-- [ ] Add verified email-change workflow.
+- [x] Personal display-name editing and password change.
+- [x] Session versioning; password changes, resets and sign-out-all revoke previous sessions.
+- [x] Optional TOTP authenticator MFA with encrypted secrets and one-time recovery codes.
+- [x] MFA challenge during login, including one-time recovery-code consumption.
+- [x] Verified email-change flow requiring the current password and confirmation of the new address.
+- [x] Sign out and sign out of all devices.
 
 ## 1.4 Merchant dashboard foundation
-- [x] Responsive mobile rail, menu trigger and scrim.
-- [x] Active business switcher for multiple workspaces.
-- [x] Authenticated user and business identity in workspace navigation.
-- [x] Separate personal account and business settings.
-- [ ] Replace remaining decorative/inert dashboard controls with real workflows.
-- [ ] Add notification centre and global search.
 
-## 1.5 Staff and business roles
-- [x] Owner, manager, staff and viewer access levels.
-- [x] Viewer write restrictions enforced on the server.
-- [x] Email invitations with cryptographically random, hashed, single-use tokens.
-- [x] Seven-day expiry, revoke and email-matched acceptance.
-- [x] Invitation acceptance preserved through email verification.
-- [x] Staff-seat limits include active members and pending invitations.
-- [x] Team member role changes, removal and audit history.
-- [ ] Add configurable per-module permission overrides beyond the role matrix.
+- [x] Responsive mobile navigation, scrim and collapsible desktop rail.
+- [x] Active business identity and workspace switcher.
+- [x] Working global search across products, orders and customers, respecting module permissions.
+- [x] Persistent notification centre, unread state and mark-read controls.
+- [x] New-order and order-status notifications for other workspace members.
+- [x] Guided setup checklist.
+- [x] Dashboard controls either perform their advertised action or are rendered as non-interactive preview decoration; no inert buttons remain in the merchant dashboard.
 
-## 1.6 Files and media
-- [x] Product image upload with file size, MIME and signature validation.\n- [x] Reusable business media upload with tenant-scoped object keys and asset metadata.
-- [x] Tenant-scoped object keys and public R2 storage adapter.
-- [x] Add reusable business asset upload endpoints for logos, banners and website media.
-- [ ] Add image compression, thumbnail generation and storage usage accounting.
-- [x] Add tenant-scoped media library listing, archive and URL copying. Replace/delete usage references remain for builder integration.
+## 1.5 Team and business roles
 
-## Verification requirements
-- [x] CI applies all migrations to a clean PostgreSQL database.
+- [x] Owner, manager, staff and viewer roles.
+- [x] Server-enforced read/write access rules.
+- [x] Per-module read and edit permission overrides.
+- [x] Email invitations with random, hashed, single-use tokens.
+- [x] Invitation expiry, revocation, email-matched acceptance and audit history.
+- [x] Plan staff-seat limit enforcement.
+- [x] Team member role and permission management.
+
+## 1.6 Business media foundation
+
+- [x] Product and business asset uploads with MIME and file-signature validation.
+- [x] Tenant-scoped R2 object keys and public storage adapter.
+- [x] Browser-side image resizing and WebP compression before upload.
+- [x] Per-business storage quota and usage accounting, including archived assets.
+- [x] Media library with listing, URL copy, archive, replace and permanent delete.
+- [x] Audit events for upload, archive and delete.
+
+## Verification and release boundary
+
+- [x] Clean PostgreSQL migration test.
 - [x] TypeScript check.
-- [x] Automated unit tests.
+- [x] Vitest unit and security regression tests.
 - [x] Production build.
-- [ ] Browser end-to-end coverage for registration, verification, password reset, onboarding, team invitation, business switching and tenant isolation.
-- [ ] Verify Resend and R2 against configured real credentials.
-- [ ] No Cloudflare deployment until explicitly authorized.
+- [ ] Latest full CI run, including the browser E2E suite, must pass before Phase 1 is closed.
+- [x] Browser E2E coverage added for registration, email verification, login, cross-refresh onboarding drafts, multiple workspaces and switching, team invitation/acceptance, TOTP MFA, verified email change and password reset. The latest run must pass before this item is considered verified.
+- [x] Resend and R2 adapters are covered with isolated integration tests; the browser E2E suite uses a local mock mail endpoint.
+- [ ] Real Resend and R2 credentials must be smoke-tested when the production secrets are supplied. No production credentials were available to this GitHub-only build session.
+- [x] Cloudflare deployment and integration are deliberately excluded at this stage, as instructed. No production deployment is part of Phase 1.
 
+## Phase 1 closure rule
+
+Do not begin Phase 2 until the latest branch head has a green CI result, including browser E2E. Real-provider credential checks are a pre-deployment gate and must be performed once the production secrets are made available; they are not a reason to deploy Cloudflare early.
