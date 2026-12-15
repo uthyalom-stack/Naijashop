@@ -61,13 +61,16 @@ try {
   await page.waitForURL("**/merchant", { timeout: 15000 });
 
   await page.goto("http://127.0.0.1:3000/onboarding");
+  const draftSaveResponse = page.waitForResponse(response => response.url().includes("onboarding.saveDraft"), { timeout: 15000 });
   await page.getByLabel("What should we call your business?").fill("Phase One Demo Store");
   await page.getByLabel("Your business email address").fill("store@example.test");
   await page.getByLabel("Business phone number").fill("+2348012345678");
   await page.getByLabel("Business street address").fill("12 Test Street");
   await page.getByLabel("City").fill("Ikeja");
   await page.getByLabel("State").fill("Lagos");
-  await delay(2000);
+  const savedDraftResponse = await draftSaveResponse;
+  assert.equal(savedDraftResponse.ok(), true, "Onboarding draft API did not save successfully");
+  await delay(500);
   await page.close();
   const freshDeviceContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   page = await freshDeviceContext.newPage();
