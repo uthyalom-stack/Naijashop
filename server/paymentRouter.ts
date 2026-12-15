@@ -186,18 +186,27 @@ export const paymentRouter = router({
     let secret: string;
     try { secret = decryptPaymentSecret(account.encryptedSecret); }
     catch { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The saved Paystack credential cannot be decrypted. Reconnect the account." }); }
-    const prior = await db.select({ amount: paymentRefunds.amount }).from(paymentRefunds).where(and(
-      eq(paymentRefunds.paymentId, payment.id), inArray(paymentRefunds.status, ["initializing", "pending", "processed", "success"]),
-    ));
-    const remaining = Math.max(0, Number(payment.amount) - prior.reduce((sum, row) => sum + Number(row.amount), 0));
-    const amount = input.amount ?? remaining;
-    if (!Number.isFinite(amount) || amount <= 0 || amount > remaining) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: `Refund amount must be greater than zero and no more than the remaining ${remaining.toFixed(2)} NGN.` });
-    }
-    const [refund] = await db.insert(paymentRefunds).values({
-      businessId: input.businessId, paymentId: payment.id, providerReference: payment.reference,
-      amount: amount.toFixed(2), currency: payment.currency, status: "initializing", reason: input.reason ?? null,
-    }).returning();
+    const reservation = await db.transaction(async tx => {
+      const [lockedPayment] = await tx.select().from(payments).where(and(
+        eq(payments.id, payment.id), eq(payments.businessId, input.businessId),
+      )).for("update").limit(1);
+      if (!lockedPayment || lockedPayment.status !== "paid") throw new TRPCError({ code: "CONFLICT", message: "Payment state changed. Refresh and try again." });
+      const prior = await tx.select({ amount: paymentRefunds.amount }).from(paymentRefunds).where(and(
+        eq(paymentRefunds.paymentId, payment.id), inArray(paymentRefunds.status, ["initializing", "pending", "processed", "success"]),
+      ));
+      const remaining = Math.max(0, Number(lockedPayment.amount) - prior.reduce((sum, row) => sum + Number(row.amount), 0));
+      const amount = input.amount ?? remaining;
+      if (!Number.isFinite(amount) || amount <= 0 || amount > remaining) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Refund amount must be greater than zero and no more than the remaining ${remaining.toFixed(2)} NGN.` });
+      }
+      const [refund] = await tx.insert(paymentRefunds).values({
+        businessId: input.businessId, paymentId: payment.id, providerReference: payment.reference,
+        amount: amount.toFixed(2), currency: payment.currency, status: "initializing", reason: input.reason ?? null,
+      }).returning();
+      if (!refund) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Refund request could not be recorded." });
+      return { refund, amount };
+    });
+    const { refund, amount } = reservation;
     if (!refund) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Refund request could not be recorded." });
     try {
       const result = await createPaystackRefund(secret, {
