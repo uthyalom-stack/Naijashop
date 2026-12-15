@@ -504,6 +504,7 @@ export const accountTokens = pgTable("accountTokens", {
   userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
   type: varchar("type", { length: 32 }).notNull(),
   tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  email: varchar("email", { length: 320 }),
   expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
   usedAt: timestamp("usedAt", { withTimezone: true }),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),

@@ -162,6 +162,13 @@
       "when": 1797367000000,
       "tag": "0022_account_mfa",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797368000000,
+      "tag": "0023_email_change_tokens",
+      "breakpoints": true
     }
   ]
 }
