@@ -54,12 +54,17 @@ export const businessRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(2).max(160), industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
+    contactEmail: z.string().trim().email().max(320).optional(),
+    phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
     const slug = `${slugify(input.name) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
-      businessType: input.businessType ?? null, currency: "NGN", timezone: "Africa/Lagos",
+      businessType: input.businessType ?? null, contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+      phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
+      currency: "NGN", timezone: "Africa/Lagos",
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
@@ -72,6 +77,11 @@ export const businessRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
+    contactEmail: z.string().trim().email().max(320).optional().nullable(),
+    phone: z.string().trim().max(32).optional().nullable(),
+    address: z.string().trim().max(255).optional().nullable(),
+    city: z.string().trim().max(120).optional().nullable(),
+    state: z.string().trim().max(120).optional().nullable(),
     timezone: z.string().trim().min(2).max(64),
     currency: z.literal("NGN"),
   })).mutation(async ({ ctx, input }) => {
@@ -80,6 +90,8 @@ export const businessRouter = router({
     catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
     const [updated] = await db.update(businesses).set({
       name: input.name, businessType: input.businessType?.trim() || null,
+      contactEmail: input.contactEmail?.trim() || null, phone: input.phone?.trim() || null,
+      address: input.address?.trim() || null, city: input.city?.trim() || null, state: input.state?.trim() || null,
       timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
     }).where(eq(businesses.id, input.businessId)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
@@ -718,6 +730,8 @@ export const onboardingRouter = router({
     industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
     contactEmail: z.string().trim().email().max(320).optional(),
+    phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
     setupMode: z.enum(["self_service", "assisted"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -728,6 +742,7 @@ export const onboardingRouter = router({
         industryId: input.industryId,
         businessType: input.businessType ?? null,
         contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+        phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
         setupMode: "assisted",
       }).returning({ id: onboardingRequests.id });
       const id = inserted[0]?.id;
@@ -742,6 +757,8 @@ export const onboardingRouter = router({
       slug,
       industryId: input.industryId,
       businessType: input.businessType ?? null,
+      contactEmail: input.contactEmail ?? ctx.user.email ?? null, phone: input.phone ?? null,
+      address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
       currency: "NGN",
       timezone: "Africa/Lagos",
     }).returning({ id: businesses.id });
