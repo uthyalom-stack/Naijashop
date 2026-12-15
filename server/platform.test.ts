@@ -5,7 +5,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { invokeLLM, listLLMModels } from "./_core/llm";
 import { generateImage } from "./_core/imageGeneration";
-import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
+import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { COOKIE_NAME } from "../shared/const";
 
 const { s3Send, signedUrl } = vi.hoisted(() => ({ s3Send: vi.fn(), signedUrl: vi.fn() }));
@@ -81,6 +81,19 @@ describe("current platform integration", () => {
     expect(s3Send).toHaveBeenCalledTimes(1);
     expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ prompt: "test", model: "test-image-model" });
   });
+  it("deletes only explicitly namespaced public and private R2 objects", async () => {
+    await storageDelete("public/businesses/7/media/logo.webp");
+    await storageDelete("private/businesses/7/files/receipt.pdf");
+    expect(s3Send).toHaveBeenCalledTimes(2);
+    expect((s3Send.mock.calls[0][0] as { input: { Bucket: string; Key: string } }).input).toMatchObject({
+      Bucket: "naijashop-public-test", Key: "public/businesses/7/media/logo.webp",
+    });
+    expect((s3Send.mock.calls[1][0] as { input: { Bucket: string; Key: string } }).input).toMatchObject({
+      Bucket: "naijashop-private-test", Key: "private/businesses/7/files/receipt.pdf",
+    });
+    await expect(storageDelete("businesses/7/media/logo.webp")).rejects.toThrow("Object key must start with public/ or private/.");
+  });
+
   it("routes public/private storage helpers and short-lived R2 signed URLs cleanly", async () => {
     const pub = await storagePutPublic("avatars/a.png", "ok", "image/png");
     expect(pub.key).toMatch(/^public\/avatars\/a-[0-9a-f]{10}\.png$/);
