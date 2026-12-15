@@ -46,6 +46,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import AuthPage from "@/components/AuthPage";
+import AccountRecovery from "@/pages/AccountRecovery";
 import {
   addDemoOrder,
   demoProducts,
@@ -2077,6 +2078,7 @@ function AdminPlans() {
 export default function Home() {
   const [path] = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [path]);
+  if (path.startsWith("/forgot-password") || path.startsWith("/reset-password")) return <AccountRecovery />;
   if (path.startsWith("/login")) return <AuthPage initialMode="login" />;
   if (path.startsWith("/register")) return <AuthPage initialMode="register" />;
   if (path.startsWith("/merchant")) return <MerchantWorkspace />;
