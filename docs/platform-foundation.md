@@ -56,3 +56,8 @@ New password-based accounts must verify their email address before login. Verifi
 ## Business contact and location profile
 
 Business onboarding and settings now persist a contact email, business phone, street address, city and state for both self-service workspaces and assisted setup requests. These fields are editable independently of the account owner's login email. The selected business retains NGN currency and the Africa/Lagos timezone defaults.
+
+
+## Session revocation and media library
+
+Local sessions now carry a session-version claim. Password changes, password resets and sign-out-all increment the user's session version, invalidating previously issued sessions. Existing session tokens without a version are treated as version zero so the migration does not unexpectedly log out existing users. A new tenant-scoped media library supports logo, hero, website and general image assets, with file-signature validation, 5 MB limits, R2 object keys scoped to the business, audit events, listing and archive operations.

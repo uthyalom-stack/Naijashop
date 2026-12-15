@@ -12,7 +12,7 @@ This document is the working acceptance checklist for Phase 1. Phase 2 must not 
 - [ ] Add database-backed rate limiting for multi-instance deployments.
 
 ## 1.2 Business onboarding
-- [x] Self-service and assisted setup paths.
+- [x] Self-service and assisted setup paths.\n- [x] Business contact email, phone, address, city and state persisted for both setup paths.
 - [x] Industry and business-type selection.
 - [x] Business contact email and phone.
 - [x] Street address, city and state.
@@ -32,7 +32,7 @@ This document is the working acceptance checklist for Phase 1. Phase 2 must not 
 - [x] Personal display-name editing.
 - [x] Password change with current-password verification.
 - [x] Sign out.
-- [ ] Add session versioning/revocation for password changes and sign-out-all.
+- [x] Add session versioning/revocation for password changes and sign-out-all.
 - [ ] Add optional MFA / authenticator app support.
 - [ ] Add verified email-change workflow.
 
@@ -57,9 +57,9 @@ This document is the working acceptance checklist for Phase 1. Phase 2 must not 
 ## 1.6 Files and media
 - [x] Product image upload with file size, MIME and signature validation.
 - [x] Tenant-scoped object keys and public R2 storage adapter.
-- [ ] Add reusable business asset upload endpoints for logos, banners and website media.
+- [x] Add reusable business asset upload endpoints for logos, banners and website media.
 - [ ] Add image compression, thumbnail generation and storage usage accounting.
-- [ ] Add media library with replace, delete and usage references.
+- [x] Add tenant-scoped media library listing, archive and URL copying. Replace/delete usage references remain for builder integration.
 
 ## Verification requirements
 - [x] CI applies all migrations to a clean PostgreSQL database.
