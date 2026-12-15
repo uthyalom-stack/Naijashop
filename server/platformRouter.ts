@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -911,5 +911,77 @@ export const platformAdminRouter = router({
       });
       return { success: true, status: input.status };
     });
+  }),,
+
+  updateBusinessStatus: adminProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    status: z.enum(["active", "suspended", "archived"]),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [before] = await tx.select({ id: businesses.id, status: businesses.status })
+        .from(businesses).where(eq(businesses.id, input.businessId)).limit(1).for("update");
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+      const [updated] = await tx.update(businesses).set({ status: input.status, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId)).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "platform.business_status_changed", entityType: "business", entityId: String(input.businessId),
+        metadata: { from: before.status, to: input.status, reason: input.reason },
+      });
+      return updated;
+    });
   }),
+  setBusinessSubscription: adminProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    planId: z.number().int().positive(),
+    status: z.enum(["active", "paused", "cancelled"]),
+    periodEnd: z.string().datetime().nullable().optional(),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [business] = await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+      const [plan] = await tx.select({ id: subscriptionPlans.id, code: subscriptionPlans.code, active: subscriptionPlans.active })
+        .from(subscriptionPlans).where(eq(subscriptionPlans.id, input.planId)).limit(1);
+      if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+      if (!plan.active && input.status === "active") throw new TRPCError({ code: "BAD_REQUEST", message: "An inactive plan cannot be assigned to an active subscription." });
+      const now = new Date();
+      const [saved] = await tx.insert(subscriptions).values({
+        businessId: input.businessId, planId: input.planId, status: input.status,
+        currentPeriodStart: now, currentPeriodEnd: input.periodEnd ? new Date(input.periodEnd) : null,
+      }).onConflictDoUpdate({
+        target: subscriptions.businessId,
+        set: { planId: input.planId, status: input.status, currentPeriodStart: now,
+          currentPeriodEnd: input.periodEnd ? new Date(input.periodEnd) : null, updatedAt: now },
+      }).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "platform.subscription_admin_changed", entityType: "subscription", entityId: String(input.businessId),
+        metadata: { planCode: plan.code, status: input.status, reason: input.reason },
+      });
+      return saved;
+    });
+  }),
+  auditLogs: adminProcedure.input(z.object({
+    businessId: z.number().int().positive().optional(),
+    limit: z.number().int().min(1).max(200).default(100),
+  }).optional()).query(async ({ input }) => {
+    const db = await database();
+    const filters = input?.businessId ? [eq(auditLogs.businessId, input.businessId)] : [];
+    return db.select({
+      id: auditLogs.id, businessId: auditLogs.businessId, businessName: businesses.name,
+      actorUserId: auditLogs.actorUserId, actorName: users.name, actorEmail: users.email,
+      action: auditLogs.action, entityType: auditLogs.entityType, entityId: auditLogs.entityId,
+      metadata: auditLogs.metadata, createdAt: auditLogs.createdAt,
+    }).from(auditLogs)
+      .leftJoin(businesses, eq(auditLogs.businessId, businesses.id))
+      .leftJoin(users, eq(auditLogs.actorUserId, users.id))
+      .where(filters.length ? and(...filters) : undefined)
+      .orderBy(desc(auditLogs.createdAt)).limit(input?.limit ?? 100);
+  }),
+
 });
