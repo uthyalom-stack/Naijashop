@@ -129,6 +129,7 @@ try {
   await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
   await teammate.getByRole("button", { name: /Log in/ }).click();
   await teammate.waitForURL(/\/merchant\?invite=/, { timeout: 15000 });
+  await teammate.getByRole("heading", { name: /Bring your team into the business/ }).waitFor({ timeout: 15000 });
   await teammate.getByText("Phase One Teammate").waitFor({ timeout: 15000 });
   await teammate.close();
 
