@@ -532,3 +532,19 @@ img { display: block; max-width: 100%; }
 .media-usage-track i{display:block;height:100%;background:#e9785f;border-radius:99px}
 .media-replace{position:relative;cursor:pointer;color:inherit;font-size:12px}
 .media-replace input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+
+.help-card{width:100%;border:0;text-align:left;cursor:pointer}
+.rail-collapse{cursor:pointer;transition:transform .2s}
+.rail-collapsed{width:76px;min-width:76px}
+.rail-collapsed .rail-brand .brand,.rail-collapsed .rail-group>small,.rail-collapsed .rail-group button span,.rail-collapsed .rail-bottom .help-card div,.rail-collapsed .rail-bottom .help-card>svg:last-child,.rail-collapsed .workspace-user>div:not(.user-avatar),.rail-collapsed .workspace-user>svg{display:none}
+.rail-collapsed .rail-group button{justify-content:center;padding:12px 0}
+.rail-collapsed .rail-brand{justify-content:center}
+.rail-collapsed .rail-collapse{transform:rotate(180deg)}
+.setup-checklist{margin-bottom:18px;padding:18px}
+.setup-checklist-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.setup-checklist-grid button{display:grid;gap:6px;text-align:left;border:1px solid #eee8e1;border-radius:10px;background:#fff;padding:12px;cursor:pointer}
+.setup-checklist-grid button>span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#f5eee8;color:#a45c46;font-size:12px;font-weight:700}
+.setup-checklist-grid button>span.setup-done{background:#e6f4ec;color:#28734a}
+.setup-checklist-grid strong{font-size:12px}
+.setup-checklist-grid small{font-size:11px;color:#857b71}
+@media(max-width:760px){.setup-checklist-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rail-collapsed{width:0;min-width:0}}
