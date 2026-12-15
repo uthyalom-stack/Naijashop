@@ -289,7 +289,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -1219,7 +1219,7 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Settings: <SettingsView business={business} />,
+    Support: <SupportView businessId={businessId} />,\n    Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
@@ -1234,6 +1234,45 @@ function MerchantWorkspace() {
     </div>
   </div>;
 }
+
+function SupportView({ businessId }: { businessId?: number }) {
+  const query = trpc.support.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [priority, setPriority] = useState<"low" | "normal" | "high">("normal");
+  const [error, setError] = useState("");
+  const create = trpc.support.create.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.support.list.invalidate({ businessId });
+      setSubject(""); setMessage(""); setPriority("normal"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (businessId) create.mutate({ businessId, subject: subject.trim(), message: message.trim(), priority });
+  };
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">HELP & SUPPORT</span><h2>Talk to the NaijaShop team.</h2><p>Send a support request and follow its progress from your workspace.</p></div><Pill tone="blue">Platform support</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create a business workspace before contacting support.</div> : <>
+      <form className="panel inline-create-form" onSubmit={submit}>
+        <label>Subject<input required minLength={4} maxLength={180} value={subject} onChange={event => setSubject(event.target.value)} placeholder="What do you need help with?" /></label>
+        <label>Message<textarea required minLength={10} maxLength={5000} rows={5} value={message} onChange={event => setMessage(event.target.value)} placeholder="Describe the issue and what you have tried." /></label>
+        <label>Priority<select value={priority} onChange={event => setPriority(event.target.value as "low" | "normal" | "high")}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Submitting…" : "Submit support request"}</Button>
+      </form>
+      <div className="panel admin-record-panel">
+        <div className="panel-heading"><div><small className="eyebrow">YOUR REQUESTS</small><h3>Support history</h3></div><Pill>{query.data?.length ?? 0} tickets</Pill></div>
+        {query.isLoading ? <div className="empty-state">Loading support history…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(ticket => <div className="admin-record-row" key={ticket.id}>
+          <div className="tenant-avatar"><LifeBuoy size={16} /></div><div><strong>{ticket.subject}</strong><span>{ticket.priority} priority · {new Date(ticket.createdAt).toLocaleString("en-NG")}</span><p>{ticket.message}</p>{ticket.adminReply && <p><b>NaijaShop reply:</b> {ticket.adminReply}</p>}</div><Pill tone={ticket.status === "resolved" || ticket.status === "closed" ? "green" : "coral"}>{ticket.status.replaceAll("_", " ")}</Pill>
+        </div>) : <div className="empty-state">You have not submitted a support request yet.</div>}
+      </div>
+    </>}
+  </div>;
+}
+
 function CustomersView({ businessId }: { businessId?: number }) {
   const query = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
