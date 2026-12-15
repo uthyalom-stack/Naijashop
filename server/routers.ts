@@ -32,7 +32,8 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
-  businesses: businessRouter,\n  team: businessTeamRouter,
+  businesses: businessRouter,
+  team: businessTeamRouter,
   products: productRouter,
   categories: categoryRouter,
   customers: customerRouter,
