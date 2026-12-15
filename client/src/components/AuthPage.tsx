@@ -9,12 +9,14 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => setMode(initialMode), [initialMode]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
+    setNotice("");
     setBusy(true);
     try {
       const response = await fetch("/api/auth/" + mode, {
@@ -25,6 +27,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "We couldn't complete that request.");
+      if (mode === "register" && result.verificationRequired) { setNotice("Your account has been created. Check your email for a verification link before signing in."); return; }
       const inviteToken = new URLSearchParams(window.location.search).get("invite");
       setLocation(inviteToken ? `/merchant?invite=${encodeURIComponent(inviteToken)}` : mode === "register" ? "/onboarding" : "/merchant");
     } catch (cause) {
@@ -56,8 +59,10 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
             <label>Email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required maxLength={320} placeholder="you@business.com" /></label>
             <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 12 : 1} maxLength={128} placeholder={mode === "register" ? "At least 12 characters" : "Your password"} /></label>
             {error && <div className="auth-error" role="alert">{error}</div>}
+            {notice && <div className="form-hint" role="status">{notice}</div>}
             <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"} <ArrowUpRight size={16} /></button>
           </form>
+          {mode === "login" && <div className="auth-switch"><Link href="/forgot-password">Forgot your password?</Link></div>}
           <div className="auth-switch">{mode === "register" ? "Already have an account?" : "New to NaijaShop?"} <button onClick={() => { setMode(mode === "register" ? "login" : "register"); setError(""); }}>{mode === "register" ? "Log in" : "Create an account"}</button></div>
           <div className="auth-security"><LockKeyhole size={14} /> Your password is securely hashed. Never share it with anyone.</div>
         </div>
