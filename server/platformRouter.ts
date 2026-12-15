@@ -818,6 +818,7 @@ export const onboardingRouter = router({
       address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
       currency: "NGN",
       timezone: "Africa/Lagos",
+      onboardingCompletedAt: new Date(),
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
