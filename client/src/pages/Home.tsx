@@ -572,7 +572,7 @@ function ShippingControls({ businessId, order }: { businessId: number; order: { 
     {list.data?.[0]?.providerOrderId ? <div className="form-actions"><span>{list.data[0].courierName ?? "Courier"} · {list.data[0].trackingCode ?? list.data[0].providerOrderId}</span>{list.data[0].trackingUrl && <a href={list.data[0].trackingUrl} target="_blank" rel="noopener noreferrer">Track shipment</a>}<Button size="sm" variant="ghost" disabled={sync.isPending} onClick={() => sync.mutate({ businessId, orderId: order.id })}>Refresh tracking</Button></div> : <>
       <div className="form-row">
         <label>Sender address code<input inputMode="numeric" value={senderCode} onChange={event => setSenderCode(event.target.value)} placeholder="Shipbubble pickup address code" /></label>
-        <label>Package category ID<input inputMode="numeric" value={categoryId} onChange={event => setCategoryId(event.target.value)} /></label>
+        <label>Package category ID<input inputMode="numeric" value={categoryId} onChange={event => setCategoryId(event.target.value)} /></label><label>Pickup date<input type="date" value={pickupDate} onChange={event => setPickupDate(event.target.value)} /></label>
         <label>Recipient email<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Customer email" /></label>
       </div>
       <div className="form-actions">
