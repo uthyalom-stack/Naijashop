@@ -107,6 +107,31 @@ try {
   await page.waitForURL("**/merchant", { timeout: 15000 });
   await page.getByText("Welcome back.").waitFor({ timeout: 10000 });
 
+  await page.getByRole("button", { name: "Team" }).click();
+  await page.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await page.getByRole("button", { name: /Send invitation/ }).click();
+  await page.getByText(/invitation sent/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const inviteUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/register\?invite=[a-f0-9]{64}/)?.[0];
+  assert.ok(inviteUrl, "Workspace invitation email was not captured");
+  const teammate = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await teammate.goto(inviteUrl);
+  await teammate.getByLabel("Your name").fill("Phase One Teammate");
+  await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
+  await teammate.getByRole("button", { name: /Create account/ }).click();
+  await teammate.getByText(/account has been created/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const teammateVerifyUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/verify-email\?token=[a-f0-9]{64}[^\\s]*/)?.[0];
+  assert.ok(teammateVerifyUrl, "Team member verification email was not captured");
+  await teammate.goto(teammateVerifyUrl);
+  await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
+  await teammate.getByRole("button", { name: /Log in/ }).click();
+  await teammate.waitForURL(/\/merchant\?invite=/, { timeout: 15000 });
+  await teammate.getByText("Phase One Teammate").waitFor({ timeout: 15000 });
+  await teammate.close();
+
   await page.getByRole("button", { name: "Account" }).click();
   await page.getByLabel("New email address").fill("phase-one-new-email@example.test");
   await page.getByLabel("Current password").first().fill("NaijaShop-E2E-Strong-Password-2026");
