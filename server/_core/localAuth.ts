@@ -72,6 +72,8 @@ async function issueAccountToken(userId: number, type: "email_verification" | "p
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
   const expiresAt = new Date(Date.now() + (type === "email_verification" ? 24 : 1) * 60 * 60 * 1000);
+  await database.delete(accountTokens).where(and(eq(accountTokens.userId, userId), eq(accountTokens.type, type), sql`${accountTokens.usedAt} IS NULL`));
+  await database.delete(accountTokens).where(gt(new Date(), accountTokens.expiresAt));
   await database.insert(accountTokens).values({ userId, type, tokenHash, expiresAt });
   const url = type === "email_verification"
     ? `${appUrl}/api/auth/verify-email?token=${rawToken}${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`
@@ -150,6 +152,7 @@ export function registerLocalAuthRoutes(app: Express) {
 
 
   app.post("/api/auth/resend-verification", async (req: Request, res: Response) => {
+    if (!allowAttempt(req)) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
     const parsed = z.object({ email: emailSchema }).safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
     try {
@@ -160,6 +163,7 @@ export function registerLocalAuthRoutes(app: Express) {
   });
 
   app.post("/api/auth/password-reset/request", async (req: Request, res: Response) => {
+    if (!allowAttempt(req)) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
     const parsed = z.object({ email: emailSchema }).safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
     try {
