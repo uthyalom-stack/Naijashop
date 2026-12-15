@@ -446,3 +446,22 @@ export const customerMessages = pgTable("customerMessages", {
   businessCreatedIdx: index("customer_messages_business_created_idx").on(t.businessId, t.createdAt),
   customerIdx: index("customer_messages_customer_idx").on(t.customerId, t.createdAt),
 }));
+
+
+export const supportTickets = pgTable("supportTickets", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  createdByUserId: integer("createdByUserId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  subject: varchar("subject", { length: 180 }).notNull(),
+  message: text("message").notNull(),
+  priority: varchar("priority", { length: 16 }).default("normal").notNull(),
+  status: varchar("status", { length: 20 }).default("open").notNull(),
+  adminReply: text("adminReply"),
+  assignedToUserId: integer("assignedToUserId").references(() => users.id, { onDelete: "set null" }),
+  resolvedAt: timestamp("resolvedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessCreatedIdx: index("support_tickets_business_created_idx").on(t.businessId, t.createdAt),
+  statusCreatedIdx: index("support_tickets_status_created_idx").on(t.status, t.createdAt),
+}));
