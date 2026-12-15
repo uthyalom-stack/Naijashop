@@ -1348,8 +1348,9 @@ function TeamView({ businessId }: { businessId?: number }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"manager" | "staff" | "viewer">("staff");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const invite = trpc.team.invite.useMutation({
-    onSuccess: async () => { setEmail(""); setRole("staff"); setError(""); if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onSuccess: async () => { setEmail(""); setRole("staff"); setError(""); setNotice("Invitation sent successfully."); if (businessId) await utils.team.list.invalidate({ businessId }); },
     onError: cause => setError(cause.message),
   });
   const updateRole = trpc.team.updateRole.useMutation({
@@ -1376,7 +1377,7 @@ function TeamView({ businessId }: { businessId?: number }) {
       <label>Email address<input type="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} placeholder="teammate@example.com" /></label>
       <label>Workspace role<select value={role} onChange={event => setRole(event.target.value as "manager" | "staff" | "viewer")}><option value="manager">Manager — manage day-to-day operations</option><option value="staff">Staff — work with business records</option><option value="viewer">Viewer — read-only access</option></select></label>
       <p className="metric-note">Invitations are sent by email and expire after 7 days. Staff seats are limited by your subscription plan.</p>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint" role="status">{notice}</p>}
       <Button type="submit" variant="coral" disabled={invite.isPending}>{invite.isPending ? "Sending invitation…" : "Send invitation"}</Button>
     </form>
     <div className="panel admin-record-panel">
