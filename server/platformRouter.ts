@@ -1088,23 +1088,7 @@ export const businessTeamRouter = router({
         .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, existingUser.id))).limit(1);
       if (existingMember) throw new TRPCError({ code: "CONFLICT", message: "This person is already a member of the workspace." });
     }
-    const [existingInvite] = await db.select({ id: businessInvitations.id }).from(businessInvitations).where(and(
-      eq(businessInvitations.businessId, input.businessId), eq(businessInvitations.invitedEmail, email),
-      sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
-      gt(businessInvitations.expiresAt, new Date()),
-    )).limit(1);
-    if (existingInvite) throw new TRPCError({ code: "CONFLICT", message: "There is already a pending invitation for this email." });
-
     const plan = await getBusinessPlan(db, input.businessId);
-    const [memberCount] = await db.select({ value: count() }).from(businessMembers)
-      .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active")));
-    const [pendingCount] = await db.select({ value: count() }).from(businessInvitations).where(and(
-      eq(businessInvitations.businessId, input.businessId), sql`${businessInvitations.acceptedAt} IS NULL`,
-      sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
-    ));
-    if ((memberCount?.value ?? 0) + (pendingCount?.value ?? 0) >= plan.staffLimit) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade your plan to invite more people.` });
-    }
 
     const apiKey = process.env.RESEND_API_KEY ?? "";
     const from = process.env.RESEND_FROM_EMAIL ?? "";
@@ -1113,10 +1097,30 @@ export const businessTeamRouter = router({
     const rawToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(rawToken).digest("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const [invitation] = await db.insert(businessInvitations).values({
-      businessId: input.businessId, invitedEmail: email, role: input.role, tokenHash,
-      invitedByUserId: ctx.user.id, expiresAt,
-    }).returning({ id: businessInvitations.id });
+    const invitation = await db.transaction(async tx => {
+      await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).for("update");
+      const [existingInvite] = await tx.select({ id: businessInvitations.id }).from(businessInvitations).where(and(
+        eq(businessInvitations.businessId, input.businessId), eq(businessInvitations.invitedEmail, email),
+        sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
+        gt(businessInvitations.expiresAt, new Date()),
+      )).limit(1);
+      if (existingInvite) throw new TRPCError({ code: "CONFLICT", message: "There is already a pending invitation for this email." });
+      const [memberCount] = await tx.select({ value: count() }).from(businessMembers)
+        .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active")));
+      const [pendingCount] = await tx.select({ value: count() }).from(businessInvitations).where(and(
+        eq(businessInvitations.businessId, input.businessId), sql`${businessInvitations.acceptedAt} IS NULL`,
+        sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
+      ));
+      if ((memberCount?.value ?? 0) + (pendingCount?.value ?? 0) >= plan.staffLimit) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade your plan to invite more people.` });
+      }
+      const [created] = await tx.insert(businessInvitations).values({
+        businessId: input.businessId, invitedEmail: email, role: input.role, tokenHash,
+        invitedByUserId: ctx.user.id, expiresAt,
+      }).returning({ id: businessInvitations.id });
+      return created;
+    });
     const inviteUrl = `${appUrl}/register?invite=${rawToken}`;
     try {
       const response = await fetch("https://api.resend.com/emails", {
