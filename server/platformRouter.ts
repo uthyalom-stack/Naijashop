@@ -146,7 +146,7 @@ export const productRouter = router({
     }
   }),
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "products");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
     return db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(products.createdAt);
   }),
   create: protectedProcedure.input(z.object({
@@ -311,7 +311,7 @@ export const productRouter = router({
 
 export const categoryRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "products");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
     const rows = await db.selectDistinct({ name: products.category }).from(products)
       .where(eq(products.businessId, input.businessId)).orderBy(products.category);
     return rows.map(row => row.name).filter((name): name is string => Boolean(name?.trim()));
@@ -362,7 +362,7 @@ export const categoryRouter = router({
 
 export const customerRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "customers");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "customers");
     return db.select().from(customers).where(eq(customers.businessId, input.businessId)).orderBy(customers.createdAt);
   }),
   update: protectedProcedure.input(z.object({
@@ -398,7 +398,7 @@ export const customerRouter = router({
 
 export const serviceRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "bookings");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "bookings");
     return db.select().from(services).where(eq(services.businessId, input.businessId)).orderBy(services.createdAt);
   }),
   create: protectedProcedure.input(z.object({
@@ -435,7 +435,7 @@ export const serviceRouter = router({
 
 export const orderRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "orders");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "orders");
     const rows = await db.select().from(orders)
       .where(eq(orders.businessId, input.businessId)).orderBy(desc(orders.createdAt));
     if (!rows.length) return [];
@@ -604,7 +604,7 @@ export const orderRouter = router({
 
 export const bookingRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "bookings");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "bookings");
     return db.select().from(bookings).where(eq(bookings.businessId, input.businessId)).orderBy(bookings.startsAt);
   }),
   create: protectedProcedure.input(z.object({
@@ -670,7 +670,7 @@ export const bookingRouter = router({
 
 export const inventoryRouter = router({
   summary: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "inventory");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "inventory");
     const [totals] = await db.select({
       products: count(),
       units: sql<number>`COALESCE(SUM(${products.stockQuantity}), 0)::int`,
@@ -684,7 +684,7 @@ export const inventoryRouter = router({
     return { products: totals?.products ?? 0, units: totals?.units ?? 0, lowStock: totals?.lowStock ?? 0, outOfStock: totals?.outOfStock ?? 0, lowStockItems };
   }),
   history: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "inventory");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "inventory");
     return db.select().from(inventoryTransactions)
       .where(eq(inventoryTransactions.businessId, input.businessId))
       .orderBy(desc(inventoryTransactions.createdAt)).limit(100);
@@ -1089,7 +1089,7 @@ export const platformAdminRouter = router({
 
 export const businessTeamRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "team");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "team");
     const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
     const members = await db.select({
@@ -1307,7 +1307,7 @@ export const mediaRouter = router({
     businessId: z.number().int().positive(),
     purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
   })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, "media");
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
     return db.select({
       id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
       url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
