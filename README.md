@@ -62,3 +62,14 @@ Do not commit `.env` files, API keys, passwords, private certificates or generat
 ## License and ownership
 
 This repository is owned and maintained by `uthyalom-stack`. Add a project-specific license before distributing the code publicly.
+
+
+## AI assistant and customer communications
+
+The merchant AI assistant uses the configured OpenAI-compatible provider (AI_API_BASE_URL, AI_API_KEY, AI_MODEL). Business conversations and message history are stored per business and per signed-in user. AI token usage is recorded against each business's rolling 30-day plan allowance.
+
+Customer email sending uses Resend. Configure RESEND_API_KEY and RESEND_FROM_EMAIL with a verified sender domain.
+
+WhatsApp uses Meta's official WhatsApp Business Cloud API. Configure a Meta app webhook at /api/webhooks/whatsapp and set WHATSAPP_APP_SECRET. Merchants connect their own WhatsApp Business phone number ID, WABA ID, permanent access token and webhook verify token in the merchant workspace. Tokens are encrypted using PAYMENT_ENCRYPTION_KEY. The merchant's plan must include WhatsApp. Meta webhook subscriptions should include messages; inbound messages and delivery/read statuses are stored in the tenant-scoped customer message log.
+
+No provider credentials are committed to this repository. Provider delivery requires valid credentials, verified sender details and Meta business approval.
