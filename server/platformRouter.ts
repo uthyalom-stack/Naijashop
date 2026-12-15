@@ -1349,7 +1349,7 @@ export const mediaRouter = router({
       ...(input.purpose ? [eq(mediaAssets.purpose, input.purpose)] : []),
     )).orderBy(desc(mediaAssets.createdAt)).limit(200);
     const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
-      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+      .from(mediaAssets).where(eq(mediaAssets.businessId, input.businessId));
     const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
     return { assets, usageBytes: Number(usage?.bytes ?? 0), quotaBytes };
   }),
