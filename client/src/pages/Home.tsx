@@ -1225,6 +1225,12 @@ function PaymentsView({ businessId }: { businessId?: number }) {
         </form>
         <small className="chat-disclaimer"><LockKeyhole size={11} /> Requires PAYMENT_ENCRYPTION_KEY to be configured on the application server. Configure Paystack webhook URL as /api/webhooks/paystack.</small>
       </div>
+      <div className="dashboard-stats payment-finance-stats">
+        <div className="stat-card"><small>GROSS COLLECTED</small><strong>{formatNaira(Number(summary.data?.grossCollected ?? 0))}</strong></div>
+        <div className="stat-card"><small>REFUNDS</small><strong>{formatNaira(Number(summary.data?.refundsInProgressOrCompleted ?? 0))}</strong></div>
+        <div className="stat-card"><small>PENDING PAYMENTS</small><strong>{formatNaira(Number(summary.data?.pendingPayments ?? 0))}</strong></div>
+        <div className="stat-card"><small>NET AFTER REFUNDS</small><strong>{formatNaira(Number(summary.data?.netAfterRefunds ?? 0))}</strong></div>
+      </div>
       <div className="panel full-orders-panel">
         <div className="panel-heading"><div><small className="eyebrow">PAYMENT RECORDS</small><h3>Recent transactions</h3></div></div>
         {history.isLoading ? <div className="empty-state">Loading payments…</div> : history.data?.length ? <div className="orders-table">
