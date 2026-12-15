@@ -898,9 +898,13 @@ type AssistantMessage = {
 function AssistantView({ businessId, businessName }: { businessId?: number; businessName?: string }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
-  const askMutation = trpc.assistant.ask.useMutation();
+  const [conversationId, setConversationId] = useState<number | undefined>();
+  const conversations = trpc.assistant.conversations.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const savedMessages = trpc.assistant.messages.useQuery({ businessId: businessId ?? 0, conversationId: conversationId ?? 0 }, { enabled: Boolean(businessId && conversationId) });
+  const askMutation = trpc.assistant.ask.useMutation({ onSuccess: async result => { setConversationId(result.conversationId); await Promise.all([conversations.refetch(), savedMessages.refetch()]); } });
 
   useEffect(() => {
+    setConversationId(undefined);
     setMessages([{
       role: "assistant",
       text: businessName
@@ -909,13 +913,21 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
     }]);
   }, [businessId, businessName]);
 
+  useEffect(() => {
+    if (!savedMessages.data) return;
+    setMessages(savedMessages.data.map(message => ({
+      role: message.role as "assistant" | "user", text: message.content, sources: message.sources ?? undefined,
+    })));
+  }, [savedMessages.data]);
+
   const ask = async (text = question) => {
     const prompt = text.trim();
     if (!prompt || !businessId || askMutation.isPending) return;
     setQuestion("");
     setMessages(previous => [...previous, { role: "user", text: prompt }]);
     try {
-      const result = await askMutation.mutateAsync({ businessId, question: prompt });
+      const result = await askMutation.mutateAsync({ businessId, question: prompt, ...(conversationId ? { conversationId } : {}) });
+      setConversationId(result.conversationId);
       setMessages(previous => [...previous, {
         role: "assistant",
         text: result.answer,
@@ -943,11 +955,11 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
       <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
     </div>
     <div className="assistant-layout">
-      <div className="assistant-chat panel">
+      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.data?.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>)}</div>
         <div className="chat-head">
           <div className="ai-avatar"><Sparkles size={16} /></div>
           <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
-          <span className="chat-live"><i /> {askMutation.isPending ? "Thinking" : "Ready"}</span>
+          <span className="chat-live"><i /> {askMutation.isPending ? "Thinking" : "Ready"}</span><button type="button" onClick={() => { setConversationId(undefined); setMessages([]); }} className="new-chat-button">New chat</button>
         </div>
         <div className="chat-messages">
           {messages.map((message, i) => <div key={i} className={`message ${message.role}`}>
