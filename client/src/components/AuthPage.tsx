@@ -25,7 +25,8 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "We couldn't complete that request.");
-      const inviteToken = new URLSearchParams(window.location.search).get("invite");\n      setLocation(inviteToken ? `/merchant?invite=${encodeURIComponent(inviteToken)}` : mode === "register" ? "/onboarding" : "/merchant");
+      const inviteToken = new URLSearchParams(window.location.search).get("invite");
+      setLocation(inviteToken ? `/merchant?invite=${encodeURIComponent(inviteToken)}` : mode === "register" ? "/onboarding" : "/merchant");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Try again.");
     } finally {

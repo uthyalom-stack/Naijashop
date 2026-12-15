@@ -32,7 +32,8 @@ export async function assertBusinessAccess(businessId: number, userId: number, w
   const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
-  if (write && !canWriteBusinessRole(membership.role)) {\n    throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes." });\n  }
+  if (write && !canWriteBusinessRole(membership.role)) {\n    throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes." });
+  }
   return db;
 }
 
