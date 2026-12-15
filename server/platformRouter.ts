@@ -911,7 +911,7 @@ export const platformAdminRouter = router({
       });
       return { success: true, status: input.status };
     });
-  }),,
+  }),
 
   updateBusinessStatus: adminProcedure.input(z.object({
     businessId: z.number().int().positive(),
