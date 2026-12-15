@@ -10,7 +10,7 @@ Phase 1 is the foundation gate for every later product phase. The work is implem
 - [x] Tenant-scoped reads and writes across catalogue, orders, customers, bookings, inventory, media, team, payments, delivery, billing, communications, assistant and support routers.
 - [x] Explicit per-module read/write overrides for workspace members, enforced on the server.
 - [x] Negative tests for cross-tenant access, inactive workspaces, read restrictions and write restrictions.
-- [x] Shared PostgreSQL-backed authentication rate limits; limits are consistent across multiple app instances.
+- [x] Shared PostgreSQL-backed authentication and public-checkout rate limits; limits are consistent across multiple app instances.
 - [x] Audit records for key business, team and media changes.
 
 ## 1.2 Business onboarding and workspace lifecycle
@@ -75,7 +75,7 @@ Phase 1 is the foundation gate for every later product phase. The work is implem
 - [x] Vitest unit and security regression tests.
 - [x] Production build.
 - [ ] Latest full CI run, including the browser E2E suite, must pass before Phase 1 is closed.
-- [x] Browser E2E coverage added for registration, email verification, login, cross-refresh onboarding drafts, multiple workspaces and switching, team invitation/acceptance, TOTP MFA, verified email change and password reset. The latest run must pass before this item is considered verified.
+- [x] Playwright browser E2E suite passed for registration, email verification, login, cross-device onboarding drafts, multiple workspaces and switching, team invitation/acceptance, TOTP MFA, verified email change and password reset (CI run 49638913996).
 - [x] Resend and R2 adapters are covered with isolated integration tests; the browser E2E suite uses a local mock mail endpoint.
 - [ ] Real Resend and R2 credentials must be smoke-tested when the production secrets are supplied. No production credentials were available to this GitHub-only build session.
 - [x] Cloudflare deployment and integration are deliberately excluded at this stage, as instructed. No production deployment is part of Phase 1.
