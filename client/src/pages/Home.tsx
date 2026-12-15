@@ -339,6 +339,14 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const categoriesQuery = trpc.categories.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
+  const refund = trpc.payments.refund.useMutation({
+    onSuccess: async () => {
+      if (!businessId) return;
+      await Promise.all([utils.payments.list.invalidate({ businessId }), utils.payments.refunds.invalidate({ businessId }), utils.payments.financialSummary.invalidate({ businessId })]);
+      setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
   const [demoItems, setDemoItems] = useState(demoProducts);
   const [search, setSearch] = useState("");
   const [categoryToManage, setCategoryToManage] = useState("");
@@ -1181,6 +1189,7 @@ function AnalyticsView({ businessId }: { businessId?: number }) {
 function PaymentsView({ businessId }: { businessId?: number }) {
   const config = trpc.payments.paystackConfig.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const history = trpc.payments.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const summary = trpc.payments.financialSummary.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
   const [publicKey, setPublicKey] = useState("");
   const [secretKey, setSecretKey] = useState("");
@@ -1220,7 +1229,7 @@ function PaymentsView({ businessId }: { businessId?: number }) {
         <div className="panel-heading"><div><small className="eyebrow">PAYMENT RECORDS</small><h3>Recent transactions</h3></div></div>
         {history.isLoading ? <div className="empty-state">Loading payments…</div> : history.data?.length ? <div className="orders-table">
           <div className="order-row table-head"><span>REFERENCE</span><span>ORDER</span><span>PROVIDER</span><span>AMOUNT</span><span>STATUS</span><span /></div>
-          {history.data.map(payment => <div className="order-row" key={payment.id}><span className="order-id">{payment.reference}<small>{new Date(payment.createdAt).toLocaleString("en-NG")}</small></span><span>#{payment.orderId}</span><span>{payment.provider}</span><strong>{formatNaira(Number(payment.amount))}</strong><Pill tone={payment.status === "paid" ? "green" : payment.status === "failed" ? "coral" : "blue"}>{payment.status}</Pill><span /></div>)}
+          {history.data.map(payment => <div className="order-row" key={payment.id}><span className="order-id">{payment.reference}<small>{new Date(payment.createdAt).toLocaleString("en-NG")}</small></span><span>#{payment.orderId}</span><span>{payment.provider}</span><strong>{formatNaira(Number(payment.amount))}</strong><Pill tone={payment.status === "paid" ? "green" : payment.status === "failed" ? "coral" : "blue"}>{payment.status}</Pill>{payment.status === "paid" ? <Button size="sm" variant="ghost" disabled={refund.isPending} onClick={() => { if (window.confirm("Issue a full refund for this payment through Paystack?")) refund.mutate({ businessId: businessId!, paymentId: payment.id }); }}>Refund</Button> : <span />}</div>)}
         </div> : <div className="empty-state">No payment attempts have been recorded yet.</div>}
       </div>
     </>}
