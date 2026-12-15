@@ -1207,6 +1207,7 @@ function MerchantWorkspace() {
   const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const businessQuery = trpc.businesses.list.useQuery(undefined, { enabled: Boolean(auth.data) });
   const [savedId, setSavedId] = useState<number | undefined>(() => {
     const id = Number(localStorage.getItem("naijashop-active-business-id"));
@@ -1230,8 +1231,10 @@ function MerchantWorkspace() {
       localStorage.setItem("naijashop-active-business-id", String(result.businessId));
       setSavedId(result.businessId);
       setActive("Team");
+      setInviteError("");
       window.history.replaceState({}, "", "/merchant");
     },
+    onError: error => setInviteError(error.message),
   });
   useEffect(() => {
     if (auth.data && inviteToken && !inviteHandled.current) {
@@ -1259,7 +1262,7 @@ function MerchantWorkspace() {
     Account: <AccountView />,
     Settings: <SettingsView business={business} />,
   };
-  return <div className="workspace-shell">
+  return <div className="workspace-shell">{inviteError && <div className="workspace-invite-error" role="alert">{inviteError}</div>}
     <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} userName={auth.data.name} businessName={business?.name} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
     <div className="workspace-main"><WorkspaceTopbar title={active} businessId={businessId} onNavigate={setActive} businessName={business?.name} businesses={businessQuery.data ?? []} activeBusinessId={businessId} onBusinessChange={id => { setSavedId(id); localStorage.setItem("naijashop-active-business-id", String(id)); }} userName={auth.data.name} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
