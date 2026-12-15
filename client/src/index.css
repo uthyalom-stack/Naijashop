@@ -470,3 +470,12 @@ img { display: block; max-width: 100%; }
 .booking-row-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; }
 .booking-row-actions button { border:1px solid var(--line); border-radius:7px; padding:5px 8px; background:var(--surface); color:var(--ink); font:inherit; font-size:11px; cursor:pointer; }
 .booking-row-actions button:disabled { opacity:.5; cursor:wait; }
+
+
+.shipping-order-controls{grid-column:1/-1;margin:0 0 14px 0;padding:14px 16px;border:1px solid var(--line,#e7e2dc);border-radius:12px;background:var(--panel,#fff)}
+.shipping-order-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.shipping-order-controls .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.shipping-order-controls .form-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.shipping-order-controls .form-hint{display:block;margin-top:8px}
+.payment-finance-stats{margin:14px 0 18px}
+@media(max-width:640px){.shipping-order-controls{padding:12px}.shipping-order-controls .form-actions>*{max-width:100%}}
