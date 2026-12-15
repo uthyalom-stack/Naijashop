@@ -558,7 +558,7 @@ export const orderRouter = router({
     status: z.enum(["confirmed", "processing", "shipped", "delivered", "cancelled"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "orders");
-    return db.transaction(async tx => {
+    const updated = await db.transaction(async tx => {
       const [order] = await tx.select().from(orders).where(and(
         eq(orders.id, input.orderId), eq(orders.businessId, input.businessId),
       )).limit(1);
@@ -627,6 +627,8 @@ export const orderRouter = router({
       });
       return updated;
     });
+    await notifyWorkspace(db, input.businessId, ctx.user.id, "Order status updated", `Order ${updated.orderNumber} is now ${updated.status}.`, "/merchant").catch(error => console.error("[Notifications] Could not create order status notification:", error));
+    return updated;
   }),
 
 });
