@@ -36,6 +36,7 @@ import {
   Store,
   Tag,
   Users,
+  UserPlus,
   WalletCards,
   WandSparkles,
   X,

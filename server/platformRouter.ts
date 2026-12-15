@@ -1140,7 +1140,8 @@ export const businessTeamRouter = router({
   }),
 
   accept: protectedProcedure.input(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i) })).mutation(async ({ ctx, input }) => {
-    if (!ctx.user.email) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add an email address to your account before accepting a workspace invitation." });
+    const accountEmail = ctx.user.email?.toLowerCase();
+    if (!accountEmail) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add an email address to your account before accepting a workspace invitation." });
     const db = await database();
     const tokenHash = createHash("sha256").update(input.token).digest("hex");
     return db.transaction(async tx => {
@@ -1149,7 +1150,7 @@ export const businessTeamRouter = router({
         sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
       )).limit(1).for("update");
       if (!invitation) throw new TRPCError({ code: "NOT_FOUND", message: "This invitation is invalid, expired or has already been used." });
-      if (invitation.invitedEmail.toLowerCase() !== ctx.user.email.toLowerCase()) {
+      if (invitation.invitedEmail.toLowerCase() !== accountEmail) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Sign in using the email address this invitation was sent to." });
       }
       const [business] = await tx.select({ id: businesses.id, status: businesses.status }).from(businesses)
