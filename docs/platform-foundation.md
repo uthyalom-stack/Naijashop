@@ -51,3 +51,8 @@ The self-service onboarding form now persists an in-progress draft in the curren
 ## Email verification and password recovery
 
 New password-based accounts must verify their email address before login. Verification and password-reset tokens use cryptographic randomness, are stored only as SHA-256 hashes, are single-use and time-limited. Verification links expire after 24 hours; password-reset links expire after one hour. Password-reset responses do not reveal whether an email address exists. Existing accounts are marked verified by the migration to avoid locking out previously registered users. Email delivery uses Resend with APP_URL/APP_DOMAIN. Invitation tokens are preserved through verification so invited teammates can finish accepting their workspace access.
+
+
+## Business contact and location profile
+
+Business onboarding and settings now persist a contact email, business phone, street address, city and state for both self-service workspaces and assisted setup requests. These fields are editable independently of the account owner's login email. The selected business retains NGN currency and the Africa/Lagos timezone defaults.
