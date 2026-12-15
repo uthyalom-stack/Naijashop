@@ -1714,7 +1714,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : active === "Support" ? <AdminSupport /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -1779,6 +1779,29 @@ function AdminBusinesses() {
       </select>
     </div>) : <div className="empty-state">No businesses have been registered yet.</div>}
     {updateStatus.error && <p className="form-error" role="alert">{updateStatus.error.message}</p>}
+  </div>;
+}
+ 
+function AdminSupport() {
+  const query = trpc.platformAdmin.supportTickets.useQuery();
+  const utils = trpc.useUtils();
+  const update = trpc.platformAdmin.updateSupportTicket.useMutation({
+    onSuccess: async () => { await Promise.all([utils.platformAdmin.supportTickets.invalidate(), utils.platformAdmin.auditLogs.invalidate()]); },
+  });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">MERCHANT CARE</small><h3>Platform support inbox</h3></div><Pill>{query.data?.filter(ticket => ticket.status === "open" || ticket.status === "in_progress").length ?? 0} active</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading support tickets…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(ticket => <article className="admin-record-row request-row" key={ticket.id}>
+      <div className="tenant-avatar"><LifeBuoy size={16} /></div>
+      <div><strong>{ticket.subject}</strong><span>{ticket.businessName} · {ticket.priority} priority · {new Date(ticket.createdAt).toLocaleString("en-NG")}</span><p>{ticket.message}</p>{ticket.adminReply && <p><b>Latest reply:</b> {ticket.adminReply}</p>}</div>
+      <select aria-label={"Update ticket " + ticket.id} value={ticket.status} disabled={update.isPending} onChange={event => update.mutate({ ticketId: ticket.id, status: event.target.value as "open" | "in_progress" | "resolved" | "closed" })}>
+        <option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+      </select>
+      <Button variant="secondary" disabled={update.isPending} onClick={() => {
+        const reply = window.prompt("Reply to " + ticket.businessName + ":");
+        if (reply !== null) update.mutate({ ticketId: ticket.id, status: ticket.status as "open" | "in_progress" | "resolved" | "closed", adminReply: reply.trim() });
+      }}>Reply</Button>
+    </article>) : <div className="empty-state">No support tickets have been submitted yet.</div>}
+    {update.error && <p className="form-error" role="alert">{update.error.message}</p>}
   </div>;
 }
 
