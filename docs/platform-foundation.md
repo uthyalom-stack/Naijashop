@@ -46,3 +46,8 @@ Authenticated merchants can update their account display name and change their p
 ## Onboarding and workspace navigation
 
 The self-service onboarding form now persists an in-progress draft in the current browser so a refresh does not discard the business name, contact email or selected setup path. A successful onboarding submission clears the draft. Merchants with multiple workspaces can switch the active business from the dashboard top bar; the selection is retained in the browser. The dashboard identity now uses the authenticated account and selected business rather than the original SoleMate demo identity.
+
+
+## Email verification and password recovery
+
+New password-based accounts must verify their email address before login. Verification and password-reset tokens use cryptographic randomness, are stored only as SHA-256 hashes, are single-use and time-limited. Verification links expire after 24 hours; password-reset links expire after one hour. Password-reset responses do not reveal whether an email address exists. Existing accounts are marked verified by the migration to avoid locking out previously registered users. Email delivery uses Resend with APP_URL/APP_DOMAIN. Invitation tokens are preserved through verification so invited teammates can finish accepting their workspace access.
