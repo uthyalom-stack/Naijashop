@@ -479,3 +479,5 @@ img { display: block; max-width: 100%; }
 .shipping-order-controls .form-hint{display:block;margin-top:8px}
 .payment-finance-stats{margin:14px 0 18px}
 @media(max-width:640px){.shipping-order-controls{padding:12px}.shipping-order-controls .form-actions>*{max-width:100%}}
+
+.order-list-item{display:contents}
