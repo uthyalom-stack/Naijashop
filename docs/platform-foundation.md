@@ -69,9 +69,9 @@ The workspace foundation now includes server-enforced per-module access rules. T
 
 Authentication security includes database-backed per-IP/per-route throttling, session-version revocation, TOTP authenticator MFA with encrypted pending/active secrets and hashed one-time recovery codes, and a verified email-change flow. Password changes, password resets, MFA disablement and sign-out-all invalidate existing sessions.
 
-Onboarding drafts are stored server-side for cross-device continuation. Business creation records the initial onboarding completion timestamp, and the merchant overview provides a guided checklist. The merchant navigation now has a working workspace switcher, global record search, notification centre, collapsible rail and functional support shortcut.
+Onboarding drafts are stored server-side for cross-device continuation, including the selected industry and business type. Business creation records the initial onboarding completion timestamp, and the merchant overview provides a guided checklist. The merchant navigation now has a working workspace switcher, global record search, notification centre, collapsible rail and functional support shortcut.
 
-The notification centre stores notifications per business member and supports unread counts, mark-read and mark-all-read. New order creation and order status changes notify other active workspace members.
+The notification centre stores notifications per business member and supports unread counts, mark-read and mark-all-read. New public storefront order requests, merchant-side order creation and order status changes notify other active workspace members. Authentication and public checkout throttling use shared PostgreSQL rate-limit buckets rather than per-process memory.
 
 The business media library supports logo, hero, website and general image assets. The browser resizes images to a 2,000 px maximum edge and WebP-compresses before upload. The API validates content signatures, enforces a per-business storage quota (default 250 MiB, configurable with `BUSINESS_MEDIA_LIMIT_BYTES`), counts archived objects until permanent deletion, and audits upload/archive/delete events. R2 deletion uses the storage adapter's public/private key routing.
 
