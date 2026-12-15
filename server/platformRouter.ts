@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzl
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -1244,6 +1244,80 @@ export const businessTeamRouter = router({
     )).returning({ id: businessInvitations.id });
     if (!revoked) throw new TRPCError({ code: "NOT_FOUND", message: "Pending invitation not found." });
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.invitation_revoked", entityType: "business_invitation", entityId: String(input.invitationId) });
+    return { success: true as const };
+  }),
+});
+
+export const mediaRouter = router({
+  list: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
+  })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    return db.select({
+      id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
+      url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      createdAt: mediaAssets.createdAt,
+    }).from(mediaAssets).where(and(
+      eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
+      ...(input.purpose ? [eq(mediaAssets.purpose, input.purpose)] : []),
+    )).orderBy(desc(mediaAssets.createdAt)).limit(200);
+  }),
+
+  upload: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    purpose: z.enum(["logo", "hero", "website", "document"]),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+    dataBase64: z.string().min(1).max(7_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 5 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "Images must be smaller than 5 MB." });
+    const signatures: Record<string, (bytes: Buffer) => boolean> = {
+      "image/jpeg": bytes => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+      "image/png": bytes => bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+      "image/webp": bytes => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP",
+      "image/avif": bytes => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp" && /avif|avis/.test(bytes.toString("ascii", 8, 16)),
+    };
+    if (!signatures[input.contentType](data)) throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file does not match its declared image format." });
+    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const)[input.contentType];
+    const objectKey = `businesses/${input.businessId}/media/${input.purpose}/${crypto.randomUUID()}.${extension}`;
+    try {
+      const uploaded = await storagePutPublic(objectKey, data, input.contentType);
+      const [asset] = await db.insert(mediaAssets).values({
+        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: input.purpose,
+        fileName: input.fileName, objectKey: uploaded.key, url: uploaded.url,
+        contentType: input.contentType, sizeBytes: data.length,
+      }).returning({
+        id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
+        url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      });
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.uploaded",
+        entityType: "media_asset", entityId: String(asset.id), metadata: { purpose: input.purpose, sizeBytes: data.length },
+      });
+      return asset;
+    } catch (error) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
+        ? "Media storage is not configured. Add the Cloudflare R2 credentials before uploading assets."
+        : "The media asset could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  archive: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [asset] = await db.update(mediaAssets).set({ status: "archived", updatedAt: new Date() }).where(and(
+      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
+    )).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName });
+    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id, action: "media.archived",
+      entityType: "media_asset", entityId: String(asset.id),
+    });
     return { success: true as const };
   }),
 });
