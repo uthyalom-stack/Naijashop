@@ -289,7 +289,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -1213,7 +1213,7 @@ function MerchantWorkspace() {
     Storefront: <BuilderView businessId={businessId} businessName={business?.name} businessSlug={business?.slug} />,
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
-    Customers: <CustomersView businessId={businessId} />,
+    Customers: <CustomersView businessId={businessId} />,\n    Team: <TeamView businessId={businessId} />,
     Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView businessId={businessId} />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
@@ -1232,6 +1232,55 @@ function MerchantWorkspace() {
           {views[active]}
         </>}
       </main>
+    </div>
+  </div>;
+}
+
+function TeamView({ businessId }: { businessId?: number }) {
+  const query = trpc.team.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"manager" | "staff" | "viewer">("staff");
+  const [error, setError] = useState("");
+  const invite = trpc.team.invite.useMutation({
+    onSuccess: async () => { setEmail(""); setRole("staff"); setError(""); if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const updateRole = trpc.team.updateRole.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const remove = trpc.team.remove.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const revoke = trpc.team.revokeInvitation.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  if (!businessId) return <div className="panel empty-state">Create a business workspace before managing its team.</div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">WORKSPACE ACCESS</span><h2>Bring your team into the business.</h2><p>Invite staff using their email address and choose what level of access they receive.</p></div><Pill tone="green">Role-based access</Pill></div>
+    <form className="panel inline-create-form" onSubmit={event => { event.preventDefault(); invite.mutate({ businessId, email: email.trim(), role }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">NEW INVITATION</small><h3>Invite a team member</h3></div><UserPlus size={17} /></div>
+      <label>Email address<input type="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} placeholder="teammate@example.com" /></label>
+      <label>Workspace role<select value={role} onChange={event => setRole(event.target.value as "manager" | "staff" | "viewer")}><option value="manager">Manager — manage day-to-day operations</option><option value="staff">Staff — work with business records</option><option value="viewer">Viewer — read-only access</option></select></label>
+      <p className="metric-note">Invitations are sent by email and expire after 7 days. Staff seats are limited by your subscription plan.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <Button type="submit" variant="coral" disabled={invite.isPending}>{invite.isPending ? "Sending invitation…" : "Send invitation"}</Button>
+    </form>
+    <div className="panel admin-record-panel">
+      <div className="panel-heading"><div><small className="eyebrow">WORKSPACE MEMBERS</small><h3>People with access</h3></div><Pill>{(query.data?.members.length ?? 0) + (query.data?.owner ? 1 : 0)} members</Pill></div>
+      {query.isLoading ? <div className="empty-state">Loading team…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : <>
+        {query.data?.owner && <div className="admin-record-row"><div className="tenant-avatar">{(query.data.owner.name || "O").slice(0,2).toUpperCase()}</div><div><strong>{query.data.owner.name || "Business owner"}</strong><span>{query.data.owner.email || "Owner account"}</span></div><Pill tone="green">Owner</Pill></div>}
+        {query.data?.members.map(member => <div className="admin-record-row" key={member.id}>
+          <div className="tenant-avatar">{(member.name || member.email || "S").slice(0,2).toUpperCase()}</div><div><strong>{member.name || member.email}</strong><span>{member.email} · Joined {new Date(member.createdAt).toLocaleDateString("en-NG")}</span></div>
+          <select aria-label={"Role for " + (member.email || member.name || "member")} value={member.role} disabled={updateRole.isPending} onChange={event => updateRole.mutate({ businessId, memberId: member.id, role: event.target.value as "manager" | "staff" | "viewer" })}><option value="manager">Manager</option><option value="staff">Staff</option><option value="viewer">Viewer</option></select>
+          <Button variant="ghost" onClick={() => { if (window.confirm("Remove this person from the workspace?")) remove.mutate({ businessId, memberId: member.id }); }}>Remove</Button>
+        </div>)}
+        {query.data?.invitations.length ? <><div className="panel-heading"><div><small className="eyebrow">WAITING FOR ACCEPTANCE</small><h3>Pending invitations</h3></div><Pill>{query.data.invitations.length} pending</Pill></div>{query.data.invitations.map(item => <div className="admin-record-row" key={item.id}><div className="tenant-avatar"><Send size={15} /></div><div><strong>{item.invitedEmail}</strong><span>{item.role} · Expires {new Date(item.expiresAt).toLocaleDateString("en-NG")}</span></div><Button variant="ghost" onClick={() => revoke.mutate({ businessId, invitationId: item.id })}>Revoke</Button></div>)}</> : null}
+        {!query.data?.members.length && !query.data?.invitations.length && <div className="empty-state">No team members yet. Invite someone to help run this business.</div>}
+      </>}
     </div>
   </div>;
 }
