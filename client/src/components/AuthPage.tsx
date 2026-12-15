@@ -23,7 +23,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, inviteToken: new URLSearchParams(window.location.search).get("invite") || undefined }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "We couldn't complete that request.");
