@@ -311,6 +311,9 @@ export function registerLocalAuthRoutes(app: Express) {
     const user = await authenticatedUser(req);
     if (!user) { res.status(401).json({ error: "Sign in to configure multi-factor authentication." }); return; }
     if (!user.passwordHash) { res.status(400).json({ error: "Set a password before enabling multi-factor authentication." }); return; }
+    if (user.mfaEnabled) { res.status(409).json({ error: "Multi-factor authentication is already enabled." }); return; }
+    const parsed = z.object({ password: z.string().min(1).max(128) }).safeParse(req.body);
+    if (!parsed.success || !(await verifyPassword(parsed.data.password, user.passwordHash))) { res.status(400).json({ error: "Enter your current password to begin MFA setup." }); return; }
     try {
       const secret = base32Encode(randomBytes(20));
       const database = await getDb(); if (!database) { res.status(503).json({ error: "Account service is unavailable." }); return; }
