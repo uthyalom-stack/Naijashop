@@ -41,7 +41,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import AuthPage from "@/components/AuthPage";
@@ -289,7 +289,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -1205,6 +1205,24 @@ function MerchantWorkspace() {
   }, [businessQuery.data, savedId]);
   const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
   const businessId = business?.id;
+  const inviteToken = new URLSearchParams(window.location.search).get("invite");
+  const inviteHandled = useRef(false);
+  const utils = trpc.useUtils();
+  const acceptInvite = trpc.team.accept.useMutation({
+    onSuccess: async result => {
+      await utils.businesses.list.invalidate();
+      localStorage.setItem("naijashop-active-business-id", String(result.businessId));
+      setSavedId(result.businessId);
+      setActive("Team");
+      window.history.replaceState({}, "", "/merchant");
+    },
+  });
+  useEffect(() => {
+    if (auth.data && inviteToken && !inviteHandled.current) {
+      inviteHandled.current = true;
+      acceptInvite.mutate({ token: inviteToken });
+    }
+  }, [auth.data?.id, inviteToken]);
   if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
   if (!auth.data) return <AuthPage initialMode="login" />;
   const views: Record<string, React.ReactNode> = {

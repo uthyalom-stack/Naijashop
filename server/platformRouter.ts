@@ -18,7 +18,7 @@ async function database() {
 export const BUSINESS_ROLES = ["admin", "manager", "staff", "viewer"] as const;
 export type BusinessRole = typeof BUSINESS_ROLES[number];
 export function canWriteBusinessRole(role: string): boolean { return role === "admin" || role === "manager" || role === "staff"; }
-export function canManageBusinessTeam(role: string): boolean { return role === "admin"; }
+export function canManageBusinessTeam(role: string): boolean { return role === "admin" || role === "manager"; }
 
 export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
