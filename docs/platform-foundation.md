@@ -36,3 +36,8 @@ Team access uses four workspace roles:
 The business owner is represented by the business owner relationship and cannot be demoted or removed through team membership APIs. Active members and pending invitations both consume the plan's staff-seat allowance. Team changes and invitations are written to the business audit log.
 
 Invitation delivery requires RESEND_API_KEY, RESEND_FROM_EMAIL and APP_URL (or APP_DOMAIN). If email delivery fails, the invitation record is removed so the workspace does not show an invitation that was never delivered.
+
+
+## Account controls
+
+Authenticated merchants can update their account display name and change their password after confirming the current password. Password changes are re-hashed with salted scrypt; email addresses remain read-only until a dedicated verification flow is implemented. Business profile settings remain separate from personal account settings.

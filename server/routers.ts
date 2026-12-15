@@ -1,4 +1,6 @@
 import { COOKIE_NAME } from "@shared/const";
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { assistantRouter } from "./assistantRouter";
 import { communicationsRouter } from "./communicationsRouter";
 import { paymentRouter } from "./paymentRouter";
@@ -8,7 +10,9 @@ import { storefrontRouter } from "./storefrontRouter";
 import { supportRouter } from "./supportRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { hashPassword, verifyPassword } from "./_core/localAuth";
+import * as db from "./db";
 import { businessRouter, businessTeamRouter, productRouter, categoryRouter, customerRouter, serviceRouter, orderRouter, bookingRouter, inventoryRouter, onboardingRouter, platformAdminRouter } from "./platformRouter";
 
 export const appRouter = router({
@@ -25,6 +29,17 @@ export const appRouter = router({
         loginMethod: user.loginMethod,
         role: user.role,
       };
+    }),
+    updateProfile: protectedProcedure.input(z.object({ name: z.string().trim().min(2).max(120) })).mutation(async ({ ctx, input }) => {
+      return db.updateUserProfile(ctx.user.id, input.name);
+    }),
+    changePassword: protectedProcedure.input(z.object({ currentPassword: z.string().min(1).max(128), newPassword: z.string().min(12).max(128) })).mutation(async ({ ctx, input }) => {
+      const user = await db.getUserByOpenId(ctx.user.openId);
+      if (!user?.passwordHash || !(await verifyPassword(input.currentPassword, user.passwordHash))) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Your current password is incorrect." });
+      }
+      await db.updateUserPassword(ctx.user.id, await hashPassword(input.newPassword));
+      return { success: true as const };
     }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);

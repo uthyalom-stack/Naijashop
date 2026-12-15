@@ -288,13 +288,13 @@ export function PublicSite() {
   return <div className="public-site"><PublicNav /><main><HomeHero /><LogoStrip /><FeatureBand /><ProductSection /><TemplatesSection /><PricingSection /><section className="cta-band"><div><div className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</div><h2>Build the business<br /><em>you keep imagining.</em></h2></div><Link href="/onboarding" className="btn btn-dark">Start for free <ArrowUpRight size={17} /></Link></section></main><HomeFooter /></div>;
 }
 
-function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
-  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
+function WorkspaceRail({ active, onChange, userName, businessName }: { active: string; onChange: (value: string) => void; userName?: string | null; businessName?: string }) {
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Account", Users], ["Settings", Settings2]] as const }];
+  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{userName || "Account"}</strong><span>Workspace · {businessName || "No business selected"}</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
-function WorkspaceTopbar({ title, onMobileMenu, storeHref }: { title: string; onMobileMenu: () => void; storeHref?: string }) {
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+function WorkspaceTopbar({ title, onMobileMenu, storeHref, businessName }: { title: string; onMobileMenu: () => void; storeHref?: string; businessName?: string }) {
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>{businessName || "NAIJASHOP"} / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -1238,13 +1238,13 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Support: <SupportView businessId={businessId} />,
+    Support: <SupportView businessId={businessId} />,\n    Account: <AccountView />,
     Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
-    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
+    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} userName={auth.data.name} businessName={business?.name} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
-    <div className="workspace-main"><WorkspaceTopbar title={active} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
+    <div className="workspace-main"><WorkspaceTopbar title={active} businessName={business?.name} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
       <main className="workspace-content">
         {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
           {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
@@ -1482,6 +1482,45 @@ function PaymentsView({ businessId }: { businessId?: number }) {
         </div> : <div className="empty-state">No payment attempts have been recorded yet.</div>}
       </div>
     </>}
+  </div>;
+}
+
+function AccountView() {
+  const auth = trpc.auth.me.useQuery();
+  const utils = trpc.useUtils();
+  const [name, setName] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { if (auth.data?.name) setName(auth.data.name); }, [auth.data?.name]);
+  const profile = trpc.auth.updateProfile.useMutation({
+    onSuccess: async () => { setNotice("Account profile saved."); setError(""); await utils.auth.me.invalidate(); },
+    onError: cause => setError(cause.message),
+  });
+  const password = trpc.auth.changePassword.useMutation({
+    onSuccess: () => { setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setNotice("Password changed successfully."); setError(""); },
+    onError: cause => setError(cause.message),
+  });
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">PERSONAL ACCOUNT</span><h2>Account and security.</h2><p>Manage the account you use to access your NaijaShop workspaces.</p></div><Pill tone="green">Private account</Pill></div>
+    <form className="panel settings-card" onSubmit={event => { event.preventDefault(); profile.mutate({ name: name.trim() }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">PROFILE</small><h3>Your details</h3></div><Users size={16} /></div>
+      <label>Full name<input required minLength={2} maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Email address<input value={auth.data?.email ?? ""} readOnly /></label>
+      <p className="form-hint">Email changes require a separate verification flow and are not editable here.</p>
+      <Button type="submit" variant="coral" disabled={profile.isPending}>{profile.isPending ? "Saving…" : "Save profile"}</Button>
+    </form>
+    <form className="panel settings-card" onSubmit={event => { event.preventDefault(); setError(""); setNotice(""); if (newPassword !== confirmPassword) { setError("The new passwords do not match."); return; } password.mutate({ currentPassword, newPassword }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">SECURITY</small><h3>Change password</h3></div><LockKeyhole size={16} /></div>
+      <label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} /></label>
+      <label>New password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={newPassword} onChange={event => setNewPassword(event.target.value)} /></label>
+      <label>Confirm new password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></label>
+      <p className="form-hint">Use at least 12 characters. Your password is stored as a salted scrypt hash.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint">{notice}</p>}
+      <Button type="submit" variant="coral" disabled={password.isPending}>{password.isPending ? "Updating…" : "Change password"}</Button>
+    </form>
   </div>;
 }
 
