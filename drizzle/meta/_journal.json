@@ -148,6 +148,13 @@
       "when": 1797365000000,
       "tag": "0020_onboarding_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797366000000,
+      "tag": "0021_database_rate_limits",
+      "breakpoints": true
     }
   ]
 }

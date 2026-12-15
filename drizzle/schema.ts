@@ -542,3 +542,11 @@ export const onboardingDrafts = pgTable("onboardingDrafts", {
   setupMode: varchar("setupMode", { length: 24 }).default("self_service").notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 });
+
+
+export const rateLimitBuckets = pgTable("rateLimitBuckets", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  count: integer("count").default(0).notNull(),
+  resetAt: timestamp("resetAt", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({ resetAtIdx: index("rate_limit_buckets_reset_at_idx").on(t.resetAt) }));
