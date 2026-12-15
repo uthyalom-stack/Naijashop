@@ -1238,7 +1238,8 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
-    Support: <SupportView businessId={businessId} />,\n    Account: <AccountView />,
+    Support: <SupportView businessId={businessId} />,
+    Account: <AccountView />,
     Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
