@@ -11,7 +11,15 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
   useEffect(() => setMode(initialMode), [initialMode]);
+  useEffect(() => { const status = new URLSearchParams(window.location.search).get("verification"); if (status === "success") setNotice("Your email is verified. You can now sign in."); else if (status === "invalid") setError("That verification link is invalid or has expired. Request a new one."); }, []);
+  const resendVerification = async () => {
+    setResending(true); setError("");
+    try { const response = await fetch("/api/auth/resend-verification", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.error || "Could not resend verification."); setNotice(result.message); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not resend verification."); }
+    finally { setResending(false); }
+  };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -60,6 +68,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
             <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 12 : 1} maxLength={128} placeholder={mode === "register" ? "At least 12 characters" : "Your password"} /></label>
             {error && <div className="auth-error" role="alert">{error}</div>}
             {notice && <div className="form-hint" role="status">{notice}</div>}
+            {mode === "register" && (notice || error.includes("verification")) && <button type="button" className="text-btn" disabled={resending || !email} onClick={resendVerification}>{resending ? "Sending…" : "Resend verification email"}</button>}
             <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"} <ArrowUpRight size={16} /></button>
           </form>
           {mode === "login" && <div className="auth-switch"><Link href="/forgot-password">Forgot your password?</Link></div>}
