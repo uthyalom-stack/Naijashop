@@ -42,6 +42,7 @@ try {
   assert.equal(healthy, true, "NaijaShop server did not become healthy");
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const openSection = async (targetPage, name) => { const button = targetPage.getByRole("button", { name, exact: true }); if (!(await button.isVisible())) await targetPage.locator(".workspace-mobile-trigger").click(); await button.click(); };
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase One Tester");
   await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
@@ -87,7 +88,7 @@ try {
   await switcher.selectOption({ label: "Phase One Demo Store" });
   assert.equal((await switcher.locator("option:checked").textContent())?.trim(), "Phase One Demo Store", "Business workspace switcher did not select the first business");
 
-  await page.getByRole("button", { name: "Account" }).click();
+  await openSection(page, "Account");
   await page.getByRole("button", { name: /Set up authenticator/ }).click();
   await page.getByText(/Add this key manually in your authenticator app/).waitFor();
   const bodyText = await page.locator("body").innerText();
@@ -118,7 +119,7 @@ try {
   await page.waitForURL("**/merchant", { timeout: 15000 });
   await page.getByText("Welcome back.").waitFor({ timeout: 10000 });
 
-  await page.getByRole("button", { name: "Team" }).click();
+  await openSection(page, "Team");
   await page.getByLabel("Email address").fill("phase-one-teammate@example.test");
   await page.getByRole("button", { name: /Send invitation/ }).click();
   await page.getByText(/invitation sent/i).waitFor({ timeout: 15000 });
