@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { auditLogs, orders, paymentAccounts, payments } from "../drizzle/schema";
+import { auditLogs, orders, paymentAccounts, paymentRefunds, payments } from "../drizzle/schema";
 import { assertBusinessAccess } from "./platformRouter";
-import { decryptPaymentSecret, encryptPaymentSecret, initializePaystackTransaction } from "./payments/paystack";
+import { createPaystackRefund, decryptPaymentSecret, encryptPaymentSecret, initializePaystackTransaction } from "./payments/paystack";
 import { protectedProcedure, router } from "./_core/trpc";
 
 const businessInput = z.object({ businessId: z.number().int().positive() });
@@ -148,5 +148,74 @@ export const paymentRouter = router({
       console.error("[Paystack] Transaction initialization failed:", error instanceof Error ? error.message : "unknown error");
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Paystack could not start this payment. Check the merchant account and try again." });
     }
+  }),,
+
+  refunds: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    return db.select().from(paymentRefunds).where(eq(paymentRefunds.businessId, input.businessId))
+      .orderBy(desc(paymentRefunds.createdAt)).limit(100);
   }),
+
+  financialSummary: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const [collected] = await db.select({ amount: sql<string>`coalesce(sum(${payments.amount}), 0)` })
+      .from(payments).where(and(eq(payments.businessId, input.businessId), eq(payments.status, "paid")));
+    const [refunded] = await db.select({ amount: sql<string>`coalesce(sum(${paymentRefunds.amount}), 0)` })
+      .from(paymentRefunds).where(and(eq(paymentRefunds.businessId, input.businessId), inArray(paymentRefunds.status, ["pending", "processed", "success"])));
+    const [pending] = await db.select({ amount: sql<string>`coalesce(sum(${payments.amount}), 0)` })
+      .from(payments).where(and(eq(payments.businessId, input.businessId), eq(payments.status, "pending")));
+    return { grossCollected: collected?.amount ?? "0", refundsInProgressOrCompleted: refunded?.amount ?? "0", pendingPayments: pending?.amount ?? "0", netAfterRefunds: (Number(collected?.amount ?? 0) - Number(refunded?.amount ?? 0)).toFixed(2), currency: "NGN" };
+  }),
+
+  refund: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), paymentId: z.number().int().positive(),
+    amount: z.number().positive().optional(), reason: z.string().trim().max(500).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [payment] = await db.select().from(payments).where(and(
+      eq(payments.id, input.paymentId), eq(payments.businessId, input.businessId),
+    )).limit(1);
+    if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "Payment not found." });
+    if (payment.provider !== "paystack" || payment.status !== "paid") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Only successfully collected Paystack payments can be refunded." });
+    }
+    const [account] = await db.select().from(paymentAccounts).where(and(
+      eq(paymentAccounts.businessId, input.businessId), eq(paymentAccounts.provider, "paystack"), eq(paymentAccounts.enabled, true),
+    )).limit(1);
+    if (!account) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Reconnect the business's Paystack account before issuing a refund." });
+    let secret: string;
+    try { secret = decryptPaymentSecret(account.encryptedSecret); }
+    catch { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "The saved Paystack credential cannot be decrypted. Reconnect the account." }); }
+    const prior = await db.select({ amount: paymentRefunds.amount }).from(paymentRefunds).where(and(
+      eq(paymentRefunds.paymentId, payment.id), inArray(paymentRefunds.status, ["initializing", "pending", "processed", "success"]),
+    ));
+    const remaining = Math.max(0, Number(payment.amount) - prior.reduce((sum, row) => sum + Number(row.amount), 0));
+    const amount = input.amount ?? remaining;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > remaining) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Refund amount must be greater than zero and no more than the remaining ${remaining.toFixed(2)} NGN.` });
+    }
+    const [refund] = await db.insert(paymentRefunds).values({
+      businessId: input.businessId, paymentId: payment.id, providerReference: payment.reference,
+      amount: amount.toFixed(2), currency: payment.currency, status: "initializing", reason: input.reason ?? null,
+    }).returning();
+    if (!refund) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Refund request could not be recorded." });
+    try {
+      const result = await createPaystackRefund(secret, {
+        transaction: payment.reference, amountKobo: Math.round(amount * 100), customerNote: input.reason,
+      });
+      const [updated] = await db.update(paymentRefunds).set({
+        status: result.status ?? "pending", providerResponse: result as Record<string, unknown>, updatedAt: new Date(),
+      }).where(eq(paymentRefunds.id, refund.id)).returning();
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "payment.refund_requested",
+        entityType: "payment_refund", entityId: String(refund.id),
+        metadata: { paymentId: payment.id, reference: payment.reference, amount, currency: payment.currency },
+      });
+      return updated;
+    } catch (error) {
+      await db.update(paymentRefunds).set({ status: "failed", updatedAt: new Date() }).where(eq(paymentRefunds.id, refund.id));
+      throw new TRPCError({ code: "BAD_GATEWAY", message: error instanceof Error ? error.message : "Paystack refund request failed." });
+    }
+  }),
+
 });
