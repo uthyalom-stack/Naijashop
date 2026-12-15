@@ -64,7 +64,7 @@ async function sendAccountEmail(to: string, subject: string, text: string): Prom
   return response.ok && Boolean(data.id);
 }
 
-async function issueAccountToken(userId: number, type: "email_verification" | "password_reset", email: string): Promise<boolean> {
+async function issueAccountToken(userId: number, type: "email_verification" | "password_reset", email: string, returnTo?: string): Promise<boolean> {
   const database = await getDb();
   if (!database) return false;
   const appUrl = (process.env.APP_URL ?? (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")).replace(/\/+$/, "");
@@ -74,7 +74,7 @@ async function issueAccountToken(userId: number, type: "email_verification" | "p
   const expiresAt = new Date(Date.now() + (type === "email_verification" ? 24 : 1) * 60 * 60 * 1000);
   await database.insert(accountTokens).values({ userId, type, tokenHash, expiresAt });
   const url = type === "email_verification"
-    ? `${appUrl}/api/auth/verify-email?token=${rawToken}`
+    ? `${appUrl}/api/auth/verify-email?token=${rawToken}${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ""}`
     : `${appUrl}/reset-password?token=${rawToken}`;
   const subject = type === "email_verification" ? "Verify your NaijaShop email" : "Reset your NaijaShop password";
   const message = type === "email_verification"
@@ -112,6 +112,7 @@ export function registerLocalAuthRoutes(app: Express) {
       name: z.string().trim().min(2).max(120),
       email: emailSchema,
       password: passwordSchema,
+      inviteToken: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
     }).safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Enter a valid name, email and password of at least 12 characters." });
@@ -131,7 +132,7 @@ export function registerLocalAuthRoutes(app: Express) {
         passwordHash: await hashPassword(parsed.data.password),
         role: ENV.superAdminEmail && email === ENV.superAdminEmail ? "admin" : "user",
       });
-      const verificationSent = await issueAccountToken(user.id, "email_verification", email);
+      const verificationSent = await issueAccountToken(user.id, "email_verification", email, parsed.data.inviteToken ? `/merchant?invite=${parsed.data.inviteToken}` : undefined);
       if (!verificationSent) {
         res.status(503).json({ error: "Your account was created, but verification email could not be sent. Ask for a new verification email after email delivery is configured." });
         return;
@@ -212,7 +213,9 @@ export function registerLocalAuthRoutes(app: Express) {
         await tx.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, token.userId));
         await tx.update(accountTokens).set({ usedAt: new Date() }).where(eq(accountTokens.id, token.id));
       });
-      res.redirect("/login?verification=success");
+      const requestedReturn = typeof req.query.returnTo === "string" ? req.query.returnTo : "";
+      const safeReturn = /^\/merchant\?invite=[a-f0-9]{64}$/i.test(requestedReturn) ? requestedReturn : "/login?verification=success";
+      res.redirect(safeReturn);
     } catch { res.redirect("/login?verification=invalid"); }
   });
 
