@@ -66,20 +66,6 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-function allowAttempt(req: Request): boolean {
-  const key = req.ip || req.socket.remoteAddress || "unknown";
-  const now = Date.now();
-  const current = attempts.get(key);
-  if (!current || current.resetAt <= now) {
-    attempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
-    return true;
-  }
-  if (current.count >= 10) return false;
-  current.count += 1;
-  return true;
-}
-
-
 async function sendAccountEmail(to: string, subject: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY ?? "";
   const from = process.env.RESEND_FROM_EMAIL ?? "";
@@ -181,7 +167,7 @@ export function registerLocalAuthRoutes(app: Express) {
 
 
   app.post("/api/auth/resend-verification", async (req: Request, res: Response) => {
-    if (!allowAttempt(req)) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
+    if (!(await allowAttempt(req))) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
     const parsed = z.object({ email: emailSchema }).safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
     try {
@@ -192,7 +178,7 @@ export function registerLocalAuthRoutes(app: Express) {
   });
 
   app.post("/api/auth/password-reset/request", async (req: Request, res: Response) => {
-    if (!allowAttempt(req)) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
+    if (!(await allowAttempt(req))) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
     const parsed = z.object({ email: emailSchema }).safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Enter a valid email address." }); return; }
     try {
@@ -253,7 +239,7 @@ export function registerLocalAuthRoutes(app: Express) {
   });
 
   app.post("/api/auth/login", async (req: Request, res: Response) => {
-    if (!allowAttempt(req)) {
+    if (!(await allowAttempt(req))) {
       res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
       return;
     }
