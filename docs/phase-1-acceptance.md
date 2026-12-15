@@ -19,7 +19,7 @@ This document is the working acceptance checklist for Phase 1. Phase 2 must not 
 - [x] NGN and Africa/Lagos defaults.
 - [x] Draft restoration after browser refresh.
 - [x] Persisted business workspace and free-plan assignment.
-- [ ] Add a server-side onboarding draft for cross-device continuation.
+- [x] Add a server-side onboarding draft for cross-device continuation.
 - [ ] Add explicit onboarding completion status and guided checklist.
 
 ## 1.3 Authentication and account management
@@ -55,7 +55,7 @@ This document is the working acceptance checklist for Phase 1. Phase 2 must not 
 - [ ] Add configurable per-module permission overrides beyond the role matrix.
 
 ## 1.6 Files and media
-- [x] Product image upload with file size, MIME and signature validation.
+- [x] Product image upload with file size, MIME and signature validation.\n- [x] Reusable business media upload with tenant-scoped object keys and asset metadata.
 - [x] Tenant-scoped object keys and public R2 storage adapter.
 - [x] Add reusable business asset upload endpoints for logos, banners and website media.
 - [ ] Add image compression, thumbnail generation and storage usage accounting.
