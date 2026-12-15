@@ -28,7 +28,7 @@ export const shippingRouter = router({
     ...businessOrder.shape,
     senderAddressCode: z.number().int().positive(),
     recipientAddressCode: z.number().int().positive(),
-    pickupDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    pickupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     categoryId: z.number().int().positive(),
     packageDimension: z.object({ length: z.number().positive(), width: z.number().positive(), height: z.number().positive() }).default({ length: 20, width: 15, height: 10 }),
     serviceType: z.enum(["pickup", "dropoff"]).optional(),
