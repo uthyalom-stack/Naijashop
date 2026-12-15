@@ -20,7 +20,7 @@ export type BusinessRole = typeof BUSINESS_ROLES[number];
 export function canWriteBusinessRole(role: string): boolean { return role === "admin" || role === "manager" || role === "staff"; }
 export function canManageBusinessTeam(role: string): boolean { return role === "admin" || role === "manager"; }
 
-export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
+export async function assertBusinessAccess(businessId: number, userId: number, write = false, module?: string) {
   const db = await database();
   const [business] = await db.select({ id: businesses.id, ownerUserId: businesses.ownerUserId, status: businesses.status })
     .from(businesses).where(eq(businesses.id, businessId)).limit(1);
@@ -29,11 +29,13 @@ export async function assertBusinessAccess(businessId: number, userId: number, w
     throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is currently unavailable. Contact platform support." });
   }
   if (business.ownerUserId === userId) return db;
-  const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
+  const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role, permissions: businessMembers.permissions }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
-  if (write && !canWriteBusinessRole(membership.role)) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes." });
+  const override = module ? membership.permissions?.[module] : undefined;
+  if (override?.read === false) throw new TRPCError({ code: "FORBIDDEN", message: "This team member does not have permission to view this module." });
+  if (write && override?.write !== true && (override?.write === false || !canWriteBusinessRole(membership.role))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes in this module." });
   }
   return db;
 }
@@ -1092,7 +1094,7 @@ export const businessTeamRouter = router({
       .where(eq(businesses.id, input.businessId)).limit(1);
     const members = await db.select({
       id: businessMembers.id, userId: businessMembers.userId, name: users.name, email: users.email,
-      role: businessMembers.role, status: businessMembers.status, createdAt: businessMembers.createdAt,
+      role: businessMembers.role, permissions: businessMembers.permissions, status: businessMembers.status, createdAt: businessMembers.createdAt,
     }).from(businessMembers).innerJoin(users, eq(businessMembers.userId, users.id))
       .where(eq(businessMembers.businessId, input.businessId)).orderBy(businessMembers.createdAt);
     const invitations = await db.select({
@@ -1253,6 +1255,32 @@ export const businessTeamRouter = router({
     await db.delete(businessMembers).where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId)));
     await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_removed", entityType: "business_member", entityId: String(member.userId) });
     return { success: true as const };
+  }),
+
+
+  updatePermissions: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    memberId: z.number().int().positive(),
+    permissions: z.record(z.string().max(40), z.object({
+      read: z.boolean().optional(),
+      write: z.boolean().optional(),
+    })).refine(value => Object.keys(value).length <= 20, "Too many permission modules."),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or a manager can change module permissions." });
+    for (const [module, permission] of Object.entries(input.permissions)) {
+      if (permission.write === true && permission.read === false) throw new TRPCError({ code: "BAD_REQUEST", message: `Write access for ${module} requires read access.` });
+    }
+    const [updated] = await db.update(businessMembers).set({ permissions: input.permissions }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).returning({ id: businessMembers.id, permissions: businessMembers.permissions });
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.permissions_updated", entityType: "business_member", entityId: String(input.memberId), metadata: { modules: Object.keys(input.permissions) } });
+    return updated;
   }),
 
   revokeInvitation: protectedProcedure.input(z.object({
