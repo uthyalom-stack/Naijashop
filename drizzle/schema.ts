@@ -507,3 +507,22 @@ export const accountTokens = pgTable("accountTokens", {
   userTypeCreatedIdx: index("account_tokens_user_type_created_idx").on(t.userId, t.type, t.createdAt),
   expiryIdx: index("account_tokens_expiry_idx").on(t.expiresAt),
 }));
+
+
+export const mediaAssets = pgTable("mediaAssets", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  uploadedByUserId: integer("uploadedByUserId").references(() => users.id, { onDelete: "set null" }),
+  purpose: varchar("purpose", { length: 24 }).notNull(),
+  fileName: varchar("fileName", { length: 180 }).notNull(),
+  objectKey: varchar("objectKey", { length: 500 }).notNull().unique(),
+  url: text("url").notNull(),
+  contentType: varchar("contentType", { length: 80 }).notNull(),
+  sizeBytes: integer("sizeBytes").notNull(),
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessCreatedIdx: index("media_assets_business_created_idx").on(t.businessId, t.createdAt),
+  purposeStatusIdx: index("media_assets_purpose_status_idx").on(t.businessId, t.purpose, t.status),
+}));
