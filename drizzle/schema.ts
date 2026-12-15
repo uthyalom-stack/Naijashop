@@ -186,8 +186,6 @@ export const subscriptionPlans = pgTable("subscriptionPlans", {
   staffLimit: integer("staffLimit").default(1).notNull(),
   aiMonthlyTokenLimit: integer("aiMonthlyTokenLimit").default(20000).notNull(),
   whatsappEnabled: boolean("whatsappEnabled").default(false).notNull(),
-  whatsappAutoReplyEnabled: boolean("whatsappAutoReplyEnabled").default(false).notNull(),
-  whatsappAutoReplyEnabled: boolean("whatsappAutoReplyEnabled").default(false).notNull(),
   customDomain: boolean("customDomain").default(false).notNull(),
   features: jsonb("features").$type<string[]>().notNull(),
   active: boolean("active").default(true).notNull(),
@@ -426,6 +424,7 @@ export const communicationAccounts = pgTable("communicationAccounts", {
   whatsappAccessTokenEncrypted: text("whatsappAccessTokenEncrypted"),
   whatsappVerifyTokenEncrypted: text("whatsappVerifyTokenEncrypted"),
   whatsappEnabled: boolean("whatsappEnabled").default(false).notNull(),
+  whatsappAutoReplyEnabled: boolean("whatsappAutoReplyEnabled").default(false).notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 });
