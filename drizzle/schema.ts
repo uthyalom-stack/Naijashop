@@ -187,6 +187,7 @@ export const subscriptionPlans = pgTable("subscriptionPlans", {
   aiMonthlyTokenLimit: integer("aiMonthlyTokenLimit").default(20000).notNull(),
   whatsappEnabled: boolean("whatsappEnabled").default(false).notNull(),
   whatsappAutoReplyEnabled: boolean("whatsappAutoReplyEnabled").default(false).notNull(),
+  whatsappAutoReplyEnabled: boolean("whatsappAutoReplyEnabled").default(false).notNull(),
   customDomain: boolean("customDomain").default(false).notNull(),
   features: jsonb("features").$type<string[]>().notNull(),
   active: boolean("active").default(true).notNull(),
