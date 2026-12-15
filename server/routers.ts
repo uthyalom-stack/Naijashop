@@ -5,6 +5,7 @@ import { paymentRouter } from "./paymentRouter";
 import { shippingRouter } from "./shippingRouter";
 import { subscriptionRouter } from "./subscriptionRouter";
 import { storefrontRouter } from "./storefrontRouter";
+import { supportRouter } from "./supportRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -47,6 +48,7 @@ export const appRouter = router({
   platformAdmin: platformAdminRouter,
   assistant: assistantRouter,
   communications: communicationsRouter,
+  support: supportRouter,
 });
 
 export type AppRouter = typeof appRouter;
