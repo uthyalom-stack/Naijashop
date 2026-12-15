@@ -78,7 +78,7 @@ export const businessRouter = router({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
       businessType: input.businessType ?? null, contactEmail: input.contactEmail ?? ctx.user.email ?? null,
       phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
-      currency: "NGN", timezone: "Africa/Lagos",
+      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: new Date(),
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
