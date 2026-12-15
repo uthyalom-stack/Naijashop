@@ -1935,6 +1935,8 @@ function Onboarding() {
       const savedMode = draft?.path ?? draft?.setupMode;
       if (savedMode === "self_service" || savedMode === "assisted") setPath(savedMode);
       if (typeof draft?.businessName === "string") setBusinessName(draft.businessName);
+      if (typeof draft?.industryId === "string") saveIndustry(draft.industryId);
+      if (typeof draft?.businessType === "string") localStorage.setItem("naijashop-business-type", draft.businessType);
       if (typeof draft?.email === "string") setEmail(draft.email);
       if (typeof draft?.contactEmail === "string") setEmail(draft.contactEmail);
       if (typeof draft?.phone === "string") setPhone(draft.phone);
@@ -1946,7 +1948,7 @@ function Onboarding() {
   }, [draftQuery.isFetched, draftHydrated]);
   useEffect(() => {
     if (!draftHydrated || !auth.data || result) return;
-    const draft = { businessName, contactEmail: email, phone, address, city, state, setupMode: path };
+    const draft = { businessName, industryId: readIndustry(), businessType: localStorage.getItem("naijashop-business-type") || getIndustry(readIndustry()).subcategories[0], contactEmail: email, phone, address, city, state, setupMode: path };
     localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ ...draft, path }));
     const timer = window.setTimeout(() => saveDraft.mutate(draft), 700);
     return () => window.clearTimeout(timer);
