@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -16,9 +16,13 @@ async function database() {
 
 export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
   const db = await database();
-  const [owned] = await db.select({ id: businesses.id }).from(businesses)
-    .where(and(eq(businesses.id, businessId), eq(businesses.ownerUserId, userId))).limit(1);
-  if (owned) return db;
+  const [business] = await db.select({ id: businesses.id, ownerUserId: businesses.ownerUserId, status: businesses.status })
+    .from(businesses).where(eq(businesses.id, businessId)).limit(1);
+  if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+  if (business.status !== "active") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is currently unavailable. Contact platform support." });
+  }
+  if (business.ownerUserId === userId) return db;
   const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
@@ -760,7 +764,15 @@ export const platformAdminRouter = router({
     const [usage] = await db.select({
       requests: count(),
       totalTokens: sql<number>`COALESCE(SUM(${aiUsage.totalTokens}), 0)::int`,
+      estimatedCost: sql<string>`COALESCE(SUM(${aiUsage.estimatedCost}), 0)::text`,
     }).from(aiUsage).where(gte(aiUsage.createdAt, thirtyDaysAgo));
+    const [merchantSales] = await db.select({
+      total: sql<string>`COALESCE(SUM(${payments.amount}), 0)::text`,
+    }).from(payments).where(and(eq(payments.status, "paid"), gte(payments.paidAt, thirtyDaysAgo)));
+    const [subscriptionMrr] = await db.select({
+      total: sql<string>`COALESCE(SUM(${subscriptionPlans.monthlyPrice}), 0)::text`,
+    }).from(subscriptions).innerJoin(subscriptionPlans, eq(subscriptions.planId, subscriptionPlans.id))
+      .where(eq(subscriptions.status, "active"));
     return {
       businesses: businessCount?.value ?? 0,
       activeBusinesses: activeBusinessCount?.value ?? 0,
@@ -769,6 +781,9 @@ export const platformAdminRouter = router({
       onboardingRequests: requestCount?.value ?? 0,
       aiRequestsLast30Days: usage?.requests ?? 0,
       aiTokensLast30Days: usage?.totalTokens ?? 0,
+      aiEstimatedCostLast30Days: usage?.estimatedCost ?? "0",
+      merchantSalesLast30Days: merchantSales?.total ?? "0",
+      subscriptionMrrEstimate: subscriptionMrr?.total ?? "0",
     };
   }),
   aiUsage: adminProcedure.query(async () => {
@@ -912,4 +927,110 @@ export const platformAdminRouter = router({
       return { success: true, status: input.status };
     });
   }),
+
+  updateBusinessStatus: adminProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    status: z.enum(["active", "suspended", "archived"]),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [before] = await tx.select({ id: businesses.id, status: businesses.status })
+        .from(businesses).where(eq(businesses.id, input.businessId)).limit(1).for("update");
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+      const [updated] = await tx.update(businesses).set({ status: input.status, updatedAt: new Date() })
+        .where(eq(businesses.id, input.businessId)).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "platform.business_status_changed", entityType: "business", entityId: String(input.businessId),
+        metadata: { from: before.status, to: input.status, reason: input.reason },
+      });
+      return updated;
+    });
+  }),
+  setBusinessSubscription: adminProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    planId: z.number().int().positive(),
+    status: z.enum(["active", "paused", "cancelled"]),
+    periodEnd: z.string().datetime().nullable().optional(),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [business] = await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).limit(1);
+      if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+      const [plan] = await tx.select({ id: subscriptionPlans.id, code: subscriptionPlans.code, active: subscriptionPlans.active })
+        .from(subscriptionPlans).where(eq(subscriptionPlans.id, input.planId)).limit(1);
+      if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription plan not found." });
+      if (!plan.active && input.status === "active") throw new TRPCError({ code: "BAD_REQUEST", message: "An inactive plan cannot be assigned to an active subscription." });
+      const now = new Date();
+      const [saved] = await tx.insert(subscriptions).values({
+        businessId: input.businessId, planId: input.planId, status: input.status,
+        currentPeriodStart: now, currentPeriodEnd: input.periodEnd ? new Date(input.periodEnd) : null,
+      }).onConflictDoUpdate({
+        target: subscriptions.businessId,
+        set: { planId: input.planId, status: input.status, currentPeriodStart: now,
+          currentPeriodEnd: input.periodEnd ? new Date(input.periodEnd) : null, updatedAt: now },
+      }).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "platform.subscription_admin_changed", entityType: "subscription", entityId: String(input.businessId),
+        metadata: { planCode: plan.code, status: input.status, reason: input.reason },
+      });
+      return saved;
+    });
+  }),
+  auditLogs: adminProcedure.input(z.object({
+    businessId: z.number().int().positive().optional(),
+    limit: z.number().int().min(1).max(200).default(100),
+  }).optional()).query(async ({ input }) => {
+    const db = await database();
+    const filters = input?.businessId ? [eq(auditLogs.businessId, input.businessId)] : [];
+    return db.select({
+      id: auditLogs.id, businessId: auditLogs.businessId, businessName: businesses.name,
+      actorUserId: auditLogs.actorUserId, actorName: users.name, actorEmail: users.email,
+      action: auditLogs.action, entityType: auditLogs.entityType, entityId: auditLogs.entityId,
+      metadata: auditLogs.metadata, createdAt: auditLogs.createdAt,
+    }).from(auditLogs)
+      .leftJoin(businesses, eq(auditLogs.businessId, businesses.id))
+      .leftJoin(users, eq(auditLogs.actorUserId, users.id))
+      .where(filters.length ? and(...filters) : undefined)
+      .orderBy(desc(auditLogs.createdAt)).limit(input?.limit ?? 100);
+  }),
+  supportTickets: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: supportTickets.id, businessId: supportTickets.businessId, businessName: businesses.name,
+      createdByUserId: supportTickets.createdByUserId, subject: supportTickets.subject,
+      message: supportTickets.message, priority: supportTickets.priority, status: supportTickets.status,
+      adminReply: supportTickets.adminReply, createdAt: supportTickets.createdAt, updatedAt: supportTickets.updatedAt,
+    }).from(supportTickets).innerJoin(businesses, eq(supportTickets.businessId, businesses.id))
+      .orderBy(desc(supportTickets.createdAt)).limit(200);
+  }),
+  updateSupportTicket: adminProcedure.input(z.object({
+    ticketId: z.number().int().positive(),
+    status: z.enum(["open", "in_progress", "resolved", "closed"]),
+    adminReply: z.string().trim().max(5000).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      const [ticket] = await tx.select().from(supportTickets)
+        .where(eq(supportTickets.id, input.ticketId)).limit(1).for("update");
+      if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Support ticket not found." });
+      const [updated] = await tx.update(supportTickets).set({
+        status: input.status,
+        ...(input.adminReply !== undefined ? { adminReply: input.adminReply } : {}),
+        resolvedAt: input.status === "resolved" || input.status === "closed" ? new Date() : null,
+        updatedAt: new Date(),
+      }).where(eq(supportTickets.id, input.ticketId)).returning();
+      await tx.insert(auditLogs).values({
+        businessId: ticket.businessId, actorUserId: ctx.user.id,
+        action: "platform.support_ticket_updated", entityType: "support_ticket", entityId: String(ticket.id),
+        metadata: { status: input.status, replied: input.adminReply !== undefined },
+      });
+      return updated;
+    });
+  }),
+
 });

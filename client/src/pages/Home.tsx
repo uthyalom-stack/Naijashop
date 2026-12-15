@@ -289,7 +289,7 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Settings", Settings2]] as const }];
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
   return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
@@ -1219,6 +1219,7 @@ function MerchantWorkspace() {
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
+    Support: <SupportView businessId={businessId} />,
     Settings: <SettingsView business={business} />,
   };
   return <div className="workspace-shell">
@@ -1234,6 +1235,45 @@ function MerchantWorkspace() {
     </div>
   </div>;
 }
+
+function SupportView({ businessId }: { businessId?: number }) {
+  const query = trpc.support.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [priority, setPriority] = useState<"low" | "normal" | "high">("normal");
+  const [error, setError] = useState("");
+  const create = trpc.support.create.useMutation({
+    onSuccess: async () => {
+      if (businessId) await utils.support.list.invalidate({ businessId });
+      setSubject(""); setMessage(""); setPriority("normal"); setError("");
+    },
+    onError: mutationError => setError(mutationError.message),
+  });
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (businessId) create.mutate({ businessId, subject: subject.trim(), message: message.trim(), priority });
+  };
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">HELP & SUPPORT</span><h2>Talk to the NaijaShop team.</h2><p>Send a support request and follow its progress from your workspace.</p></div><Pill tone="blue">Platform support</Pill></div>
+    {!businessId ? <div className="panel empty-state">Create a business workspace before contacting support.</div> : <>
+      <form className="panel inline-create-form" onSubmit={submit}>
+        <label>Subject<input required minLength={4} maxLength={180} value={subject} onChange={event => setSubject(event.target.value)} placeholder="What do you need help with?" /></label>
+        <label>Message<textarea required minLength={10} maxLength={5000} rows={5} value={message} onChange={event => setMessage(event.target.value)} placeholder="Describe the issue and what you have tried." /></label>
+        <label>Priority<select value={priority} onChange={event => setPriority(event.target.value as "low" | "normal" | "high")}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <Button type="submit" variant="coral" disabled={create.isPending}>{create.isPending ? "Submitting…" : "Submit support request"}</Button>
+      </form>
+      <div className="panel admin-record-panel">
+        <div className="panel-heading"><div><small className="eyebrow">YOUR REQUESTS</small><h3>Support history</h3></div><Pill>{query.data?.length ?? 0} tickets</Pill></div>
+        {query.isLoading ? <div className="empty-state">Loading support history…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(ticket => <div className="admin-record-row" key={ticket.id}>
+          <div className="tenant-avatar"><LifeBuoy size={16} /></div><div><strong>{ticket.subject}</strong><span>{ticket.priority} priority · {new Date(ticket.createdAt).toLocaleString("en-NG")}</span><p>{ticket.message}</p>{ticket.adminReply && <p><b>NaijaShop reply:</b> {ticket.adminReply}</p>}</div><Pill tone={ticket.status === "resolved" || ticket.status === "closed" ? "green" : "coral"}>{ticket.status.replaceAll("_", " ")}</Pill>
+        </div>) : <div className="empty-state">You have not submitted a support request yet.</div>}
+      </div>
+    </>}
+  </div>;
+}
+
 function CustomersView({ businessId }: { businessId?: number }) {
   const query = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const utils = trpc.useUtils();
@@ -1714,7 +1754,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : active === "Support" ? <AdminSupport /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -1733,8 +1773,11 @@ function AdminOverview() {
       <MetricCard label="Setup requests" value={String(stats?.onboardingRequests ?? 0)} note="Awaiting admin review" />
       <MetricCard label="AI requests · 30 days" value={String(stats?.aiRequestsLast30Days ?? 0)} note="Recorded assistant calls" />
       <MetricCard label="AI tokens · 30 days" value={Number(stats?.aiTokensLast30Days ?? 0).toLocaleString("en-NG")} note="Input and output tokens" />
+      <MetricCard label="Subscription MRR estimate" value={formatNaira(Number(stats?.subscriptionMrrEstimate ?? 0))} note="Active plan prices; not confirmed cash collected" />
+      <MetricCard label="Merchant sales · 30 days" value={formatNaira(Number(stats?.merchantSalesLast30Days ?? 0))} note="Paid customer transactions; not NaijaShop revenue" />
+      <MetricCard label="Estimated AI spend · 30 days" value={formatNaira(Number(stats?.aiEstimatedCostLast30Days ?? 0))} note="Only where provider cost data was recorded" />
     </div>}
-    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>AI request and token usage is now recorded. Subscription revenue, provider cost estimates and infrastructure costs remain unavailable until billing and provider pricing records are connected.</span></div>
+    <div className="panel admin-data-note"><ShieldCheck size={16} /><span>Subscription MRR is the monthly list-price value of active subscriptions, not confirmed cash collected. Merchant sales are payment volume processed for businesses. AI spend is estimated only from recorded provider cost values; missing provider pricing is not guessed.</span></div>
   </div>;
 }
 
@@ -1757,6 +1800,10 @@ function AdminUsage() {
 
 function AdminBusinesses() {
   const query = trpc.platformAdmin.businesses.useQuery();
+  const utils = trpc.useUtils();
+  const updateStatus = trpc.platformAdmin.updateBusinessStatus.useMutation({
+    onSuccess: async () => { await Promise.all([utils.platformAdmin.businesses.invalidate(), utils.platformAdmin.stats.invalidate(), utils.platformAdmin.auditLogs.invalidate()]); },
+  });
   return <div className="panel admin-record-panel">
     <div className="panel-heading"><div><small className="eyebrow">TENANT DIRECTORY</small><h3>Registered businesses</h3></div><Pill>{query.data?.length ?? 0} records</Pill></div>
     {query.isLoading ? <div className="empty-state">Loading businesses…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(business => <div className="admin-record-row" key={business.id}>
@@ -1764,7 +1811,50 @@ function AdminBusinesses() {
       <div><strong>{business.name}</strong><span>{business.industryId.replaceAll("-", " ")} · {business.businessType ?? "Business type not set"}</span></div>
       <Pill tone={business.status === "active" ? "green" : "coral"}>{business.status}</Pill>
       <small>{new Date(business.createdAt).toLocaleDateString("en-NG")}</small>
+      <select aria-label={"Change status for " + business.name} value={business.status} disabled={updateStatus.isPending} onChange={event => {
+        const status = event.target.value as "active" | "suspended" | "archived";
+        const reason = window.prompt("Reason for this platform status change (required):");
+        if (reason && reason.trim().length >= 3) updateStatus.mutate({ businessId: business.id, status, reason: reason.trim() });
+      }}>
+        <option value="active">Active</option><option value="suspended">Suspend</option><option value="archived">Archive</option>
+      </select>
     </div>) : <div className="empty-state">No businesses have been registered yet.</div>}
+    {updateStatus.error && <p className="form-error" role="alert">{updateStatus.error.message}</p>}
+  </div>;
+}
+ 
+function AdminSupport() {
+  const query = trpc.platformAdmin.supportTickets.useQuery();
+  const utils = trpc.useUtils();
+  const update = trpc.platformAdmin.updateSupportTicket.useMutation({
+    onSuccess: async () => { await Promise.all([utils.platformAdmin.supportTickets.invalidate(), utils.platformAdmin.auditLogs.invalidate()]); },
+  });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">MERCHANT CARE</small><h3>Platform support inbox</h3></div><Pill>{query.data?.filter(ticket => ticket.status === "open" || ticket.status === "in_progress").length ?? 0} active</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading support tickets…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(ticket => <article className="admin-record-row request-row" key={ticket.id}>
+      <div className="tenant-avatar"><LifeBuoy size={16} /></div>
+      <div><strong>{ticket.subject}</strong><span>{ticket.businessName} · {ticket.priority} priority · {new Date(ticket.createdAt).toLocaleString("en-NG")}</span><p>{ticket.message}</p>{ticket.adminReply && <p><b>Latest reply:</b> {ticket.adminReply}</p>}</div>
+      <select aria-label={"Update ticket " + ticket.id} value={ticket.status} disabled={update.isPending} onChange={event => update.mutate({ ticketId: ticket.id, status: event.target.value as "open" | "in_progress" | "resolved" | "closed" })}>
+        <option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+      </select>
+      <Button variant="secondary" disabled={update.isPending} onClick={() => {
+        const reply = window.prompt("Reply to " + ticket.businessName + ":");
+        if (reply !== null) update.mutate({ ticketId: ticket.id, status: ticket.status as "open" | "in_progress" | "resolved" | "closed", adminReply: reply.trim() });
+      }}>Reply</Button>
+    </article>) : <div className="empty-state">No support tickets have been submitted yet.</div>}
+    {update.error && <p className="form-error" role="alert">{update.error.message}</p>}
+  </div>;
+}
+
+function AdminAuditLogs() {
+  const query = trpc.platformAdmin.auditLogs.useQuery({ limit: 150 });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">PLATFORM ACTIVITY</small><h3>Administrative and business audit trail</h3></div><Pill>{query.data?.length ?? 0} events</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading audit events…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(item => <div className="admin-record-row" key={item.id}>
+      <div className="tenant-avatar"><ReceiptText size={16} /></div>
+      <div><strong>{item.action.replaceAll(".", " ")}</strong><span>{item.businessName ?? "Platform-wide"} · {item.actorName ?? item.actorEmail ?? "System"} · {item.entityType}{item.entityId ? " #" + item.entityId : ""}</span></div>
+      <small>{new Date(item.createdAt).toLocaleString("en-NG")}</small>
+    </div>) : <div className="empty-state">No audit events have been recorded yet.</div>}
   </div>;
 }
 
