@@ -166,12 +166,13 @@ class SDKServer {
     openId: string,
     options: { expiresInMs?: number; name?: string; sessionVersion?: number } = {}
   ): Promise<string> {
+    const user = options.sessionVersion === undefined ? await db.getUserByOpenId(openId) : null;
     return this.signSession(
       {
         openId,
         appId: ENV.appId,
         name: options.name || "",
-        sessionVersion: options.sessionVersion ?? 0,
+        sessionVersion: options.sessionVersion ?? user?.sessionVersion ?? 0,
       },
       options
     );

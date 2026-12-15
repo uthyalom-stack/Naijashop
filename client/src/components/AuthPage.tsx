@@ -13,7 +13,7 @@ export default function AuthPage({ initialMode = "login" }: { initialMode?: "log
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   useEffect(() => setMode(initialMode), [initialMode]);
-  useEffect(() => { const status = new URLSearchParams(window.location.search).get("verification"); if (status === "success") setNotice("Your email is verified. You can now sign in."); else if (status === "invalid") setError("That verification link is invalid or has expired. Request a new one."); }, []);
+  useEffect(() => { const params = new URLSearchParams(window.location.search); const status = params.get("verification"); if (status === "success") setNotice("Your email is verified. You can now sign in."); else if (status === "invalid") setError("That verification link is invalid or has expired. Request a new one."); if (params.get("session") === "revoked") setNotice("Your password was changed and previous sessions were signed out. Log in again."); }, []);
   const resendVerification = async () => {
     setResending(true); setError("");
     try { const response = await fetch("/api/auth/resend-verification", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.error || "Could not resend verification."); setNotice(result.message); }

@@ -1503,7 +1503,7 @@ function AccountView() {
     onError: cause => setError(cause.message),
   });
   const password = trpc.auth.changePassword.useMutation({
-    onSuccess: () => { setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setNotice("Password changed successfully."); setError(""); },
+    onSuccess: () => setLocation("/login?session=revoked"),
     onError: cause => setError(cause.message),
   });
   const [, setLocation] = useLocation();
