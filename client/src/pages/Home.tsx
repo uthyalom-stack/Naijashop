@@ -991,6 +991,7 @@ function WhatsAppView({ businessId }: { businessId?: number }) {
   const [businessAccountId, setBusinessAccountId] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [verifyToken, setVerifyToken] = useState("");
+  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [customerId, setCustomerId] = useState("");
   const [channel, setChannel] = useState<"email" | "whatsapp">("email");
   const [subject, setSubject] = useState("A message from your business");
@@ -1032,7 +1033,9 @@ function WhatsAppView({ businessId }: { businessId?: number }) {
         <label>WhatsApp Business account ID<input value={businessAccountId} onChange={event => setBusinessAccountId(event.target.value)} placeholder="WABA ID"/></label>
         <label>Permanent access token<input type="password" value={accessToken} onChange={event => setAccessToken(event.target.value)} placeholder="Meta system-user token"/></label>
         <label>Webhook verify token<input type="password" value={verifyToken} onChange={event => setVerifyToken(event.target.value)} placeholder="Create a long random token"/></label>
-        <Button variant="coral" disabled={!businessId || connect.isPending || !phoneNumberId.trim() || !businessAccountId.trim() || accessToken.length < 20 || verifyToken.length < 16} onClick={() => connect.mutate({ businessId: businessId!, phoneNumberId, businessAccountId, accessToken, verifyToken })}>{connect.isPending ? "Saving…" : "Save WhatsApp connection"}</Button>
+        <label className="auto-reply-toggle"><input type="checkbox" checked={autoReplyEnabled} onChange={event => setAutoReplyEnabled(event.target.checked)}/> Enable AI auto-replies for incoming customer messages</label>
+        <small className="settings-description">Auto-replies use the business catalogue and consume the plan’s shared AI token allowance. Turn this on only after checking your catalogue and policies.</small>
+        <Button variant="coral" disabled={!businessId || connect.isPending || !phoneNumberId.trim() || !businessAccountId.trim() || accessToken.length < 20 || verifyToken.length < 16} onClick={() => connect.mutate({ businessId: businessId!, phoneNumberId, businessAccountId, accessToken, verifyToken, autoReplyEnabled })}>{connect.isPending ? "Saving…" : "Save WhatsApp connection"}</Button>
         {settings.data?.whatsappConfigured && <Button variant="ghost" disabled={disconnect.isPending} onClick={() => disconnect.mutate({ businessId: businessId! })}>Disconnect WhatsApp</Button>}
         <div className="email-status"><strong>Email provider</strong><Pill tone={settings.data?.emailConfigured ? "green" : "coral"}>{settings.data?.emailConfigured ? "Resend configured" : "Needs server configuration"}</Pill><small>Set RESEND_API_KEY and RESEND_FROM_EMAIL on the server to enable email sending.</small></div>
       </div>
