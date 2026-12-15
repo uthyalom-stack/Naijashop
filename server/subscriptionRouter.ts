@@ -18,7 +18,7 @@ export const subscriptionRouter = createRouter({
   }),
 
   summary: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "billing");
     const [subscription] = await db.select({
       status: subscriptions.status,
       currentPeriodStart: subscriptions.currentPeriodStart,
@@ -42,7 +42,7 @@ export const subscriptionRouter = createRouter({
     planCode: z.enum(["FREE", "STARTER", "GROWTH", "PRO", "BUSINESS"]),
     note: z.string().trim().max(1000).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "billing");
     const [requestedPlan] = await db.select().from(subscriptionPlans).where(and(
       eq(subscriptionPlans.code, input.planCode), eq(subscriptionPlans.active, true),
     )).limit(1);

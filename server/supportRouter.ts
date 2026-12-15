@@ -12,7 +12,7 @@ export const supportRouter = router({
     message: z.string().trim().min(10).max(5000),
     priority: z.enum(["low", "normal", "high"]).default("normal"),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "support");
     const [ticket] = await db.insert(supportTickets).values({
       businessId: input.businessId, createdByUserId: ctx.user.id,
       subject: input.subject, message: input.message, priority: input.priority,
@@ -20,7 +20,7 @@ export const supportRouter = router({
     return ticket;
   }),
   list: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "support");
     return db.select().from(supportTickets).where(and(
       eq(supportTickets.businessId, input.businessId),
       eq(supportTickets.createdByUserId, ctx.user.id),

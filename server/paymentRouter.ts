@@ -11,7 +11,7 @@ const businessInput = z.object({ businessId: z.number().int().positive() });
 
 export const paymentRouter = router({
   paystackConfig: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "payments");
     const [account] = await db.select({
       publicKey: paymentAccounts.publicKey,
       enabled: paymentAccounts.enabled,
@@ -28,7 +28,7 @@ export const paymentRouter = router({
     publicKey: z.string().trim().min(20).max(160),
     secretKey: z.string().trim().min(20).max(200),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "payments");
     const testMode = input.secretKey.startsWith("sk_test_") && input.publicKey.startsWith("pk_test_");
     const liveMode = input.secretKey.startsWith("sk_live_") && input.publicKey.startsWith("pk_live_");
     if (!testMode && !liveMode) {
@@ -56,7 +56,7 @@ export const paymentRouter = router({
   }),
 
   disablePaystack: protectedProcedure.input(businessInput).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "payments");
     await db.update(paymentAccounts).set({ enabled: false, updatedAt: new Date() }).where(and(
       eq(paymentAccounts.businessId, input.businessId),
       eq(paymentAccounts.provider, "paystack"),
@@ -69,7 +69,7 @@ export const paymentRouter = router({
   }),
 
   list: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "payments");
     return db.select({
       id: payments.id, orderId: payments.orderId, provider: payments.provider,
       reference: payments.reference, amount: payments.amount, currency: payments.currency,
@@ -84,7 +84,7 @@ export const paymentRouter = router({
     orderId: z.number().int().positive(),
     customerEmail: z.string().trim().email().max(320),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "payments");
     const [account] = await db.select().from(paymentAccounts).where(and(
       eq(paymentAccounts.businessId, input.businessId),
       eq(paymentAccounts.provider, "paystack"),
@@ -151,13 +151,13 @@ export const paymentRouter = router({
   }),
 
   refunds: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "payments");
     return db.select().from(paymentRefunds).where(eq(paymentRefunds.businessId, input.businessId))
       .orderBy(desc(paymentRefunds.createdAt)).limit(100);
   }),
 
   financialSummary: protectedProcedure.input(businessInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "payments");
     const [collected] = await db.select({ amount: sql<string>`coalesce(sum(${payments.amount}), 0)` })
       .from(payments).where(and(eq(payments.businessId, input.businessId), eq(payments.status, "paid")));
     const [refunded] = await db.select({ amount: sql<string>`coalesce(sum(${paymentRefunds.amount}), 0)` })
@@ -171,7 +171,7 @@ export const paymentRouter = router({
     businessId: z.number().int().positive(), paymentId: z.number().int().positive(),
     amount: z.number().positive().optional(), reason: z.string().trim().max(500).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "payments");
     const [payment] = await db.select().from(payments).where(and(
       eq(payments.id, input.paymentId), eq(payments.businessId, input.businessId),
     )).limit(1);

@@ -68,13 +68,13 @@ function enforceAssistantRateLimit(userId: number, businessId: number) {
 
 export const assistantRouter = router({
   conversations: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "assistant");
     return db.select({ id: aiConversations.id, title: aiConversations.title, updatedAt: aiConversations.updatedAt })
       .from(aiConversations).where(and(eq(aiConversations.businessId, input.businessId), eq(aiConversations.userId, ctx.user.id)))
       .orderBy(desc(aiConversations.updatedAt)).limit(50);
   }),
   messages: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), conversationId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "assistant");
     const [conversation] = await db.select({ id: aiConversations.id }).from(aiConversations).where(and(
       eq(aiConversations.id, input.conversationId), eq(aiConversations.businessId, input.businessId), eq(aiConversations.userId, ctx.user.id),
     )).limit(1);
@@ -88,7 +88,7 @@ export const assistantRouter = router({
     question: z.string().trim().min(2).max(1200),
     conversationId: z.number().int().positive().optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "assistant");
     enforceAssistantRateLimit(ctx.user.id, input.businessId);
     const [business] = await db.select({
       id: businesses.id, name: businesses.name, industryId: businesses.industryId,
