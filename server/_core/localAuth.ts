@@ -137,7 +137,7 @@ function decryptMfaSecret(value: string): string {
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
 }
-function verifyTotp(secret: string, code: string): boolean {
+export function verifyTotp(secret: string, code: string): boolean {
   if (!/^\d{6}$/.test(code)) return false;
   const key = base32Decode(secret), now = Math.floor(Date.now() / 30000);
   for (const step of [now - 1, now, now + 1]) {
