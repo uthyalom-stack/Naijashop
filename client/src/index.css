@@ -554,3 +554,5 @@ img { display: block; max-width: 100%; }
 .team-permissions-grid .team-permission-module label{display:flex;align-items:center;gap:4px;font-size:10px;color:#786f66}
 
 .mock-action{display:inline-flex;align-items:center;gap:6px;color:#c35e48;font-size:12px;font-weight:650}
+
+.workspace-invite-error{position:fixed;z-index:100;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 24px));padding:12px 16px;border:1px solid #e5b8a8;border-radius:9px;background:#fff7f3;color:#9a3f2d;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.1)}
