@@ -481,3 +481,23 @@ img { display: block; max-width: 100%; }
 @media(max-width:640px){.shipping-order-controls{padding:12px}.shipping-order-controls .form-actions>*{max-width:100%}}
 
 .order-list-item{display:contents}
+
+
+.assistant-chat{position:relative}
+.assistant-history{display:flex;gap:7px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line,#e7e2dc)}
+.assistant-history strong{font-size:11px;white-space:nowrap;align-self:center;color:var(--muted,#777)}
+.assistant-history button,.new-chat-button{border:1px solid var(--line,#e7e2dc);border-radius:20px;padding:6px 10px;background:transparent;color:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
+.assistant-history button.active{background:var(--soft,#f5f1ec);border-color:var(--accent,#d78c75)}
+.new-chat-button{margin-left:auto}
+.communications-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.85fr);gap:16px;align-items:start}
+.communications-compose,.communications-settings{padding:20px;display:flex;flex-direction:column;gap:13px}
+.communications-compose label,.communications-settings label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.communications-compose input,.communications-compose select,.communications-compose textarea,.communications-settings input{width:100%;border:1px solid var(--line,#e7e2dc);border-radius:9px;padding:11px;background:var(--surface,#fff);color:inherit;font:inherit}
+.settings-description{font-size:12px;line-height:1.6;color:var(--muted,#777)}
+.email-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px;border-top:1px solid var(--line,#e7e2dc)}
+.email-status small{width:100%;color:var(--muted,#777)}
+.communications-history{margin-top:16px;padding:18px}
+.communications-history .admin-record-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line,#e7e2dc)}
+.communications-history .admin-record-row>div{flex:1;min-width:0}
+.communications-history .admin-record-row span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:500px}
+@media(max-width:850px){.communications-grid{grid-template-columns:1fr}.communications-compose,.communications-settings{padding:15px}.communications-history .admin-record-row{align-items:flex-start;flex-wrap:wrap}}

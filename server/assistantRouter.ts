@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, bookings, businesses, customers, orderItems, orders, products, services } from "../drizzle/schema";
+import { aiConversationMessages, aiConversations, aiUsage, bookings, businesses, customers, orderItems, orders, products, services } from "../drizzle/schema";
 import { invokeLLM } from "./_core/llm";
 import { protectedProcedure, router } from "./_core/trpc";
 import { assertBusinessAccess } from "./platformRouter";
@@ -67,9 +67,26 @@ function enforceAssistantRateLimit(userId: number, businessId: number) {
 }
 
 export const assistantRouter = router({
+  conversations: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    return db.select({ id: aiConversations.id, title: aiConversations.title, updatedAt: aiConversations.updatedAt })
+      .from(aiConversations).where(and(eq(aiConversations.businessId, input.businessId), eq(aiConversations.userId, ctx.user.id)))
+      .orderBy(desc(aiConversations.updatedAt)).limit(50);
+  }),
+  messages: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), conversationId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const [conversation] = await db.select({ id: aiConversations.id }).from(aiConversations).where(and(
+      eq(aiConversations.id, input.conversationId), eq(aiConversations.businessId, input.businessId), eq(aiConversations.userId, ctx.user.id),
+    )).limit(1);
+    if (!conversation) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
+    return db.select({ id: aiConversationMessages.id, role: aiConversationMessages.role, content: aiConversationMessages.content, sources: aiConversationMessages.sources, createdAt: aiConversationMessages.createdAt })
+      .from(aiConversationMessages).where(eq(aiConversationMessages.conversationId, conversation.id))
+      .orderBy(aiConversationMessages.createdAt).limit(100);
+  }),
   ask: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     question: z.string().trim().min(2).max(1200),
+    conversationId: z.number().int().positive().optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id);
     enforceAssistantRateLimit(ctx.user.id, input.businessId);
@@ -83,6 +100,25 @@ export const assistantRouter = router({
     if (planUsage.aiTokensLast30Days >= plan.aiMonthlyTokenLimit) {
       throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its " + plan.name + " AI token allowance for the last 30 days. Request a plan change or wait for the usage window to roll forward." });
     }
+
+    let conversationId = input.conversationId;
+    if (conversationId) {
+      const [existing] = await db.select({ id: aiConversations.id }).from(aiConversations).where(and(
+        eq(aiConversations.id, conversationId), eq(aiConversations.businessId, input.businessId), eq(aiConversations.userId, ctx.user.id),
+      )).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
+    } else {
+      const [created] = await db.insert(aiConversations).values({
+        businessId: input.businessId, userId: ctx.user.id, title: input.question.slice(0, 180),
+      }).returning({ id: aiConversations.id });
+      if (!created) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not start an AI conversation." });
+      conversationId = created.id;
+    }
+    await db.insert(aiConversationMessages).values({ conversationId, role: "user", content: input.question });
+    const history = await db.select({ role: aiConversationMessages.role, content: aiConversationMessages.content })
+      .from(aiConversationMessages).where(eq(aiConversationMessages.conversationId, conversationId))
+      .orderBy(desc(aiConversationMessages.createdAt)).limit(12);
+    history.reverse();
 
     let timeZone = business.timezone || "Africa/Lagos";
     try { new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date()); }
@@ -209,10 +245,8 @@ export const assistantRouter = router({
               "Keep answers concise, practical and specific to this business.",
             ].join(" "),
           },
-          {
-            role: "user",
-            content: `BUSINESS CONTEXT JSON:\n${JSON.stringify(context)}\n\nOWNER QUESTION:\n${input.question}`,
-          },
+          { role: "user", content: `BUSINESS CONTEXT JSON (current records):\n${JSON.stringify(context)}` },
+          ...history.map(message => ({ role: message.role as "user" | "assistant", content: message.content })),
         ],
         maxTokens: 700,
       });
@@ -249,7 +283,13 @@ export const assistantRouter = router({
       ...(serviceRows.length ? ["Services"] : []),
       ...(upcomingBookingRows.length || todayBookingRows[0]?.value ? ["Bookings"] : []),
     ];
+    await db.insert(aiConversationMessages).values({
+      conversationId: conversationId!, role: "assistant", content: answer, sources,
+      inputTokens: result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.completion_tokens ?? 0,
+    });
+    await db.update(aiConversations).set({ updatedAt: new Date() }).where(eq(aiConversations.id, conversationId!));
     return {
+      conversationId,
       answer,
       sources,
       generatedAt: now.toISOString(),

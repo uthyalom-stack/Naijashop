@@ -85,6 +85,20 @@
       "when": 1797321601000,
       "tag": "0011_payment_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797321602000,
+      "tag": "0012_ai_messaging",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797321603000,
+      "tag": "0013_whatsapp_auto_reply",
+      "breakpoints": true
     }
   ]
 }

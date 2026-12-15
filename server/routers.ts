@@ -1,5 +1,6 @@
 import { COOKIE_NAME } from "@shared/const";
 import { assistantRouter } from "./assistantRouter";
+import { communicationsRouter } from "./communicationsRouter";
 import { paymentRouter } from "./paymentRouter";
 import { shippingRouter } from "./shippingRouter";
 import { subscriptionRouter } from "./subscriptionRouter";
@@ -45,6 +46,7 @@ export const appRouter = router({
   onboarding: onboardingRouter,
   platformAdmin: platformAdminRouter,
   assistant: assistantRouter,
+  communications: communicationsRouter,
 });
 
 export type AppRouter = typeof appRouter;
