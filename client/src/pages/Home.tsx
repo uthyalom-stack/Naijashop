@@ -1859,7 +1859,8 @@ function Onboarding() {
     try {
       const localDraft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "null");
       const draft = localDraft ?? draftQuery.data;
-      if (draft?.path === "self_service" || draft?.path === "assisted") setPath(draft.path);
+      const savedMode = draft?.path ?? draft?.setupMode;
+      if (savedMode === "self_service" || savedMode === "assisted") setPath(savedMode);
       if (typeof draft?.businessName === "string") setBusinessName(draft.businessName);
       if (typeof draft?.email === "string") setEmail(draft.email);
       if (typeof draft?.contactEmail === "string") setEmail(draft.contactEmail);
