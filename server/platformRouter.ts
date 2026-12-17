@@ -100,7 +100,7 @@ export const businessRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
-    description: z.string().trim().max(2000).optional(),
+    description: z.string().trim().max(2000).optional().nullable(),
     operatingInfo: z.record(z.string(), z.unknown()).optional(),
     serviceLocations: z.array(z.object({
       name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
