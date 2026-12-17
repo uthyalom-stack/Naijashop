@@ -746,3 +746,54 @@ img { display: block; max-width: 100%; }
 .ns-admin-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 10px;border-top:1px solid #e7e3dc;font-size:11px;color:#777;}
 .ns-admin-pagination button{border:1px solid #ded9d0;background:#fff;padding:6px 9px;border-radius:7px;font-size:11px;}
 .ns-admin-pagination button:disabled{opacity:.4;cursor:not-allowed;}
+
+
+/* Preview device profiles are applied by the preview frame itself, not the
+   browser window hosting the marketplace. This keeps 390px mobile previews
+   genuinely mobile even when opened on a desktop monitor. */
+.ns-preview-site.device-mobile .ns-site-nav{padding:12px 4%}
+.ns-preview-site.device-mobile .ns-site-nav nav{display:none}
+.ns-preview-site.device-mobile .ns-site-nav nav.nav-open{position:absolute;z-index:8;top:45px;left:0;right:0;display:flex;flex-direction:column;gap:0;padding:10px 5%;background:var(--ns-paper);box-shadow:0 8px 20px #0002}
+.ns-preview-site.device-mobile .ns-site-nav nav.nav-open a{padding:9px 0}
+.ns-preview-site.device-mobile .ns-menu-toggle{display:flex!important}
+.ns-preview-site.device-mobile .ns-site-hero{grid-template-columns:1fr;min-height:0;padding:25px 6%;gap:18px}
+.ns-preview-site.device-mobile .ns-site-hero-copy h2{font-size:42px}
+.ns-preview-site.device-mobile .ns-site-hero-media{height:180px}
+.ns-preview-site.device-mobile .ns-content{padding:28px 5%}
+.ns-preview-site.device-mobile .ns-content-heading h3{font-size:27px}
+.ns-preview-site.device-mobile .ns-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ns-preview-site.device-mobile .ns-sample-image{height:115px}
+.ns-preview-site.device-mobile .ns-product-grid>.ns-sample-card:nth-child(3){display:none}
+.ns-preview-site.device-mobile .ns-bento{grid-template-columns:1fr}
+.ns-preview-site.device-mobile .ns-bento-feature{min-height:180px}
+.ns-preview-site.device-mobile .ns-bento-side{grid-template-columns:1fr 1fr}
+.ns-preview-site.device-mobile .ns-bento>.ns-product-grid{grid-column:auto}
+.ns-preview-site.device-mobile .ns-lookbook-rail{grid-template-columns:repeat(3,180px);overflow-x:auto}
+.ns-preview-site.device-mobile .ns-lookbook-card{height:210px}
+.ns-preview-site.device-mobile .ns-service-list>div{grid-template-columns:25px 1fr auto;gap:8px}
+.ns-preview-site.device-mobile .ns-service-list>div>b{display:none}
+.ns-preview-site.device-mobile .ns-masonry{grid-template-columns:1fr 1fr}
+.ns-preview-site.device-mobile .ns-masonry-item.masonry-2{display:none}
+.ns-preview-site.device-mobile .ns-masonry-item img{height:140px}
+.ns-preview-site.device-mobile .ns-trade-table .trade-row{grid-template-columns:1fr auto}
+.ns-preview-site.device-mobile .trade-row span:nth-child(2),.ns-preview-site.device-mobile .trade-row span:nth-child(3){display:none}
+.ns-preview-site.device-mobile .ns-listing-grid{grid-template-columns:1fr 1fr}
+.ns-preview-site.device-mobile .ns-listing-grid .ns-sample-card:nth-child(3){display:none}
+.ns-preview-site.device-mobile .ns-editorial-story{grid-template-columns:1fr}
+.ns-preview-site.device-mobile .ns-editorial-story>img{height:180px}
+.ns-preview-site.device-mobile .ns-preview-footer{grid-template-columns:1fr 1fr}
+.ns-preview-site.device-mobile .ns-preview-footer>div:last-of-type{display:none}
+.ns-preview-site.device-mobile .ns-section-rail{grid-template-columns:1fr 1fr;padding-left:5%;padding-right:5%}
+.ns-preview-site.device-mobile .ns-section-rail article:nth-child(3n){border-right:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+.ns-preview-site.device-mobile .ns-section-rail article:nth-child(2n){border-right:0}
+.ns-preview-site.device-tablet .ns-site-nav{gap:12px;padding:14px 4%}
+.ns-preview-site.device-tablet .ns-site-nav nav{gap:14px}
+.ns-preview-site.device-tablet .ns-site-hero{min-height:340px;padding:34px 5%;gap:18px}
+.ns-preview-site.device-tablet .ns-site-hero-copy h2{font-size:clamp(32px,5vw,48px)}
+.ns-preview-site.device-tablet .ns-content{padding:36px 5%}
+.ns-preview-site.device-tablet .ns-product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ns-preview-site.device-tablet .ns-sample-image{height:130px}
+.ns-preview-site.device-tablet .ns-bento{grid-template-columns:1.2fr .8fr}
+.ns-preview-site.device-tablet .ns-lookbook-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ns-preview-site.device-tablet .ns-masonry{gap:9px}
+.ns-preview-site.device-tablet .ns-preview-footer{grid-template-columns:repeat(2,minmax(0,1fr))}
