@@ -38,10 +38,11 @@ function featuresFor(industry: Industry) {
   ])];
 }
 
-function previewFor(industry: Industry) {
-  if (industry.groupName === "Food & hospitality") return "/assets/nuru-skincare.jpeg";
-  if (industry.groupName === "Creative & professional") return "/assets/loom-editorial.jpg";
-  return "/assets/solemate-sneaker.webp";
+function previewFor(industry: Industry): string | null {
+  if (["fashion","bags-accessories","bridal","modest-fashion","fashion-rental"].includes(industry.slug)) return "/assets/loom-editorial.jpg";
+  if (industry.slug === "footwear") return "/assets/solemate-sneaker.webp";
+  if (["beauty","hair-wigs","makeup","salon","nail-studio","spa-wellness"].includes(industry.slug)) return "/assets/nuru-skincare.jpeg";
+  return null;
 }
 
 export async function seedTemplatesForIndustry(db: Database, industry: Industry) {

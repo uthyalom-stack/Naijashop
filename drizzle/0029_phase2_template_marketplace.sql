@@ -144,9 +144,10 @@ SELECT
   1,
   1,
   CASE
-    WHEN i."groupName" = 'Food & hospitality' THEN '/assets/nuru-skincare.jpeg'
-    WHEN i."groupName" = 'Creative & professional' THEN '/assets/loom-editorial.jpg'
-    ELSE '/assets/solemate-sneaker.webp'
+    WHEN i."slug" IN ('fashion','bags-accessories','bridal','modest-fashion','fashion-rental') THEN '/assets/loom-editorial.jpg'
+    WHEN i."slug" = 'footwear' THEN '/assets/solemate-sneaker.webp'
+    WHEN i."slug" IN ('beauty','hair-wigs','makeup','salon','nail-studio','spa-wellness') THEN '/assets/nuru-skincare.jpeg'
+    ELSE NULL
   END,
   d."rank",
   now()
