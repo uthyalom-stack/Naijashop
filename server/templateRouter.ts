@@ -18,6 +18,9 @@ export function templatePlanAllows(currentPlan: string, minimumPlan: string) {
 export function templateIndustryMatches(templateIndustry: string, businessIndustry: string) {
   return templateIndustry === businessIndustry;
 }
+export function publishedVersionAfterAction(currentPublishedVersion: number | null, currentVersion: number, action: "publish" | "archive" | "restore") {
+  return action === "publish" ? currentVersion : currentPublishedVersion;
+}
 const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
 const paletteSchema = z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).length(4);
 const designConfigSchema = z.object({
@@ -293,7 +296,7 @@ export const templateRouter = createRouter({
     const status = input.action === "archive" ? "archived" : input.action === "restore" ? "draft" : "published";
     const [updated] = await db.update(siteTemplates).set({
       status, publishedAt: status === "published" ? new Date() : null,
-      publishedVersion: input.action === "publish" ? current.version : current.publishedVersion,
+      publishedVersion: publishedVersionAfterAction(current.publishedVersion, current.version, input.action),
       updatedAt: new Date(),
     }).where(eq(siteTemplates.id, input.id)).returning();
     if (input.action === "publish") {

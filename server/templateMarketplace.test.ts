@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { publishedVersionAfterAction, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -19,6 +19,13 @@ describe("template marketplace access rules", () => {
   it("does not silently grant access for an unknown plan code", () => {
     expect(templatePlanAllows("UNKNOWN", "FREE")).toBe(false);
     expect(templatePlanAllows("BUSINESS", "UNKNOWN")).toBe(false);
+  });
+
+  it("keeps the last published version live while edits are staged", () => {
+    expect(publishedVersionAfterAction(1, 2, "archive")).toBe(1);
+    expect(publishedVersionAfterAction(1, 3, "restore")).toBe(1);
+    expect(publishedVersionAfterAction(1, 4, "publish")).toBe(4);
+    expect(publishedVersionAfterAction(null, 1, "publish")).toBe(1);
   });
 
   it("only allows a template assigned to the business industry", () => {
