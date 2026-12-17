@@ -299,7 +299,7 @@ function BuilderView() {
   const activeBusinessId = businessesQuery.data?.[0]?.id;
   const storefrontSettingsQuery = trpc.storefront.settings.useQuery({ businessId: activeBusinessId || 0 }, { enabled: !!activeBusinessId });
   const selectedTemplateId = storefrontSettingsQuery.data?.config.templateId || "";
-  const selectedTemplateQuery = trpc.templates.get.useQuery({ id: selectedTemplateId }, { enabled: !!selectedTemplateId });
+  const selectedTemplateQuery = trpc.templates.getPublished.useQuery({ id: selectedTemplateId }, { enabled: !!selectedTemplateId });
   const selectedTemplate = selectedTemplateQuery.data as MarketplaceTemplate | undefined;
   const [draft, setDraft] = useState<BuilderDraft>(readBuilderDraft());
   const [instruction, setInstruction] = useState("");
