@@ -165,3 +165,41 @@ SELECT "id","version",jsonb_build_object(
 )
 FROM "siteTemplates"
 ON CONFLICT ("templateId","version") DO NOTHING;
+
+-- Fail the migration if the persisted catalogue is incomplete or any active
+-- industry is missing one of the ten distinct starter compositions.
+DO $phase2_template_seed_guard$
+DECLARE
+  active_industries integer;
+  template_records integer;
+  underseeded_industries integer;
+BEGIN
+  SELECT COUNT(*) INTO active_industries
+  FROM "industryDirectory" WHERE "active" = true;
+
+  SELECT COUNT(*) INTO template_records
+  FROM "siteTemplates" t
+  INNER JOIN "industryDirectory" i ON i."slug" = t."industrySlug"
+  WHERE i."active" = true;
+
+  SELECT COUNT(*) INTO underseeded_industries
+  FROM (
+    SELECT i."slug"
+    FROM "industryDirectory" i
+    LEFT JOIN "siteTemplates" t ON t."industrySlug" = i."slug"
+    WHERE i."active" = true
+    GROUP BY i."slug"
+    HAVING COUNT(DISTINCT t."designKey") < 10
+  ) incomplete;
+
+  IF active_industries < 100 THEN
+    RAISE EXCEPTION 'Phase 2 requires at least 100 active industries; found %', active_industries;
+  END IF;
+  IF template_records < active_industries * 10 THEN
+    RAISE EXCEPTION 'Phase 2 requires at least % template records; found %', active_industries * 10, template_records;
+  END IF;
+  IF underseeded_industries > 0 THEN
+    RAISE EXCEPTION 'Phase 2 has % active industries with fewer than 10 distinct template compositions', underseeded_industries;
+  END IF;
+END
+$phase2_template_seed_guard$;
