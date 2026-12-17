@@ -435,7 +435,7 @@ function Onboarding() {
   const draftQuery = trpc.onboarding.getDraft.useQuery();
   const saveDraft = trpc.onboarding.saveDraft.useMutation();
   const createWorkspace = trpc.onboarding.submit.useMutation({
-    onSuccess: () => { void trpcUtils.onboarding.clearDraft.mutate(); setLocation("/merchant"); },
+    onSuccess: () => { void trpcUtils.onboarding.clearDraft.mutate(); setSubmitted(true); },
     onError: error => setError(error.message),
   });
   const trpcUtils = trpc.useUtils();
@@ -451,6 +451,7 @@ function Onboarding() {
   const [businessType, setBusinessType] = useState(industry.subcategories[0]);
   const [error, setError] = useState("");
   const [restored, setRestored] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     const draft = draftQuery.data;
@@ -501,6 +502,8 @@ function Onboarding() {
       setupMode,
     });
   };
+
+  if (submitted) return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Workspace created</span></header><main className="onboarding-main"><div className="onboarding-success"><div className="success-mark"><Check size={26} /></div><span className="eyebrow">BUSINESS PROFILE HAS BEEN SAVED</span><h1>Your workspace<br /><em>is ready.</em></h1><p>{businessName} has been created as a {businessType} business. You can now manage your store and continue setting it up.</p><Button variant="coral" onClick={() => setLocation("/merchant")}>Open my workspace <ArrowUpRight size={16} /></Button></div></main></div>;
 
   return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header><main className="onboarding-main"><div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Set up your<br /><em>business workspace.</em></h1><p>Tell us a little about your business. You can add the rest as you go.</p></div><div className="path-grid"><button className={`path-card ${setupMode === "self_service" ? "selected" : ""}`} onClick={() => setSetupMode("self_service")}><div className="path-card-icon"><WandSparkles size={21} /></div><div className="path-card-top"><span>01 / SELF-SERVICE</span>{setupMode === "self_service" && <Check size={17} />}</div><h3>Build it yourself</h3><p>Choose a template, add your products and publish a store you’re proud of.</p><span className="path-time"><Clock3 size={14} /> Go live today</span></button><button className={`path-card ${setupMode === "assisted" ? "selected" : ""}`} onClick={() => setSetupMode("assisted")}><div className="path-card-icon assisted"><Headphones size={21} /></div><div className="path-card-top"><span>02 / ASSISTED SETUP</span>{setupMode === "assisted" && <Check size={17} />}</div><h3>Build it with us</h3><p>Our team configures your store, uploads your catalogue and prepares your launch.</p><span className="path-time"><WalletCards size={14} /> From ₦75,000</span></button></div><div className="onboarding-form"><div className="form-line"><label>What should we call your business?<input value={businessName} onChange={event => setBusinessName(event.target.value)} onBlur={persistDraft} placeholder="e.g. SoleMate" /></label><IndustryPicker onChange={(nextIndustry, nextType) => { setIndustry(nextIndustry); setBusinessType(nextType); }} /></div><label>Your business email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} onBlur={persistDraft} placeholder="you@yourbusiness.ng" /></label><label>Business phone number<input value={phone} onChange={event => setPhone(event.target.value)} onBlur={persistDraft} placeholder="+234..." /></label><label>Business street address<input value={address} onChange={event => setAddress(event.target.value)} onBlur={persistDraft} placeholder="Street address" /></label><div className="form-line"><label>City<input value={city} onChange={event => setCity(event.target.value)} onBlur={persistDraft} placeholder="e.g. Ikeja" /></label><label>State<input value={state} onChange={event => setState(event.target.value)} onBlur={persistDraft} placeholder="e.g. Lagos" /></label></div><label>Tell customers about your business (optional)<textarea value={description} onChange={event => setDescription(event.target.value)} onBlur={persistDraft} rows={3} maxLength={2000} placeholder="What do you sell or provide?" /></label>{error && <div className="form-error"><CircleHelp size={14} /> {error}</div>}{createWorkspace.isPending && <div className="form-hint">Creating your workspace…</div>}<div className="form-actions"><button className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button><Button variant="coral" onClick={submit} disabled={createWorkspace.isPending}>{setupMode === "assisted" ? "Request assisted setup" : "Create my workspace"} <ArrowUpRight size={16} /></Button></div></div></main></div>;
 }
