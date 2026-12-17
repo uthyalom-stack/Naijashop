@@ -1298,6 +1298,35 @@ function MediaView({ businessId }: { businessId?: number }) {
     },
     onError: cause => { setError(cause.message); setReplaceAssetId(null); },
   });
+  const uploadPrivate = trpc.media.uploadPrivateDocument.useMutation({
+    onSuccess: async () => { setError(""); if (businessId) await utils.media.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const downloadPrivate = async (assetId: number) => {
+    if (!businessId) return;
+    try {
+      const result = await utils.media.getPrivateDocumentUrl.fetch({ businessId, assetId });
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The private document could not be opened.");
+    }
+  };
+  const chooseDocument = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !businessId) return;
+    if (file.type !== "application/pdf" || file.size > 10 * 1024 * 1024) {
+      setError("Choose a PDF document smaller than 10 MB.");
+      event.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => uploadPrivate.mutate({
+      businessId, fileName: file.name, contentType: "application/pdf", dataBase64: String(reader.result),
+    });
+    reader.onerror = () => setError("The selected document could not be read.");
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  };
   const chooseFile = async (event: React.ChangeEvent<HTMLInputElement>, assetId?: number) => {
     const file = event.target.files?.[0];
     if (!file || !businessId) return;
@@ -1334,13 +1363,15 @@ function MediaView({ businessId }: { businessId?: number }) {
       <label>Asset purpose<select value={purpose} onChange={event => setPurpose(event.target.value as "logo" | "hero" | "website" | "document")}><option value="logo">Business logo</option><option value="hero">Hero / banner</option><option value="website">Website image</option><option value="document">Other business image</option></select></label>
       <label>Choose image<input type="file" accept="image/*" onChange={event => void chooseFile(event)} disabled={upload.isPending} /></label>
       <p className="form-hint">Images are resized to a maximum 2,000 px edge and compressed to WebP before upload. 5 MB maximum after compression.</p>
+      <label>Private business document (PDF)<input type="file" accept="application/pdf,.pdf" onChange={chooseDocument} disabled={uploadPrivate.isPending} /></label>
+      <p className="form-hint">Documents are stored in the private R2 bucket. Only authorized members of this business can request a five-minute download link.</p>
       <div className="media-usage"><div><strong>Storage used</strong><span>{(usage / 1048576).toFixed(1)} MB of {(quota / 1048576).toFixed(0)} MB</span></div><div className="media-usage-track"><i style={{ width: `${Math.min(100, usage / quota * 100)}%` }} /></div></div>
-      {upload.isPending && <p className="form-hint">Optimizing and uploading image…</p>}
+      {upload.isPending && <p className="form-hint">Optimizing and uploading image…</p>}{uploadPrivate.isPending && <p className="form-hint">Uploading private document…</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
     <div className="panel settings-card">
       <div className="panel-heading"><div><small className="eyebrow">SAVED ASSETS</small><h3>Media library</h3></div><Pill>{query.data?.assets.length ?? 0} files</Pill></div>
-      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.assets.length ? <div className="media-library-grid">{query.data.assets.map(asset => <div className="media-library-item" key={asset.id}><img src={asset.url} alt={asset.fileName} /><div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions"><button type="button" onClick={() => { void navigator.clipboard.writeText(asset.url); }}>Copy URL</button><label className="media-replace">Replace<input type="file" accept="image/*" onChange={event => void chooseFile(event, asset.id)} /></label><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button><button type="button" onClick={() => { if (window.confirm("Permanently delete this stored image?")) removeAsset.mutate({ businessId, assetId: asset.id }); }}>Delete</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
+      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.assets.length ? <div className="media-library-grid">{query.data.assets.map(asset => <div className="media-library-item" key={asset.id}>{asset.isPrivate ? <div className="media-private-placeholder"><FileText size={32} /><span>PRIVATE PDF</span></div> : <img src={asset.url} alt={asset.fileName} />}<div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions">{asset.isPrivate ? <button type="button" onClick={() => void downloadPrivate(asset.id)}>Download securely</button> : <button type="button" onClick={() => { void navigator.clipboard.writeText(asset.url); }}>Copy URL</button>}<label className="media-replace">Replace<input type="file" accept="image/*" onChange={event => void chooseFile(event, asset.id)} /></label><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button><button type="button" onClick={() => { if (window.confirm("Permanently delete this stored image?")) removeAsset.mutate({ businessId, assetId: asset.id }); }}>Delete</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
     </div>
   </div>;
 }
