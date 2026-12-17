@@ -80,7 +80,7 @@ try {
   await page.getByRole("button", { name: /Log in/ }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
   await page.goto("http://127.0.0.1:3000/onboarding");
-  await page.getByLabel("What should we call your business?").waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input => input.value === "Phase One Demo Store"), null, { timeout: 15000 });
   assert.equal(await page.getByLabel("What should we call your business?").inputValue(), "Phase One Demo Store", "Server-backed onboarding draft did not restore on a fresh device");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
