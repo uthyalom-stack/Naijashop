@@ -302,7 +302,7 @@ try {
   await page.getByLabel("Industry").selectOption(originalIndustry === "footwear" ? "fashion" : "footwear");
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
-  await page.locator(".ns-admin-version-history > div").nth(1).getByRole("button", { name: "Restore" }).click();
+  await page.locator(".ns-admin-version-history > div").nth(2).getByRole("button", { name: "Restore" }).click();
   await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
   assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
   await page.getByRole("button", { name: /Preview changes/ }).click();
@@ -310,6 +310,9 @@ try {
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
+  const copyRow = page.locator(".ns-admin-template-list").getByText("Phase Two Admin QA Template Copy", { exact: true });
+  await copyRow.waitFor({ timeout: 10000 });
+  await copyRow.click();
   await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByText("Template archived.").waitFor({ timeout: 10000 });
