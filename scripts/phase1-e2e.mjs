@@ -29,6 +29,7 @@ const app = spawn(process.execPath, ["dist/index.js"], {
     RESEND_API_KEY: "e2e-resend-key",
     RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
     RESEND_API_URL: "http://127.0.0.1:4010/emails",
+    SUPER_ADMIN_EMAIL: "admin@test.invalid",
   },
   stdio: "inherit",
 });
@@ -206,7 +207,38 @@ try {
   await page.getByPlaceholder("Search industries, designs, business types or features").fill("Fashion");
   await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
 
-  console.log("Browser E2E passed: registration, onboarding, MFA, team invitations, email change, password reset, 1,060-template marketplace discovery and 390 × 844 preview.");
+  await page.goto("http://127.0.0.1:3000/register");
+  await page.getByLabel("Your name").fill("Phase Two Platform Admin");
+  await page.getByLabel("Email address").fill("admin@test.invalid");
+  await page.getByLabel("Password").fill("NaijaShop-Admin-Strong-Password-2026");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  await page.getByText(/account has been created/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const adminVerifyUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/verify-email\?token=[a-f0-9]{64}/)?.[0];
+  assert.ok(adminVerifyUrl, "Platform admin verification email was not captured");
+  await page.goto(adminVerifyUrl);
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("admin@test.invalid");
+  await page.getByLabel("Password").fill("NaijaShop-Admin-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.goto("http://127.0.0.1:3000/admin");
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
+  await page.getByText("Manage the design library.").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /Create template/ }).click();
+  await page.getByLabel("Template name").fill("Phase Two Admin QA Template");
+  await page.getByRole("button", { name: /Save new version/ }).click();
+  await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByText("Template archived.").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Restore", exact: true }).first().click();
+  await page.getByText("Template draft.").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByText("Template published.").waitFor({ timeout: 10000 });
+
+  console.log("Browser E2E passed: Phase 1 account/workspace flows, team invitations, 1,060-template discovery, 390 × 844 previews and template admin create/edit/duplicate/archive/restore/publish.");
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");
