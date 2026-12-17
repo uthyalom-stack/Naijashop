@@ -53,7 +53,8 @@ const templateFields = {
   previewImage: z.string().trim().max(2048).refine(value => value.startsWith("/") || value.startsWith("https://") || value.startsWith("http://"), "Use a valid image URL or local asset path.").nullable(),
   sortOrder: z.number().int().min(0).max(10000),
 };
-const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
+export const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
+  industrySlug: template.industrySlug,
   name: template.name, description: template.description, style: template.style, layout: template.layout,
   designKey: template.designKey, designConfig: template.designConfig, supportedFeatures: template.supportedFeatures,
   access: template.access, minPlan: template.minPlan, featured: template.featured,
