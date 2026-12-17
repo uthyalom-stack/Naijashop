@@ -1647,10 +1647,17 @@ function AccountView() {
   </div>;
 }
 
-function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; contactEmail: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; timezone: string; currency: string } }) {
+function SettingsView({ business }: { business?: {
+  id: number; name: string; slug: string; businessType: string | null; description: string | null;
+  operatingInfo: Record<string, unknown>; serviceLocations: Array<{ name: string; address: string; city?: string; state?: string; phone?: string; active: boolean }>;
+  contactEmail: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; timezone: string; currency: string;
+} }) {
   const utils = trpc.useUtils();
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("");
+  const [description, setDescription] = useState("");
+  const [operatingDetails, setOperatingDetails] = useState("");
+  const [serviceLocationsText, setServiceLocationsText] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
@@ -1662,10 +1669,15 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
   useEffect(() => {
     if (!business) return;
     setName(business.name); setBusinessType(business.businessType ?? "");
+    setDescription(business.description ?? "");
+    setOperatingDetails(typeof business.operatingInfo?.notes === "string" ? business.operatingInfo.notes : "");
+    setServiceLocationsText((business.serviceLocations ?? []).map(location => [
+      location.name, location.address, location.city ?? "", location.state ?? "", location.phone ?? "",
+    ].join(" | ")).join("\n"));
     setContactEmail(business.contactEmail ?? ""); setPhone(business.phone ?? "");
     setAddress(business.address ?? ""); setCity(business.city ?? ""); setState(business.state ?? "");
     setTimezone(business.timezone);
-  }, [business?.id, business?.name, business?.businessType, business?.contactEmail, business?.phone, business?.address, business?.city, business?.state, business?.timezone]);
+  }, [business?.id, business?.name, business?.businessType, business?.description, business?.operatingInfo, business?.serviceLocations, business?.contactEmail, business?.phone, business?.address, business?.city, business?.state, business?.timezone]);
   const update = trpc.businesses.update.useMutation({
     onSuccess: async () => {
       setNotice("Business profile saved."); setError("");
@@ -1677,7 +1689,18 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
     event.preventDefault();
     if (!business) return;
     setNotice(""); setError("");
-    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, contactEmail: contactEmail.trim() || null, phone: phone.trim() || null, address: address.trim() || null, city: city.trim() || null, state: state.trim() || null, timezone: timezone.trim(), currency: "NGN" });
+    const serviceLocations = serviceLocationsText.split("\n").map(line => line.trim()).filter(Boolean).map((line, index) => {
+      const [locationName, locationAddress, locationCity, locationState, locationPhone] = line.split("|").map(value => value.trim());
+      if (!locationName || !locationAddress) throw new Error(`Service location line ${index + 1} needs a name and address separated by |.`);
+      return { name: locationName, address: locationAddress, ...(locationCity ? { city: locationCity } : {}), ...(locationState ? { state: locationState } : {}), ...(locationPhone ? { phone: locationPhone } : {}), active: true };
+    });
+    update.mutate({
+      businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined,
+      description: description.trim() || null, operatingInfo: { notes: operatingDetails.trim() },
+      serviceLocations, contactEmail: contactEmail.trim() || null, phone: phone.trim() || null,
+      address: address.trim() || null, city: city.trim() || null, state: state.trim() || null,
+      timezone: timezone.trim(), currency: "NGN",
+    });
   };
   if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
   return <div className="subview">
@@ -1687,6 +1710,10 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
         <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
         <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
         <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
+        <label>Business description<textarea maxLength={2000} rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="What does your business offer? Who do you serve?" /></label>
+        <label>Operating information<textarea maxLength={2000} rows={4} value={operatingDetails} onChange={event => setOperatingDetails(event.target.value)} placeholder="Opening hours, appointment rules, delivery days or service notes." /></label>
+        <label>Additional service locations<textarea maxLength={4000} rows={4} value={serviceLocationsText} onChange={event => setServiceLocationsText(event.target.value)} placeholder={"One location per line: Location name | street address | city | state | phone"} /></label>
+        <p className="form-hint">Add one location per line using: name | address | city | state | phone. Leave blank if you operate from one address.</p>
         <label>Business contact email<input type="email" maxLength={320} value={contactEmail} onChange={event => setContactEmail(event.target.value)} placeholder="hello@yourbusiness.ng" /></label>
         <label>Business phone<input type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+234…" /></label>
         <label>Street address<input maxLength={255} value={address} onChange={event => setAddress(event.target.value)} placeholder="Street and number" /></label>
