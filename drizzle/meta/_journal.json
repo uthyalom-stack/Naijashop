@@ -197,6 +197,13 @@
       "when": 1797372000000,
       "tag": "0027_phase1_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797373000000,
+      "tag": "0028_industry_directory",
+      "breakpoints": true
     }
   ]
 }
