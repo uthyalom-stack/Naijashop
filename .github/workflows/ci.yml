@@ -40,6 +40,14 @@ jobs:
         run: pnpm db:migrate
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
+      - name: Create a database at the previous release schema
+        run: createdb -h 127.0.0.1 -U postgres naijashop_upgrade_test
+        env:
+          PGPASSWORD: postgres
+      - name: Verify upgrade from the previous release schema
+        run: node scripts/verify-migration-upgrade.mjs
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_upgrade_test
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
