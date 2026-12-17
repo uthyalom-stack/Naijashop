@@ -258,6 +258,7 @@ try {
   await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
   await page.locator(".ns-market-controls select").first().selectOption("all");
   await page.getByRole("button", { name: /Favourites/ }).click();
+  await page.locator(".ns-template-card").nth(1).waitFor({ timeout: 10000 });
   assert.equal(await page.locator(".ns-template-card").count(), 2, "Favourites did not return saved templates from multiple industries");
 
   await page.goto("http://127.0.0.1:3000/register");
