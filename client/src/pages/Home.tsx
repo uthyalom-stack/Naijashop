@@ -1720,9 +1720,16 @@ function SettingsView({ business }: { business?: {
     event.preventDefault();
     if (!business) return;
     setNotice(""); setError("");
-    const serviceLocations = serviceLocationsText.split("\n").map(line => line.trim()).filter(Boolean).map((line, index) => {
+    const locationLines = serviceLocationsText.split("\n").map(line => line.trim()).filter(Boolean);
+    if (locationLines.some(line => {
+      const [locationName, locationAddress] = line.split("|").map(value => value.trim());
+      return !locationName || !locationAddress;
+    })) {
+      setError("Each service location needs a name and address separated by |.");
+      return;
+    }
+    const serviceLocations = locationLines.map(line => {
       const [locationName, locationAddress, locationCity, locationState, locationPhone] = line.split("|").map(value => value.trim());
-      if (!locationName || !locationAddress) throw new Error(`Service location line ${index + 1} needs a name and address separated by |.`);
       return { name: locationName, address: locationAddress, ...(locationCity ? { city: locationCity } : {}), ...(locationState ? { state: locationState } : {}), ...(locationPhone ? { phone: locationPhone } : {}), active: true };
     });
     update.mutate({
