@@ -158,7 +158,7 @@ ON CONFLICT ("id") DO NOTHING;
 
 INSERT INTO "siteTemplateVersions" ("templateId","version","snapshot")
 SELECT "id","version",jsonb_build_object(
-  'name',"name",'description',"description",'style',"style",'layout',"layout",
+  'industrySlug',"industrySlug",'name',"name",'description',"description",'style',"style",'layout',"layout",
   'designKey',"designKey",'designConfig',"designConfig",'supportedFeatures',"supportedFeatures",
   'access',"access",'minPlan',"minPlan",'featured',"featured",'status',"status",
   'previewImage',"previewImage",'sortOrder',"sortOrder"
