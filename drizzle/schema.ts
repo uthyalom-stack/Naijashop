@@ -23,6 +23,22 @@ export const users = pgTable("users", {
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ emailUnique: uniqueIndex("users_email_unique").on(t.email), accountStatusIdx: index("users_account_status_idx").on(t.accountStatus) }));
 
+export const industryDirectory = pgTable("industryDirectory", {
+  id: serial("id").primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull(),
+  groupName: varchar("groupName", { length: 48 }).notNull(),
+  subcategories: jsonb("subcategories").$type<string[]>().default([]).notNull(),
+  modules: jsonb("modules").$type<string[]>().default([]).notNull(),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  active: boolean("active").default(true).notNull(),
+  isSystem: boolean("isSystem").default(false).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  activeSortIdx: index("industry_directory_active_sort_idx").on(t.active, t.sortOrder, t.name),
+}));
+
 export const businesses = pgTable("businesses", {
   id: serial("id").primaryKey(),
   ownerUserId: integer("ownerUserId").notNull().references(() => users.id, { onDelete: "restrict" }),

@@ -8,6 +8,7 @@ import { shippingRouter } from "./shippingRouter";
 import { subscriptionRouter } from "./subscriptionRouter";
 import { storefrontRouter } from "./storefrontRouter";
 import { supportRouter } from "./supportRouter";
+import { industryDirectoryRouter } from "./industryRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -52,6 +53,7 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
+  industryDirectory: industryDirectoryRouter,
   businesses: businessRouter,
   team: businessTeamRouter,
   media: mediaRouter,

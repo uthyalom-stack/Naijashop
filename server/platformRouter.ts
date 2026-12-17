@@ -2,10 +2,11 @@ import { and, count, desc, eq, gte, gt, ilike, inArray, lt, lte, ne, sql } from 
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
+import { aiUsage, auditLogs, industryDirectory, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
+import { assertActiveIndustry } from "./industryRouter";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
 
@@ -80,6 +81,7 @@ export const businessRouter = router({
     city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
+    await assertActiveIndustry(db, input.industryId, input.businessType);
     const slug = `${slugify(input.name) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
@@ -812,6 +814,7 @@ export const onboardingRouter = router({
     setupMode: z.enum(["self_service", "assisted"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
+    await assertActiveIndustry(db, input.industryId, input.businessType);
     if (input.setupMode === "assisted") {
       const inserted = await db.insert(onboardingRequests).values({
         userId: ctx.user.id,
