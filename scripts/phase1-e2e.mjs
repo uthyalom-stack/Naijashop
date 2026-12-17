@@ -208,6 +208,38 @@ try {
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
 
+  // Exercise all ten actual template compositions at the required device sizes.
+  const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
+  for (let index = 0; index < expectedCompositions.length; index++) {
+    await page.locator(".ns-template-card").nth(index).getByRole("button", { name: /Preview design/ }).click();
+    const renderedSite = page.locator(".ns-preview-site");
+    await renderedSite.waitFor({ timeout: 10000 });
+    const compositionClass = await renderedSite.getAttribute("class");
+    assert.ok(compositionClass?.split(/\\s+/).includes(`composition-${expectedCompositions[index]}`), `Template ${index + 1} did not render the ${expectedCompositions[index]} composition`);
+
+    await page.getByRole("button", { name: "Desktop preview" }).click();
+    assert.ok(await renderedSite.boundingBox(), "Desktop preview did not render");
+    await page.getByRole("button", { name: "768 by 1024 tablet preview" }).click();
+    const tabletBox = await renderedSite.boundingBox();
+    assert.ok(tabletBox && Math.abs(tabletBox.width - 768) <= 1, "Tablet preview is not 768px wide");
+    await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
+    const mobileBox = await renderedSite.boundingBox();
+    assert.ok(mobileBox && Math.abs(mobileBox.width - 390) <= 1, "Mobile preview is not exactly 390px wide");
+
+    await page.locator(".ns-site-hero-copy .ns-preview-action").click();
+    await page.getByText("PREVIEW INTERACTION").waitFor({ timeout: 5000 });
+    await page.locator(".ns-panel-close").click();
+    await page.getByRole("button", { name: "Toggle website navigation" }).click();
+    await page.locator(".ns-site-nav nav.nav-open").waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: "Close preview" }).click();
+  }
+
+  for (const industryId of ["restaurant", "beauty", "real-estate", "footwear"]) {
+    await page.locator(".ns-market-controls select").first().selectOption(industryId);
+    await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator(".ns-template-card").count(), 10, `Industry ${industryId} does not expose ten templates`);
+  }
+
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase Two Platform Admin");
   await page.getByLabel("Email address").fill("admin@test.invalid");
@@ -231,6 +263,13 @@ try {
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
   await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
+  const originalIndustry = await page.getByLabel("Industry").inputValue();
+  await page.getByLabel("Industry").selectOption(originalIndustry === "footwear" ? "fashion" : "footwear");
+  await page.getByRole("button", { name: /Save new version/ }).click();
+  await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-admin-version-history > div").nth(2).getByRole("button", { name: "Restore" }).click();
+  await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
+  assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
   await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
@@ -244,7 +283,29 @@ try {
   await page.getByText("Template published.").waitFor({ timeout: 10000 });
   await page.locator(".ns-template-status.status-published").waitFor({ timeout: 10000 });
 
-  console.log("Browser E2E passed: Phase 1 account/workspace flows, team invitations, 1,060-template discovery, 390 × 844 previews and template admin create/edit/duplicate/archive/restore/publish.");
+  // Verify a real merchant can apply an industry-matched template to their workspace.
+  const merchantPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await merchantPage.goto("http://127.0.0.1:3000/login");
+  await merchantPage.getByLabel("Email address").fill("phase-one-new-email@example.test");
+  await merchantPage.getByLabel("Password").fill("NaijaShop-E2E-Updated-Password-2026");
+  await merchantPage.getByRole("button", { name: /Log in/ }).click();
+  await merchantPage.getByLabel("Authenticator or recovery code").fill(totp());
+  await merchantPage.getByRole("button", { name: /Verify and log in/ }).click();
+  await merchantPage.waitForURL("**/merchant", { timeout: 15000 });
+  await merchantPage.goto("http://127.0.0.1:3000/templates");
+  await merchantPage.locator(".ns-market-controls select").first().selectOption("footwear");
+  await merchantPage.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+  const chosenTemplateName = (await merchantPage.locator(".ns-template-card h3").first().textContent())?.trim();
+  await merchantPage.locator(".ns-template-card").first().getByRole("button", { name: /Use template/ }).click();
+  await merchantPage.waitForURL("**/merchant", { timeout: 15000 });
+  await merchantPage.getByRole("button", { name: "Storefront", exact: true }).click();
+  await merchantPage.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  await merchantPage.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
+  assert.ok(await merchantPage.locator(".ns-preview-site").count(), "Selected template was not applied to the merchant storefront studio");
+  await merchantPage.close();
+
+  console.log("Browser E2E passed: Phase 1 account/workspace flows, all ten template compositions at desktop/tablet/390px mobile, interactive previews, four industry libraries, template version/industry restoration, admin lifecycle and merchant template selection.");
+
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");
