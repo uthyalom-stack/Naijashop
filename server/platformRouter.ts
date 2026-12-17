@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, gt, ilike, inArray, lt, lte, ne, sql } from 
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, industryDirectory, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";

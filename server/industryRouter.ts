@@ -12,7 +12,7 @@ function toIndustry(row: typeof industryDirectory.$inferSelect) {
   return { id: row.slug, name: row.name, group: row.groupName, subcategories: row.subcategories, modules: row.modules, sortOrder: row.sortOrder, active: row.active, isSystem: row.isSystem };
 }
 
-export async function assertActiveIndustry(db: any, industryId: string, businessType?: string | null) {
+export async function assertActiveIndustry(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, industryId: string, businessType?: string | null) {
   const [industry] = await db.select().from(industryDirectory).where(and(eq(industryDirectory.slug, industryId), eq(industryDirectory.active, true))).limit(1);
   if (!industry) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active business category from the industry directory." });
   if (businessType && industry.subcategories.length && !industry.subcategories.includes(businessType)) {
