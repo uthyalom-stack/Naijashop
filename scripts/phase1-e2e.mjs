@@ -241,7 +241,7 @@ try {
       await page.getByText(/Your bag/).waitFor({ timeout: 5000 });
       await page.getByRole("button", { name: /Continue to sample checkout/ }).click();
       await page.getByText("Request received").waitFor({ timeout: 5000 });
-    } else if (expectedCompositions[index] === "booking") {
+    } else if (["booking", "local", "trade", "listing"].includes(expectedCompositions[index])) {
       await page.locator(".ns-preview-panel input[placeholder='Your name']").fill("Phase Two Booking Tester");
       await page.locator(".ns-preview-panel input[placeholder='Email address']").fill("booking-preview@example.test");
       await page.getByRole("button", { name: /Send sample request/ }).click();
