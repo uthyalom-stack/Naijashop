@@ -2024,7 +2024,7 @@ function Onboarding() {
 function AdminDashboard() {
   const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
-  const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Setup requests", FileText], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", ReceiptText]] as const;
+  const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Accounts", Users], ["Setup requests", FileText], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", ReceiptText]] as const;
   if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
   if (!auth.data) return <AuthPage initialMode="login" />;
   if (auth.data.role !== "admin") return <div className="auth-loading"><div><h2>Admin access required</h2><p>This account does not have platform administrator permissions.</p><button className="auth-submit" onClick={() => window.location.assign("/")}>Return to NaijaShop</button></div></div>;
@@ -2035,7 +2035,7 @@ function AdminDashboard() {
     </aside>
     <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
-        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : active === "Support" ? <AdminSupport /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
+        {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Accounts" ? <AdminAccounts /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : active === "Support" ? <AdminSupport /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
     </main>
   </div>;
@@ -2104,6 +2104,31 @@ function AdminBusinesses() {
   </div>;
 }
  
+function AdminAccounts() {
+  const query = trpc.platformAdmin.accounts.useQuery();
+  const utils = trpc.useUtils();
+  const update = trpc.platformAdmin.updateAccountStatus.useMutation({
+    onSuccess: async () => {
+      await Promise.all([utils.platformAdmin.accounts.invalidate(), utils.platformAdmin.auditLogs.invalidate()]);
+    },
+  });
+  return <div className="panel admin-record-panel">
+    <div className="panel-heading"><div><small className="eyebrow">ACCOUNT SECURITY</small><h3>Platform accounts</h3></div><Pill>{query.data?.length ?? 0} accounts</Pill></div>
+    {query.isLoading ? <div className="empty-state">Loading accounts…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(account => <div className="admin-record-row" key={account.id}>
+      <div className="tenant-avatar">{(account.name || account.email || "U").slice(0,2).toUpperCase()}</div>
+      <div><strong>{account.name || "Unnamed account"}</strong><span>{account.email || "No email"} · {account.role} · Joined {new Date(account.createdAt).toLocaleDateString("en-NG")}</span>{account.suspensionReason && <small>Reason: {account.suspensionReason}</small>}</div>
+      <Pill tone={account.accountStatus === "active" ? "green" : "coral"}>{account.accountStatus}</Pill>
+      <Button variant={account.accountStatus === "active" ? "ghost" : "secondary"} disabled={update.isPending} onClick={() => {
+        const next = account.accountStatus === "active" ? "suspended" : "active";
+        const reason = window.prompt(next === "suspended" ? "Reason for suspending this account (required):" : "Reason for reinstating this account (required):");
+        if (reason && reason.trim().length >= 3) update.mutate({ userId: account.id, status: next, reason: reason.trim() });
+      }}>{account.accountStatus === "active" ? "Suspend" : "Reinstate"}</Button>
+    </div>) : <div className="empty-state">No accounts have been registered yet.</div>}
+    {update.error && <p className="form-error" role="alert">{update.error.message}</p>}
+    <p className="admin-data-note">Suspending an account revokes its existing sessions and blocks authenticated API access. Reinstating it restores sign-in eligibility; the user must sign in again.</p>
+  </div>;
+}
+
 function AdminSupport() {
   const query = trpc.platformAdmin.supportTickets.useQuery();
   const utils = trpc.useUtils();
