@@ -2226,7 +2226,7 @@ function AdminAuditLogs() {
     <div className="panel-heading"><div><small className="eyebrow">PLATFORM ACTIVITY</small><h3>Administrative and business audit trail</h3></div><Pill>{query.data?.length ?? 0} events</Pill></div>
     {query.isLoading ? <div className="empty-state">Loading audit events…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.length ? query.data.map(item => <div className="admin-record-row" key={item.id}>
       <div className="tenant-avatar"><ReceiptText size={16} /></div>
-      <div><strong>{item.action.replaceAll(".", " ")}</strong><span>{item.businessName ?? "Platform-wide"} · {item.actorName ?? item.actorEmail ?? "System"} · {item.entityType}{item.entityId ? " #" + item.entityId : ""}</span></div>
+      <div><strong>{item.action.replaceAll(".", " ")}</strong><span>{item.businessName ?? "Platform-wide"} · {item.actorName ?? item.actorEmail ?? "System"} · {item.entityType}{item.entityId ? " #" + item.entityId : ""}</span>{item.action === "account.recovery_requested" && typeof item.metadata?.message === "string" && <p>{item.metadata.message}</p>}</div>
       <small>{new Date(item.createdAt).toLocaleString("en-NG")}</small>
     </div>) : <div className="empty-state">No audit events have been recorded yet.</div>}
   </div>;
