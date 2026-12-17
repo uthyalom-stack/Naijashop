@@ -417,7 +417,7 @@ function TeamView() {
  <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
  <label>Role<select value={role} onChange={e=>setRole(e.target.value as typeof role)}><option value="staff">Staff</option><option value="manager">Manager</option><option value="viewer">Viewer</option></select></label>
  <Button variant="coral" onClick={()=>businessId&&invite.mutate({businessId,email,role})} disabled={!businessId||!email.includes("@")||invite.isPending}>Send invitation</Button>{notice&&<p role="status">{notice}</p>}</div>
- <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">TEAM ROSTER</small><h3>People with access</h3></div><Users size={17}/></div>{members.data?.members.map(member=><div className="toggle-row" key={member.id}><span>{member.name||member.email}</span><Pill>{member.role}</Pill></div>)}{members.data?.invitations.map(item=><div className="toggle-row" key={item.id}><span>{item.invitedEmail}</span><Pill tone="blue">Pending</Pill></div>)}</div>
+ <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">TEAM ROSTER</small><h3>People with access</h3></div><Users size={17}/></div>{members.data?.members.map(member=><div className="toggle-row" key={member.id}><span><strong>{member.name||member.email}</strong><small>{member.email}</small></span><Pill>{member.role}</Pill></div>)}{members.data?.invitations.map(item=><div className="toggle-row" key={item.id}><span>{item.invitedEmail}</span><Pill tone="blue">Pending</Pill></div>)}</div>
  </div></div>;
 }
 
