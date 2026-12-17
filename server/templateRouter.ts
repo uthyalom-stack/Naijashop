@@ -24,6 +24,9 @@ export function templateAccessIsConsistent(access: "Free" | "Premium", minimumPl
 export function publishedVersionAfterAction(currentPublishedVersion: number | null, currentVersion: number, action: "publish" | "archive" | "restore") {
   return action === "publish" ? currentVersion : currentPublishedVersion;
 }
+export function nextTemplateVersion(currentVersion: number) {
+  return currentVersion + 1;
+}
 const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
 const paletteSchema = z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).length(4);
 const designConfigSchema = z.object({
@@ -340,10 +343,12 @@ export const templateRouter = createRouter({
       eq(siteTemplateVersions.templateId, input.id), eq(siteTemplateVersions.version, input.version),
     )).limit(1);
     if (!version) throw new TRPCError({ code: "NOT_FOUND", message: "Template version not found." });
+    const [current] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, input.id)).limit(1);
+    if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
     const snapshot = version.snapshot as Record<string, unknown>;
     const [updated] = await db.update(siteTemplates).set({
       ...(snapshot as Partial<typeof siteTemplates.$inferInsert>),
-      version: input.version + 1, status: "draft", publishedAt: null, updatedAt: new Date(),
+      version: nextTemplateVersion(current.version), status: "draft", publishedAt: null, updatedAt: new Date(),
     }).where(eq(siteTemplates.id, input.id)).returning();
     await db.insert(siteTemplateVersions).values({
       templateId: input.id, version: updated.version, snapshot: snapshotOf(updated), createdByUserId: ctx.user.id,
