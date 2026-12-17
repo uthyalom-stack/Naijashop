@@ -347,12 +347,15 @@ try {
   await merchantPage.locator(".ns-preview-site").waitFor({ timeout: 15000 });
   await merchantPage.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
   assert.ok(await merchantPage.locator(".ns-preview-site").count(), "Selected template was not applied to the merchant storefront studio");
+  const selectedSiteClass = await merchantPage.locator(".ns-preview-site").getAttribute("class");
   await merchantPage.getByRole("button", { name: /^Publish$/ }).click();
   await merchantPage.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
   const storefrontPath = await merchantPage.locator(".preview-open").getAttribute("href");
   assert.ok(storefrontPath?.startsWith("/store/"), "Published storefront link did not use the merchant business slug");
   await merchantPage.goto(`http://127.0.0.1:3000${storefrontPath}`);
   await merchantPage.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  const publishedSiteClass = await merchantPage.locator(".ns-preview-site").getAttribute("class");
+  assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
   await merchantPage.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
   await merchantPage.close();
 
