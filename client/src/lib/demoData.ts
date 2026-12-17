@@ -79,6 +79,14 @@ export function saveOrders(orders: DemoOrder[]) {
   window.dispatchEvent(new Event("naijashop-state"));
 }
 
+export function readProducts(): Product[] {
+  return readStored<Product[]>("naijashop-products", demoProducts);
+}
+
+export function saveProducts(products: Product[]) {
+  writeStored("naijashop-products", products);
+}
+
 export function addDemoOrder(customer = "New storefront customer", product = demoProducts[0]) {
   const order: DemoOrder = {
     id: `NS-${1050 + readOrders().length}`,
@@ -117,7 +125,7 @@ export type Industry = {
   modules: string[];
 };
 
-export const industries: Industry[] = [
+const coreIndustries: Industry[] = [
   { id: "fashion", name: "Fashion and clothing", group: "Commerce", subcategories: ["Ready-to-wear", "Traditional fashion", "Streetwear", "Designer collections"], modules: ["Collections", "Lookbook", "Product variants"] },
   { id: "footwear", name: "Footwear and shoe stores", group: "Commerce", subcategories: ["Sneakers", "Luxury shoes", "Sandals", "Custom footwear"], modules: ["Size guide", "Product variants", "Inventory"] },
   { id: "beauty", name: "Beauty and skincare", group: "Commerce", subcategories: ["Skincare", "Cosmetics", "Beauty retail", "Wellness products"], modules: ["Product routines", "Inventory", "Subscriptions"] },
@@ -155,6 +163,126 @@ export const industries: Industry[] = [
   { id: "other", name: "Other business", group: "Creative & professional", subcategories: ["Other business type", "Mixed business", "New category"], modules: ["Products", "Services", "Enquiries"] },
 ];
 
+const additionalIndustryNames: Array<[string, Industry["group"], string[], string[]]> = [
+  ["womens-fashion", "Commerce", ["Modest wear", "Bridal", "Occasionwear"], ["Collections", "Variants", "Lookbook"]],
+  ["mens-fashion", "Commerce", ["Menswear", "Suits", "Casualwear"], ["Collections", "Sizing", "Inventory"]],
+  ["childrens-fashion", "Commerce", ["Kidswear", "Babywear", "Schoolwear"], ["Collections", "Sizing", "Inventory"]],
+  ["modest-fashion", "Commerce", ["Hijabs", "Abayas", "Modest essentials"], ["Collections", "Variants", "Delivery"]],
+  ["vintage-fashion", "Commerce", ["Vintage clothing", "Thrift", "Archive pieces"], ["Collections", "Condition notes", "Orders"]],
+  ["sportswear", "Commerce", ["Activewear", "Teamwear", "Outdoor gear"], ["Collections", "Size guide", "Inventory"]],
+  ["lingerie", "Commerce", ["Lingerie", "Sleepwear", "Intimates"], ["Collections", "Sizing", "Discreet delivery"]],
+  ["mens-grooming", "Services", ["Barber", "Beard care", "Grooming lounge"], ["Appointments", "Staff availability", "Service menu"]],
+  ["nail-studios", "Services", ["Nail bar", "Nail art", "Manicure"], ["Appointments", "Staff availability", "Service menu"]],
+  ["spa-wellness", "Services", ["Day spa", "Massage", "Wellness retreat"], ["Appointments", "Packages", "Staff availability"]],
+  ["lash-brow", "Services", ["Lashes", "Brows", "Beauty treatments"], ["Appointments", "Service menu", "Client notes"]],
+  ["natural-hair", "Services", ["Locs", "Braids", "Natural hair"], ["Appointments", "Service menu", "Staff availability"]],
+  ["perfumery", "Commerce", ["Fragrance", "Perfume oils", "Home scent"], ["Collections", "Product routines", "Inventory"]],
+  ["mens-accessories", "Commerce", ["Belts", "Wallets", "Mens accessories"], ["Collections", "Variants", "Inventory"]],
+  ["watches", "Commerce", ["Luxury watches", "Smart watches", "Watch repair"], ["Collections", "Warranty records", "Enquiries"]],
+  ["opticians", "Services", ["Eyewear", "Eye tests", "Prescription frames"], ["Appointments", "Product variants", "Client records"]],
+  ["organic-food", "Food & hospitality", ["Organic produce", "Health foods", "Pantry"], ["Inventory", "Delivery zones", "Repeat orders"]],
+  ["meal-prep", "Food & hospitality", ["Weekly meals", "Corporate meals", "Diet plans"], ["Menus", "Subscriptions", "Delivery zones"]],
+  ["food-trucks", "Food & hospitality", ["Street food", "Pop-ups", "Mobile kitchen"], ["Menu", "Location updates", "Pickup orders"]],
+  ["coffee-shops", "Food & hospitality", ["Coffee", "Cafe", "Specialty drinks"], ["Menu", "Pickup and delivery", "Loyalty"]],
+  ["bars-lounges", "Food & hospitality", ["Cocktail bar", "Lounge", "Nightlife"], ["Menu", "Reservations", "Events"]],
+  ["ice-cream", "Food & hospitality", ["Gelato", "Ice cream", "Desserts"], ["Menu", "Pickup windows", "Delivery"]],
+  ["butchers", "Food & hospitality", ["Butcher shop", "Meat boxes", "Protein delivery"], ["Inventory", "Subscriptions", "Delivery"]],
+  ["seafood", "Food & hospitality", ["Fresh seafood", "Frozen foods", "Wholesale seafood"], ["Inventory", "Delivery zones", "Wholesale orders"]],
+  ["wineries-drinks", "Food & hospitality", ["Wine", "Non-alcoholic drinks", "Beverage gifts"], ["Collections", "Age gate", "Delivery"]],
+  ["guesthouses", "Food & hospitality", ["Guest house", "Short stay", "Serviced rooms"], ["Rooms", "Availability", "Reservations"]],
+  ["shortlet-apartments", "Property & mobility", ["Shortlets", "Serviced apartments", "Holiday lets"], ["Listings", "Availability", "Reservations"]],
+  ["commercial-property", "Property & mobility", ["Offices", "Retail spaces", "Warehouses"], ["Listings", "Viewings", "Enquiries"]],
+  ["land-sales", "Property & mobility", ["Land", "Plots", "Estate schemes"], ["Listings", "Site visits", "Enquiries"]],
+  ["property-valuation", "Property & mobility", ["Valuation", "Surveying", "Advisory"], ["Enquiries", "Appointments", "Reports"]],
+  ["facility-management", "Services", ["Facilities", "Building operations", "Maintenance"], ["Work orders", "Staff schedules", "Clients"]],
+  ["quantity-surveyors", "Creative & professional", ["Cost planning", "Bills of quantities", "Tendering"], ["Projects", "Quotes", "Documents"]],
+  ["architects", "Creative & professional", ["Architecture", "Masterplanning", "Design studio"], ["Projects", "Portfolios", "Enquiries"]],
+  ["engineers", "Creative & professional", ["Civil", "Mechanical", "Electrical"], ["Projects", "Services", "Quotes"]],
+  ["solar-energy", "Commerce", ["Solar systems", "Inverters", "Installations"], ["Products", "Quotes", "Installations"]],
+  ["security-services", "Services", ["Guarding", "CCTV", "Security consulting"], ["Services", "Quotes", "Enquiries"]],
+  ["water-treatment", "Commerce", ["Water systems", "Boreholes", "Filtration"], ["Products", "Installations", "Quotes"]],
+  ["internet-providers", "Services", ["Broadband", "Enterprise internet", "Hotspots"], ["Plans", "Coverage map", "Support"]],
+  ["software-companies", "Creative & professional", ["SaaS", "Apps", "Enterprise software"], ["Products", "Pricing", "Demos"]],
+  ["cybersecurity", "Creative & professional", ["Security audits", "Managed security", "Training"], ["Services", "Reports", "Enquiries"]],
+  ["it-support", "Services", ["IT support", "Managed services", "Repairs"], ["Tickets", "Service plans", "Appointments"]],
+  ["web-development", "Creative & professional", ["Websites", "Web apps", "Engineering"], ["Projects", "Services", "Quotes"]],
+  ["social-media-agencies", "Creative & professional", ["Social strategy", "Content", "Influencer campaigns"], ["Services", "Portfolios", "Enquiries"]],
+  ["branding-agencies", "Creative & professional", ["Brand identity", "Strategy", "Campaigns"], ["Projects", "Portfolios", "Quotes"]],
+  ["marketing-agencies", "Creative & professional", ["Marketing", "Performance", "Communications"], ["Services", "Case studies", "Enquiries"]],
+  ["public-relations", "Creative & professional", ["PR", "Media relations", "Corporate comms"], ["Services", "Case studies", "Enquiries"]],
+  ["video-production", "Creative & professional", ["Film", "Commercials", "Post production"], ["Portfolio", "Packages", "Enquiries"]],
+  ["music-studios", "Creative & professional", ["Recording", "Mixing", "Rehearsals"], ["Bookings", "Packages", "Availability"]],
+  ["artists-galleries", "Creative & professional", ["Art gallery", "Artists", "Exhibitions"], ["Collections", "Exhibitions", "Enquiries"]],
+  ["crafts-makers", "Commerce", ["Handmade goods", "Crafts", "Artisan gifts"], ["Collections", "Custom orders", "Inventory"]],
+  ["ceramics", "Commerce", ["Pottery", "Ceramics", "Homeware"], ["Collections", "Drops", "Custom orders"]],
+  ["mattress-bedding", "Commerce", ["Mattresses", "Bedding", "Sleep products"], ["Products", "Size guide", "Delivery"]],
+  ["kitchen-design", "Creative & professional", ["Kitchens", "Cabinetry", "Joinery"], ["Projects", "Quotes", "Showroom"]],
+  ["building-materials", "Commerce", ["Hardware", "Cement", "Finishes"], ["Inventory", "Wholesale pricing", "Delivery"]],
+  ["plumbing-services", "Services", ["Plumbing", "Installations", "Repairs"], ["Bookings", "Service areas", "Quotes"]],
+  ["electrical-services", "Services", ["Electrical", "Wiring", "Generators"], ["Bookings", "Service areas", "Quotes"]],
+  ["painting-services", "Services", ["Decorating", "Wall finishes", "Commercial painting"], ["Projects", "Quotes", "Bookings"]],
+  ["moving-services", "Property & mobility", ["Home moving", "Office moving", "Storage"], ["Quotes", "Bookings", "Delivery tracking"]],
+  ["car-rental", "Property & mobility", ["Self-drive", "Chauffeur", "Fleet hire"], ["Vehicles", "Availability", "Reservations"]],
+  ["motorcycles", "Property & mobility", ["Motorcycles", "Scooters", "Parts"], ["Listings", "Specifications", "Enquiries"]],
+  ["car-dealers", "Property & mobility", ["Used cars", "New cars", "Luxury cars"], ["Vehicle listings", "Specifications", "Enquiries"]],
+  ["auto-detailing", "Services", ["Detailing", "Car wash", "Ceramic coating"], ["Bookings", "Packages", "Service areas"]],
+  ["driving-schools", "Services", ["Driving lessons", "Defensive driving", "Fleet training"], ["Bookings", "Instructors", "Schedules"]],
+  ["courier-services", "Property & mobility", ["Same-day delivery", "Documents", "Parcels"], ["Shipments", "Tracking", "Quotes"]],
+  ["cold-chain-logistics", "Property & mobility", ["Cold storage", "Pharma logistics", "Food logistics"], ["Shipments", "Fleet", "Tracking"]],
+  ["freight-forwarding", "Property & mobility", ["Import/export", "Air freight", "Sea freight"], ["Shipments", "Quotes", "Documents"]],
+  ["bus-transport", "Property & mobility", ["Intercity buses", "Shuttle", "Charter"], ["Routes", "Tickets", "Schedules"]],
+  ["car-hire", "Property & mobility", ["Airport transfer", "Executive cars", "Tours"], ["Vehicles", "Reservations", "Drivers"]],
+  ["tour-operators", "Services", ["Local tours", "Adventure", "Cultural tours"], ["Packages", "Bookings", "Guides"]],
+  ["visa-consultants", "Services", ["Visa support", "Relocation", "Travel documents"], ["Services", "Appointments", "Enquiries"]],
+  ["language-schools", "Services", ["Languages", "Exam prep", "Conversation classes"], ["Courses", "Schedules", "Enrolments"]],
+  ["preschools", "Services", ["Early years", "Montessori", "Daycare"], ["Programmes", "Admissions", "Schedules"]],
+  ["secondary-schools", "Services", ["Secondary school", "Boarding", "College prep"], ["Programmes", "Admissions", "Results"]],
+  ["universities", "Services", ["Undergraduate", "Postgraduate", "Research"], ["Programmes", "Admissions", "Departments"]],
+  ["vocational-training", "Services", ["Trade skills", "Apprenticeships", "Certification"], ["Courses", "Enrolments", "Schedules"]],
+  ["career-coaches", "Services", ["Career coaching", "CV review", "Interview prep"], ["Services", "Bookings", "Resources"]],
+  ["doctors", "Services", ["General practice", "Specialists", "Telemedicine"], ["Appointments", "Practitioners", "Patient enquiries"]],
+  ["dentists", "Services", ["Dental clinic", "Orthodontics", "Cosmetic dentistry"], ["Appointments", "Services", "Patient enquiries"]],
+  ["physiotherapy", "Services", ["Physio", "Rehabilitation", "Sports therapy"], ["Appointments", "Practitioners", "Programs"]],
+  ["mental-health", "Services", ["Therapy", "Counselling", "Wellbeing"], ["Appointments", "Practitioners", "Client records"]],
+  ["veterinary", "Services", ["Veterinary clinic", "Pet hospital", "Animal care"], ["Appointments", "Pet profiles", "Services"]],
+  ["medical-labs", "Services", ["Diagnostics", "Testing", "Health screening"], ["Appointments", "Services", "Results"]],
+  ["health-insurance", "Services", ["Health plans", "Corporate cover", "Claims"], ["Plans", "Enquiries", "Resources"]],
+  ["microfinance", "Creative & professional", ["Microloans", "Savings", "Agent banking"], ["Products", "Applications", "Support"]],
+  ["insurance-brokers", "Creative & professional", ["Insurance", "Risk advisory", "Claims support"], ["Services", "Quotes", "Enquiries"]],
+  ["investment-advisors", "Creative & professional", ["Investments", "Wealth planning", "Research"], ["Services", "Resources", "Appointments"]],
+  ["tax-advisors", "Creative & professional", ["Tax", "Compliance", "Advisory"], ["Services", "Appointments", "Documents"]],
+  ["law-firms", "Creative & professional", ["Corporate law", "Litigation", "Property law"], ["Services", "Practitioners", "Enquiries"]],
+  ["notaries", "Creative & professional", ["Notary", "Certification", "Legal documents"], ["Services", "Appointments", "Enquiries"]],
+  ["recruitment", "Creative & professional", ["Recruitment", "Executive search", "HR"], ["Jobs", "Candidates", "Enquiries"]],
+  ["coworking", "Property & mobility", ["Coworking", "Meeting rooms", "Virtual office"], ["Spaces", "Availability", "Bookings"]],
+  ["printing-services", "Creative & professional", ["Digital print", "Large format", "Branded materials"], ["Products", "Quotes", "Orders"]],
+  ["book-publishers", "Creative & professional", ["Books", "Publishing", "Editorial"], ["Catalogue", "Submissions", "Orders"]],
+  ["bookstores", "Commerce", ["Books", "Stationery", "Educational books"], ["Catalogue", "Inventory", "Delivery"]],
+  ["gift-baskets", "Commerce", ["Corporate gifts", "Gift boxes", "Hampers"], ["Collections", "Custom orders", "Delivery"]],
+  ["florists", "Commerce", ["Flowers", "Bouquets", "Event flowers"], ["Collections", "Delivery zones", "Orders"]],
+  ["wedding-services", "Services", ["Wedding vendors", "Planning", "Decor"], ["Packages", "Enquiries", "Bookings"]],
+  ["religious-organisations", "Services", ["Church", "Mosque", "Faith community"], ["Events", "Donations", "Community"]],
+  ["nonprofits", "Services", ["Charity", "Foundation", "Community project"], ["Programs", "Donations", "Volunteers"]],
+  ["pet-stores", "Commerce", ["Pet supplies", "Food", "Accessories"], ["Inventory", "Subscriptions", "Delivery"]],
+  ["laundry", "Services", ["Laundry", "Dry cleaning", "Pickup service"], ["Bookings", "Pickup and delivery", "Orders"]],
+  ["tailors", "Services", ["Custom tailoring", "Alterations", "Bridal wear"], ["Appointments", "Measurements", "Quotes"]],
+  ["repair-shops", "Services", ["Device repairs", "Home repairs", "Appliance repairs"], ["Bookings", "Job cards", "Quotes"]],
+  ["recycling", "Services", ["Recycling", "Waste collection", "Upcycling"], ["Bookings", "Service areas", "Enquiries"]],
+  ["water-delivery", "Commerce", ["Bottled water", "Dispenser refill", "Bulk water"], ["Products", "Subscriptions", "Delivery"]],
+  ["farmer-markets", "Commerce", ["Farmers market", "Fresh produce", "Local vendors"], ["Products", "Pickup windows", "Vendor profiles"]],
+  ["poultry-farms", "Commerce", ["Poultry", "Eggs", "Day-old chicks"], ["Product lots", "Inventory", "Wholesale orders"]],
+  ["fish-farms", "Commerce", ["Fish farming", "Fingerlings", "Fresh fish"], ["Product lots", "Inventory", "Wholesale orders"]],
+  ["agro-inputs", "Commerce", ["Seeds", "Fertilizer", "Farm equipment"], ["Products", "Inventory", "Wholesale pricing"]],
+  ["distributors", "Commerce", ["FMCG", "Wholesale", "Regional distribution"], ["Inventory", "Wholesale pricing", "Orders"]],
+  ["importers", "Commerce", ["Import trade", "Consumer goods", "Sourcing"], ["Catalogue", "Quotes", "Orders"]],
+  ["exporters", "Commerce", ["Export goods", "Produce export", "Trade"], ["Catalogue", "Quotes", "Documents"]],
+  ["marketplaces", "Commerce", ["Multi-vendor", "Local marketplace", "Niche marketplace"], ["Products", "Vendors", "Orders"]],
+];
+
+const additionalIndustries: Industry[] = additionalIndustryNames.map(([id, group, subcategories, modules]) => ({ id, name: id.split("-").map(word => word[0].toUpperCase() + word.slice(1)).join(" "), group, subcategories, modules }));
+
+export const industries: Industry[] = [...coreIndustries, ...additionalIndustries];
+
 const templateStyles = [
   ["Editorial", "Large type, art-directed hero and a story-led homepage."],
   ["Minimal", "Quiet whitespace, focused navigation and a conversion-first grid."],
@@ -177,7 +305,13 @@ export type IndustryTemplate = {
   description: string;
   accent: string;
   layout: string;
+  layoutType: string;
+  supportedFeatures: string[];
+  access: "Free" | "Premium";
+  plans: PlanId[];
+  version: number;
   featured: boolean;
+  previewImage: string;
 };
 
 const templateAccents = ["#292823", "#e8efe9", "#eee3d8", "#e5e9ef", "#f2e8df", "#e8e2ee", "#e7ece8", "#efe6d9", "#e9e0d7", "#ece6dc"];
@@ -192,7 +326,13 @@ export const industryTemplates: IndustryTemplate[] = industries.flatMap((industr
     description: `${description} Tuned for ${industry.name.toLowerCase()} businesses.`,
     accent: templateAccents[(industryIndex + styleIndex) % templateAccents.length],
     layout: ["split hero", "catalogue grid", "portfolio rail", "conversion funnel", "collection cards", "journal feed", "search-first", "immersive story", "trust-led", "campaign blocks"][styleIndex],
+    layoutType: ["Image-led", "Catalogue-first", "Content-focused", "Booking-focused", "Grid-based", "Multi-page", "Product-focused", "Editorial", "Service-focused", "Single-page"][styleIndex],
+    supportedFeatures: [...industry.modules, ...(styleIndex % 2 === 0 ? ["Contact forms"] : ["WhatsApp CTA"]), ...(industry.group === "Commerce" ? ["Products", "Cart", "Demo checkout"] : ["Enquiries", "Lead capture"])],
+    access: styleIndex >= 6 ? "Premium" : "Free",
+    plans: styleIndex >= 6 ? ["GROWTH", "PRO", "BUSINESS"] : ["FREE", "STARTER", "GROWTH", "PRO", "BUSINESS"],
+    version: 1,
     featured: styleIndex === 0 || (industryIndex % 7 === 0 && styleIndex === 3),
+    previewImage: industry.group === "Commerce" ? "/assets/solemate-sneaker.webp" : industry.group === "Creative & professional" ? "/assets/loom-editorial.jpg" : "/assets/nuru-skincare.jpeg",
   })),
 );
 
@@ -208,4 +348,100 @@ export function readIndustry() {
 export function saveIndustry(id: string) {
   localStorage.setItem("naijashop-industry", id);
   window.dispatchEvent(new Event("naijashop-state"));
+}
+
+const DEMO_STORAGE_VERSION = 2;
+
+function readStored<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { version?: number; value?: T } | T;
+    if (typeof parsed === "object" && parsed !== null && "value" in parsed) return (parsed as { value: T }).value;
+    return parsed as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored<T>(key: string, value: T) {
+  localStorage.setItem(key, JSON.stringify({ version: DEMO_STORAGE_VERSION, value }));
+  window.dispatchEvent(new Event("naijashop-state"));
+}
+
+export type DemoBusinessProfile = {
+  name: string;
+  email: string;
+  businessType: string;
+  setupPath: "self" | "assisted";
+};
+
+export type BuilderDraft = {
+  template: string;
+  status: "DRAFT" | "PREVIEW" | "PUBLISHED";
+  device: "desktop" | "tablet" | "mobile";
+  sections: Array<{ id: string; name: string; visible: boolean }>;
+  updatedAt: string;
+};
+
+export type DemoWhatsAppMessage = {
+  id: string;
+  conversation: string;
+  role: "customer" | "assistant" | "human";
+  text: string;
+  time: string;
+};
+
+export function readFavourites() {
+  return readStored<string[]>("naijashop-favourites", []);
+}
+
+export function saveFavourites(favourites: string[]) {
+  writeStored("naijashop-favourites", favourites);
+}
+
+export function readBusinessProfile(): DemoBusinessProfile {
+  return readStored<DemoBusinessProfile>("naijashop-business-profile", {
+    name: "SoleMate",
+    email: "owner@solemate.demo",
+    businessType: "Footwear",
+    setupPath: "self",
+  });
+}
+
+export function saveBusinessProfile(profile: DemoBusinessProfile) {
+  writeStored("naijashop-business-profile", profile);
+}
+
+export function readBuilderDraft(): BuilderDraft {
+  return readStored<BuilderDraft>("naijashop-builder-draft", {
+    template: "Footwear / Atelier",
+    status: "PUBLISHED",
+    device: "desktop",
+    sections: [
+      { id: "hero", name: "Hero / featured collection", visible: true },
+      { id: "products", name: "Latest products", visible: true },
+      { id: "story", name: "Brand story", visible: true },
+      { id: "trust", name: "Trust and delivery notes", visible: true },
+    ],
+    updatedAt: "Just now",
+  });
+}
+
+export function saveBuilderDraft(draft: BuilderDraft) {
+  writeStored("naijashop-builder-draft", draft);
+}
+
+export function readWhatsAppMessages(): DemoWhatsAppMessage[] {
+  return readStored<DemoWhatsAppMessage[]>("naijashop-whatsapp-messages", [
+    { id: "wa-1", conversation: "Adaeze Okafor", role: "customer", text: "Hi! Is the Atlas Runner available in size 41?", time: "10:12" },
+    { id: "wa-2", conversation: "Adaeze Okafor", role: "assistant", text: "Hi Adaeze — yes, the Atlas Runner in Onyx is available in size 41. It’s ₦68,500 and ready to ship from Lagos.", time: "10:12" },
+    { id: "wa-3", conversation: "Adaeze Okafor", role: "customer", text: "Perfect. How much is delivery to Lekki?", time: "10:13" },
+    { id: "wa-4", conversation: "Adaeze Okafor", role: "assistant", text: "Delivery to Lekki is ₦2,500 and usually arrives in 1–2 business days. Want me to create an order link?", time: "10:13" },
+  ]);
+}
+
+export function saveWhatsAppMessages(messages: DemoWhatsAppMessage[]) {
+  writeStored("naijashop-whatsapp-messages", messages);
 }
