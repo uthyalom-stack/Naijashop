@@ -3,9 +3,10 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { industryDirectory } from "../drizzle/schema";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
+import { getDb } from "./db";
 
 const groups = ["Commerce", "Food & hospitality", "Services", "Property & mobility", "Creative & professional"] as const;
-const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 function toIndustry(row: typeof industryDirectory.$inferSelect) {
   return { id: row.slug, name: row.name, group: row.groupName, subcategories: row.subcategories, modules: row.modules, sortOrder: row.sortOrder, active: row.active, isSystem: row.isSystem };
@@ -20,15 +21,15 @@ export async function assertActiveIndustry(db: any, industryId: string, business
 }
 
 export const industryDirectoryRouter = router({
-  list: publicProcedure.query(async ({ ctx }) => {
-    const db = await (await import("./db")).getDb();
+  list: publicProcedure.query(async () => {
+    const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Industry directory is temporarily unavailable." });
     const rows = await db.select().from(industryDirectory).where(eq(industryDirectory.active, true))
       .orderBy(asc(industryDirectory.sortOrder), asc(industryDirectory.name));
     return rows.map(toIndustry);
   }),
   adminList: adminProcedure.query(async () => {
-    const db = await (await import("./db")).getDb();
+    const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Industry directory is temporarily unavailable." });
     const rows = await db.select().from(industryDirectory).orderBy(asc(industryDirectory.sortOrder), asc(industryDirectory.name));
     return rows.map(toIndustry);
@@ -39,8 +40,8 @@ export const industryDirectoryRouter = router({
     group: z.enum(groups),
     subcategories: z.array(z.string().trim().min(2).max(100)).min(1).max(40),
     modules: z.array(z.string().trim().min(2).max(80)).max(30).default([]),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await (await import("./db")).getDb();
+  })).mutation(async ({ input }) => {
+    const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Industry directory is temporarily unavailable." });
     const slug = slugify(input.slug || input.name);
     if (!slug) throw new TRPCError({ code: "BAD_REQUEST", message: "A valid industry slug is required." });
@@ -58,8 +59,8 @@ export const industryDirectoryRouter = router({
     modules: z.array(z.string().trim().min(2).max(80)).max(30).optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
     active: z.boolean().optional(),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await (await import("./db")).getDb();
+  })).mutation(async ({ input }) => {
+    const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Industry directory is temporarily unavailable." });
     const { slug, group, ...rest } = input;
     const [updated] = await db.update(industryDirectory).set({
