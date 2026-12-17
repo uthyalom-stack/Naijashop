@@ -20,3 +20,22 @@ export const ENV = {
   get forgeApiUrl() { return process.env.LEGACY_MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.LEGACY_MANUS_API_KEY ?? ""; },
 };
+
+/** Fail fast on unsafe or incomplete runtime configuration before accepting traffic. */
+export function validateRuntimeEnvironment(): void {
+  const mode = process.env.NODE_ENV ?? "development";
+  if (!["development", "test", "production"].includes(mode)) {
+    throw new Error("NODE_ENV must be development, test, or production.");
+  }
+  if (mode !== "production") return;
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required in production.");
+  if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+    throw new Error("SESSION_SECRET must contain at least 32 characters in production.");
+  }
+  if (!process.env.APP_URL && !process.env.APP_DOMAIN) {
+    throw new Error("APP_URL or APP_DOMAIN is required in production.");
+  }
+  if (process.env.SESSION_COOKIE_SAME_SITE === "none" && process.env.NODE_ENV !== "production") {
+    throw new Error("SameSite=None cookies are only supported in secure production deployments.");
+  }
+}
