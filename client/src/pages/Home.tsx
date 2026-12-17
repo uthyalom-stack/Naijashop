@@ -984,7 +984,7 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
       <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
     </div>
     <div className="assistant-layout">
-      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.isLoading ? <p>Loading saved chats…</p> : conversations.error ? <p role="alert">Could not load saved chats: {conversations.error.message} <button type="button" onClick={() => void conversations.refetch()}>Retry</button></p> : conversations.data?.length ? conversations.data.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>)}</div>
+      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.isLoading ? <p>Loading saved chats…</p> : conversations.error ? <p role="alert">Could not load saved chats: {conversations.error.message} <button type="button" onClick={() => void conversations.refetch()}>Retry</button></p> : conversations.data?.length ? conversations.data.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>) : <p>No saved conversations yet. Start a new chat below.</p>}</div>
         <div className="chat-head">
           <div className="ai-avatar"><Sparkles size={16} /></div>
           <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
@@ -1179,6 +1179,7 @@ function AppointmentsView({ businessId }: { businessId: number }) {
   };
   return <div className="appointments-view">
     {(servicesQuery.error || bookingsQuery.error) && <p className="form-error" role="alert">Could not load appointment records: {(servicesQuery.error || bookingsQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([servicesQuery.refetch(), bookingsQuery.refetch()])}>Retry</Button></p>}
+    {(servicesQuery.isLoading || bookingsQuery.isLoading) && <p className="form-hint" role="status">Loading services and bookings…</p>}
     
     <div className="subview-head"><div><span className="eyebrow">SERVICE OPERATIONS</span><h2>Appointments</h2><p>Manage service times and bookings from your saved business records.</p></div><Pill tone="green"><span className="status-dot" /> Live records</Pill></div>
     <div className="subview-stats"><div><span>Services</span><strong>{services.length}</strong></div><div><span>Bookings</span><strong>{bookings.length}</strong></div><div><span>Upcoming</span><strong>{bookings.filter(item => item.startsAt > new Date() && item.status !== "cancelled").length}</strong></div><div><span>Data source</span><strong>Database</strong></div></div>
@@ -1397,7 +1398,7 @@ function MediaView({ businessId }: { businessId?: number }) {
     </div>
     <div className="panel settings-card">
       <div className="panel-heading"><div><small className="eyebrow">SAVED ASSETS</small><h3>Media library</h3></div><Pill>{query.data?.assets.length ?? 0} files</Pill></div>
-      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.assets.length ? <div className="media-library-grid">{query.data.assets.map(asset => <div className="media-library-item" key={asset.id}>{asset.isPrivate ? <div className="media-private-placeholder"><FileText size={32} /><span>PRIVATE PDF</span></div> : <img src={asset.url} alt={asset.fileName} />}<div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions">{asset.isPrivate ? <button type="button" onClick={() => void downloadPrivate(asset.id)}>Download securely</button> : <button type="button" onClick={() => { void navigator.clipboard.writeText(asset.url); }}>Copy URL</button>}<label className="media-replace">Replace<input type="file" accept="image/*" onChange={event => void chooseFile(event, asset.id)} /></label><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button><button type="button" onClick={() => { if (window.confirm("Permanently delete this stored image?")) removeAsset.mutate({ businessId, assetId: asset.id }); }}>Delete</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
+      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state" role="alert">{query.error.message} <Button variant="ghost" onClick={() => void query.refetch()}>Retry</Button></div> : query.data?.assets.length ? <div className="media-library-grid">{query.data.assets.map(asset => <div className="media-library-item" key={asset.id}>{asset.isPrivate ? <div className="media-private-placeholder"><FileText size={32} /><span>PRIVATE PDF</span></div> : <img src={asset.url} alt={asset.fileName} />}<div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions">{asset.isPrivate ? <button type="button" onClick={() => void downloadPrivate(asset.id)}>Download securely</button> : <button type="button" onClick={() => { void navigator.clipboard.writeText(asset.url); }}>Copy URL</button>}<label className="media-replace">Replace<input type="file" accept="image/*" onChange={event => void chooseFile(event, asset.id)} /></label><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button><button type="button" onClick={() => { if (window.confirm("Permanently delete this stored image?")) removeAsset.mutate({ businessId, assetId: asset.id }); }}>Delete</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
     </div>
   </div>;
 }
@@ -1529,7 +1530,6 @@ function CustomersView({ businessId }: { businessId?: number }) {
         <div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div>
         <span>{customer.orders} orders</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : "neutral"}>{customer.tag}</Pill>
       </div>)}
-      {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No customers yet. Add your first customer to start building your records.</div>}
     </div>
   </div>;
 }
@@ -2331,7 +2331,7 @@ function AdminPlans() {
     
     <div className="admin-welcome"><div><span className="eyebrow">ENTITLEMENT CONTROL</span><h2>Plans that flex with the business.</h2><p>Prices, product limits and feature access are stored centrally and enforced by the server.</p></div></div>
     <div className="admin-plan-layout">
-      <div className="admin-plan-list">{query.data?.map(plan => <button key={plan.id} className={selected?.id === plan.id ? "selected" : ""} onClick={() => setSelectedId(plan.id)}><span>{plan.code}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/ mo</small></strong><span>{plan.productLimit.toLocaleString("en-NG")} products</span><ChevronRight size={15} /></button>)}</div>
+      <div className="admin-plan-list">{!query.isLoading && !query.error && !query.data?.length ? <div className="empty-state">No subscription plans have been configured.</div> : query.data?.map(plan => <button key={plan.id} className={selected?.id === plan.id ? "selected" : ""} onClick={() => setSelectedId(plan.id)}><span>{plan.code}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/ mo</small></strong><span>{plan.productLimit.toLocaleString("en-NG")} products</span><ChevronRight size={15} /></button>)}</div>
       <form className="panel plan-editor" onSubmit={submit}>
         <div className="panel-heading"><div><small className="eyebrow">EDITING PLAN</small><h3>{selected?.code ?? "Loading plans"}</h3></div><Pill tone={active ? "green" : "coral"}>{active ? "Published" : "Hidden"}</Pill></div>
         {selected ? <>
@@ -2354,7 +2354,7 @@ function AdminPlans() {
     </div>
     <div className="panel admin-record-panel">
       <div className="panel-heading"><div><small className="eyebrow">MERCHANT REQUESTS</small><h3>Plan change approvals</h3></div><Pill>{requests.data?.filter(item => item.status === "new").length ?? 0} pending</Pill></div>
-      {requests.isLoading ? <div className="empty-state">Loading plan requests…</div> : requests.data?.length ? requests.data.map(item => <div className="admin-record-row request-row" key={item.id}>
+      {requests.isLoading ? <div className="empty-state">Loading plan requests…</div> : requests.error ? <div className="empty-state" role="alert">{requests.error.message}</div> : requests.data?.length ? requests.data.map(item => <div className="admin-record-row request-row" key={item.id}>
         <div className="tenant-avatar">{item.businessName.slice(0,2).toUpperCase()}</div>
         <div><strong>{item.businessName}</strong><span>Requested {item.requestedPlanName} · {item.note || "No note"}</span></div>
         <Pill>{item.status}</Pill>
