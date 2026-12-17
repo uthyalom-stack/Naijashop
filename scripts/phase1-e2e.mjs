@@ -303,7 +303,8 @@ try {
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
   await page.getByText(/Version 3 ·/).waitFor({ timeout: 10000 });
-  await page.locator(".ns-admin-version-history > div").nth(2).getByRole("button", { name: "Restore" }).click();
+  const editedVersionRow = page.locator(".ns-admin-version-history > div").filter({ hasText: /Version 2 ·/ });
+  await editedVersionRow.getByRole("button", { name: "Restore" }).click();
   await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
   await page.getByText(/Version 4 ·/).waitFor({ timeout: 10000 });
   assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
