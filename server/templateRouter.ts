@@ -121,6 +121,24 @@ export const templateRouter = createRouter({
     };
   }),
 
+  getPublished: publicProcedure.input(z.object({ id: z.string().trim().min(2).max(160) })).query(async ({ input }) => {
+    const db = await database();
+    const [template] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, input.id)).limit(1);
+    if (!template?.publishedVersion) throw new TRPCError({ code: "NOT_FOUND", message: "This template has no published version." });
+    const [version] = await db.select().from(siteTemplateVersions).where(and(
+      eq(siteTemplateVersions.templateId, input.id), eq(siteTemplateVersions.version, template.publishedVersion),
+    )).limit(1);
+    if (!version) throw new TRPCError({ code: "NOT_FOUND", message: "The published template version could not be found." });
+    const [industry] = await db.select().from(industryDirectory).where(eq(industryDirectory.slug, template.industrySlug)).limit(1);
+    if (!industry) throw new TRPCError({ code: "NOT_FOUND", message: "The template industry is no longer available." });
+    return {
+      ...version.snapshot,
+      id: template.id, industrySlug: template.industrySlug, industryName: industry.name,
+      industryGroup: industry.groupName, industrySubcategories: industry.subcategories,
+      status: "published", version: template.publishedVersion,
+    };
+  }),
+
   get: publicProcedure.input(z.object({ id: z.string().trim().min(2).max(160) })).query(async ({ input }) => {
     const db = await database();
     const [row] = await db.select({
@@ -274,7 +292,9 @@ export const templateRouter = createRouter({
     if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
     const status = input.action === "archive" ? "archived" : input.action === "restore" ? "draft" : "published";
     const [updated] = await db.update(siteTemplates).set({
-      status, publishedAt: status === "published" ? new Date() : null, updatedAt: new Date(),
+      status, publishedAt: status === "published" ? new Date() : null,
+      publishedVersion: input.action === "publish" ? current.version : current.publishedVersion,
+      updatedAt: new Date(),
     }).where(eq(siteTemplates.id, input.id)).returning();
     if (input.action === "publish") {
       await db.insert(siteTemplateVersions).values({

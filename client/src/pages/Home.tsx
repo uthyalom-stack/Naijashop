@@ -390,7 +390,7 @@ function Storefront() {
   const slug = currentPath.split("?")[0].split("/")[2] || "solemate";
   const publishedStore = trpc.storefront.get.useQuery({ slug }, { retry: false });
   const publishedTemplateId = publishedStore.data?.settings.templateId || "";
-  const publishedTemplate = trpc.templates.get.useQuery({ id: publishedTemplateId }, { enabled: !!publishedTemplateId, retry: false });
+  const publishedTemplate = trpc.templates.getPublished.useQuery({ id: publishedTemplateId }, { enabled: !!publishedTemplateId, retry: false });
   const [cart, setCart] = useState<Product[]>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [ordered, setOrdered] = useState(false);

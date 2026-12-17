@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS "siteTemplates" (
   "featured" boolean NOT NULL DEFAULT false,
   "status" varchar(16) NOT NULL DEFAULT 'draft',
   "version" integer NOT NULL DEFAULT 1,
+  "publishedVersion" integer,
   "previewImage" varchar(2048),
   "sortOrder" integer NOT NULL DEFAULT 0,
   "publishedAt" timestamptz,
@@ -109,7 +110,7 @@ WITH design_catalog("key","name","style","layout","composition","hero","font","d
 )
 INSERT INTO "siteTemplates" (
   "id","industrySlug","name","description","style","layout","designKey","designConfig",
-  "supportedFeatures","access","minPlan","featured","status","version","previewImage","sortOrder","publishedAt"
+  "supportedFeatures","access","minPlan","featured","status","version","publishedVersion","previewImage","sortOrder","publishedAt"
 )
 SELECT
   i."slug" || '-' || d."key",
@@ -140,6 +141,7 @@ SELECT
   CASE WHEN d."rank" >= 7 THEN 'GROWTH' ELSE 'FREE' END,
   d."rank" <= 2,
   'published',
+  1,
   1,
   CASE
     WHEN i."groupName" = 'Food & hospitality' THEN '/assets/nuru-skincare.jpeg'

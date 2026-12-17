@@ -68,6 +68,7 @@ export const siteTemplates = pgTable("siteTemplates", {
   featured: boolean("featured").default(false).notNull(),
   status: varchar("status", { length: 16 }).default("draft").notNull(),
   version: integer("version").default(1).notNull(),
+  publishedVersion: integer("publishedVersion"),
   previewImage: varchar("previewImage", { length: 2048 }),
   sortOrder: integer("sortOrder").default(0).notNull(),
   publishedAt: timestamp("publishedAt", { withTimezone: true }),
