@@ -109,6 +109,8 @@ export function TemplateMarketplace() {
   const [preview,setPreview] = useState<MarketplaceTemplate|null>(null);
   const [localFavourites,setLocalFavourites] = useState<string[]>(readFavourites());
   const [selectionError,setSelectionError] = useState("");
+  const serverFavourites = favouritesQuery.data || [];
+  const favourites = user.data ? serverFavourites : localFavourites;
   const listQuery = trpc.templates.list.useQuery({
     industryId:industry==="all"?undefined:industry,businessType:businessType==="all"?undefined:businessType,group:group==="all"?undefined:group,
     style:style==="all"?undefined:style,layout:layout==="all"?undefined:layout,
@@ -118,8 +120,6 @@ export function TemplateMarketplace() {
   });
   const toggleFavourite = trpc.templates.toggleFavourite.useMutation({onSuccess:()=>utils.templates.favourites.invalidate()});
   const selectTemplate = trpc.templates.select.useMutation({onSuccess:()=>setLocation("/merchant"),onError:error=>setSelectionError(error.message)});
-  const serverFavourites = favouritesQuery.data || [];
-  const favourites = user.data ? serverFavourites : localFavourites;
   const templates = (listQuery.data?.items || []) as MarketplaceTemplate[];
   const total = listQuery.data?.total || 0;
   const hasFilters = !!(search||industry!=="all"||businessType!=="all"||group!=="all"||style!=="all"||layout!=="all"||feature!=="all"||access!=="all"||onlyFavourites);
