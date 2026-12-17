@@ -7,6 +7,12 @@ export const users = pgTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
+  emailVerifiedAt: timestamp("emailVerifiedAt", { withTimezone: true }),
+  sessionVersion: integer("sessionVersion").default(0).notNull(),
+  mfaEnabled: boolean("mfaEnabled").default(false).notNull(),
+  mfaSecretEncrypted: text("mfaSecretEncrypted"),
+  mfaPendingSecretEncrypted: text("mfaPendingSecretEncrypted"),
+  mfaRecoveryCodes: jsonb("mfaRecoveryCodes").$type<string[]>().default([]).notNull(),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 32 }).default("user").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -21,9 +27,15 @@ export const businesses = pgTable("businesses", {
   slug: varchar("slug", { length: 96 }).notNull(),
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  address: varchar("address", { length: 255 }),
+  city: varchar("city", { length: 120 }),
+  state: varchar("state", { length: 120 }),
   status: varchar("status", { length: 24 }).default("active").notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   timezone: varchar("timezone", { length: 64 }).default("Africa/Lagos").notNull(),
+  onboardingCompletedAt: timestamp("onboardingCompletedAt", { withTimezone: true }),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({ slugUnique: uniqueIndex("businesses_slug_unique").on(t.slug), ownerIdx: index("businesses_owner_idx").on(t.ownerUserId) }));
@@ -33,6 +45,7 @@ export const businessMembers = pgTable("businessMembers", {
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: varchar("role", { length: 24 }).default("staff").notNull(),
+  permissions: jsonb("permissions").$type<Record<string, { read?: boolean; write?: boolean }>>().default({}).notNull(),
   status: varchar("status", { length: 20 }).default("active").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({ memberUnique: uniqueIndex("business_members_unique").on(t.businessId, t.userId), userIdx: index("business_members_user_idx").on(t.userId) }));
@@ -138,6 +151,10 @@ export const onboardingRequests = pgTable("onboardingRequests", {
   industryId: varchar("industryId", { length: 80 }).notNull(),
   businessType: varchar("businessType", { length: 120 }),
   contactEmail: varchar("contactEmail", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  address: varchar("address", { length: 255 }),
+  city: varchar("city", { length: 120 }),
+  state: varchar("state", { length: 120 }),
   setupMode: varchar("setupMode", { length: 20 }).notNull(),
   status: varchar("status", { length: 20 }).default("new").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -464,4 +481,94 @@ export const supportTickets = pgTable("supportTickets", {
 }, t => ({
   businessCreatedIdx: index("support_tickets_business_created_idx").on(t.businessId, t.createdAt),
   statusCreatedIdx: index("support_tickets_status_created_idx").on(t.status, t.createdAt),
+}));
+
+
+export const businessInvitations = pgTable("businessInvitations", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  invitedEmail: varchar("invitedEmail", { length: 320 }).notNull(),
+  role: varchar("role", { length: 24 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  invitedByUserId: integer("invitedByUserId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("acceptedAt", { withTimezone: true }),
+  revokedAt: timestamp("revokedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("business_invitations_business_created_idx").on(t.businessId, t.createdAt),
+  emailStatusIdx: index("business_invitations_email_idx").on(t.businessId, t.invitedEmail, t.expiresAt),
+}));
+
+
+export const accountTokens = pgTable("accountTokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 32 }).notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+  email: varchar("email", { length: 320 }),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  usedAt: timestamp("usedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  userTypeCreatedIdx: index("account_tokens_user_type_created_idx").on(t.userId, t.type, t.createdAt),
+  expiryIdx: index("account_tokens_expiry_idx").on(t.expiresAt),
+}));
+
+
+export const mediaAssets = pgTable("mediaAssets", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  uploadedByUserId: integer("uploadedByUserId").references(() => users.id, { onDelete: "set null" }),
+  purpose: varchar("purpose", { length: 24 }).notNull(),
+  fileName: varchar("fileName", { length: 180 }).notNull(),
+  objectKey: varchar("objectKey", { length: 500 }).notNull().unique(),
+  url: text("url").notNull(),
+  contentType: varchar("contentType", { length: 80 }).notNull(),
+  sizeBytes: integer("sizeBytes").notNull(),
+  status: varchar("status", { length: 16 }).default("active").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessCreatedIdx: index("media_assets_business_created_idx").on(t.businessId, t.createdAt),
+  purposeStatusIdx: index("media_assets_purpose_status_idx").on(t.businessId, t.purpose, t.status),
+}));
+
+
+export const onboardingDrafts = pgTable("onboardingDrafts", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  businessName: varchar("businessName", { length: 160 }),
+  industryId: varchar("industryId", { length: 80 }),
+  businessType: varchar("businessType", { length: 120 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  address: varchar("address", { length: 255 }),
+  city: varchar("city", { length: 120 }),
+  state: varchar("state", { length: 120 }),
+  setupMode: varchar("setupMode", { length: 24 }).default("self_service").notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
+
+export const rateLimitBuckets = pgTable("rateLimitBuckets", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  count: integer("count").default(0).notNull(),
+  resetAt: timestamp("resetAt", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({ resetAtIdx: index("rate_limit_buckets_reset_at_idx").on(t.resetAt) }));
+
+
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 180 }).notNull(),
+  body: varchar("body", { length: 500 }).notNull(),
+  href: varchar("href", { length: 255 }).default("/merchant").notNull(),
+  readAt: timestamp("readAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  userUnreadIdx: index("notifications_user_unread_idx").on(t.userId, t.readAt, t.createdAt),
+  businessCreatedIdx: index("notifications_business_created_idx").on(t.businessId, t.createdAt),
 }));

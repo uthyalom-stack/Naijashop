@@ -1,9 +1,10 @@
-import { and, count, desc, eq, gte, gt, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, gt, ilike, inArray, lt, lte, ne, sql } from "drizzle-orm";
+import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, bookings, customers, inventoryTransactions, onboardingRequests, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
-import { storagePutPublic } from "./storage";
+import { storageDelete, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -14,7 +15,12 @@ async function database() {
   return db;
 }
 
-export async function assertBusinessAccess(businessId: number, userId: number, write = false) {
+export const BUSINESS_ROLES = ["admin", "manager", "staff", "viewer"] as const;
+export type BusinessRole = typeof BUSINESS_ROLES[number];
+export function canWriteBusinessRole(role: string): boolean { return role === "admin" || role === "manager" || role === "staff"; }
+export function canManageBusinessTeam(role: string): boolean { return role === "admin" || role === "manager"; }
+
+export async function assertBusinessAccess(businessId: number, userId: number, write = false, module?: string) {
   const db = await database();
   const [business] = await db.select({ id: businesses.id, ownerUserId: businesses.ownerUserId, status: businesses.status })
     .from(businesses).where(eq(businesses.id, businessId)).limit(1);
@@ -23,13 +29,27 @@ export async function assertBusinessAccess(businessId: number, userId: number, w
     throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is currently unavailable. Contact platform support." });
   }
   if (business.ownerUserId === userId) return db;
-  const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role }).from(businessMembers)
+  const [membership] = await db.select({ id: businessMembers.id, role: businessMembers.role, permissions: businessMembers.permissions }).from(businessMembers)
     .where(and(eq(businessMembers.businessId, businessId), eq(businessMembers.userId, userId), eq(businessMembers.status, "active"))).limit(1);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this business." });
-  if (write && membership.role === "viewer") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "This business role has read-only access." });
+  const override = module ? membership.permissions?.[module] : undefined;
+  if (override?.read === false) throw new TRPCError({ code: "FORBIDDEN", message: "This team member does not have permission to view this module." });
+  if (write && override?.write !== true && (override?.write === false || !canWriteBusinessRole(membership.role))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This business role does not have permission to make changes in this module." });
   }
   return db;
+}
+
+
+async function notifyWorkspace(database: Awaited<ReturnType<typeof getDb>>, businessId: number, actorUserId: number, title: string, body: string, href: string) {
+  if (!database) return;
+  const [business] = await database.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, businessId)).limit(1);
+  const members = await database.select({ userId: businessMembers.userId }).from(businessMembers).where(and(
+    eq(businessMembers.businessId, businessId), eq(businessMembers.status, "active"),
+  ));
+  const recipients = [...new Set([business?.ownerUserId, ...members.map(item => item.userId)].filter((id): id is number => typeof id === "number" && id !== actorUserId))];
+  if (!recipients.length) return;
+  await database.insert(notifications).values(recipients.map(userId => ({ businessId, userId, title, body, href })));
 }
 
 const businessIdInput = z.object({ businessId: z.number().int().positive() });
@@ -48,12 +68,17 @@ export const businessRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(2).max(160), industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
+    contactEmail: z.string().trim().email().max(320).optional(),
+    phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
     const slug = `${slugify(input.name) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
-      businessType: input.businessType ?? null, currency: "NGN", timezone: "Africa/Lagos",
+      businessType: input.businessType ?? null, contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+      phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
+      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: new Date(),
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
@@ -66,14 +91,21 @@ export const businessRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
+    contactEmail: z.string().trim().email().max(320).optional().nullable(),
+    phone: z.string().trim().max(32).optional().nullable(),
+    address: z.string().trim().max(255).optional().nullable(),
+    city: z.string().trim().max(120).optional().nullable(),
+    state: z.string().trim().max(120).optional().nullable(),
     timezone: z.string().trim().min(2).max(64),
     currency: z.literal("NGN"),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "settings");
     try { new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date()); }
     catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
     const [updated] = await db.update(businesses).set({
       name: input.name, businessType: input.businessType?.trim() || null,
+      contactEmail: input.contactEmail?.trim() || null, phone: input.phone?.trim() || null,
+      address: input.address?.trim() || null, city: input.city?.trim() || null, state: input.state?.trim() || null,
       timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
     }).where(eq(businesses.id, input.businessId)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
@@ -93,7 +125,7 @@ export const productRouter = router({
     contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
     dataBase64: z.string().min(1).max(7_000_000),
   })).mutation(async ({ ctx, input }) => {
-    await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
     const data = Buffer.from(encoded, "base64");
     if (!data.length || data.length > 5 * 1024 * 1024) {
@@ -126,7 +158,7 @@ export const productRouter = router({
     }
   }),
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
     return db.select().from(products).where(eq(products.businessId, input.businessId)).orderBy(products.createdAt);
   }),
   create: protectedProcedure.input(z.object({
@@ -149,7 +181,7 @@ export const productRouter = router({
     images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12).default([]),
     status: z.enum(["draft", "active", "archived"]).default("active"),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const plan = await getBusinessPlan(db, input.businessId);
     const product = await db.transaction(async tx => {
       // Serialize catalogue writes per business so simultaneous creates cannot bypass plan limits.
@@ -198,7 +230,7 @@ export const productRouter = router({
     images: z.array(z.string().url().refine(value => value.startsWith("https://") || value.startsWith("http://"), "Images must use HTTP or HTTPS URLs.")).max(12),
     status: z.enum(["draft", "active", "archived"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     const [existing] = await db.select({ id: products.id }).from(products).where(and(
       eq(products.id, input.productId), eq(products.businessId, input.businessId),
     )).limit(1);
@@ -249,7 +281,7 @@ export const productRouter = router({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -266,11 +298,27 @@ export const productRouter = router({
       return { success: true as const };
     });
   }),
+
+  delete: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const [asset] = await db.select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey }).from(mediaAssets).where(and(
+      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+    )).limit(1);
+    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
+    try { await storageDelete(asset.objectKey); }
+    catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The stored image could not be deleted. Check R2 configuration and try again." }); }
+    await db.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId)));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "media.deleted", entityType: "media_asset", entityId: String(asset.id) });
+    return { success: true as const };
+  }),
+
   archive: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -291,7 +339,7 @@ export const productRouter = router({
 
 export const categoryRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
     const rows = await db.selectDistinct({ name: products.category }).from(products)
       .where(eq(products.businessId, input.businessId)).orderBy(products.category);
     return rows.map(row => row.name).filter((name): name is string => Boolean(name?.trim()));
@@ -301,7 +349,7 @@ export const categoryRouter = router({
     currentName: z.string().trim().min(1).max(120),
     newName: z.string().trim().min(1).max(120),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     if (input.currentName.toLowerCase() === input.newName.toLowerCase()) return { success: true as const, updated: 0 };
     return db.transaction(async tx => {
       const [existing] = await tx.select({ id: products.id }).from(products).where(and(
@@ -324,7 +372,7 @@ export const categoryRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(1).max(120),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "products");
     return db.transaction(async tx => {
       const changed = await tx.update(products).set({ category: null, updatedAt: new Date() }).where(and(
         eq(products.businessId, input.businessId), eq(products.category, input.name),
@@ -342,7 +390,7 @@ export const categoryRouter = router({
 
 export const customerRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "customers");
     return db.select().from(customers).where(eq(customers.businessId, input.businessId)).orderBy(customers.createdAt);
   }),
   update: protectedProcedure.input(z.object({
@@ -350,7 +398,7 @@ export const customerRouter = router({
     name: z.string().trim().min(1).max(160), email: z.string().trim().email().max(320).nullable().optional(),
     phone: z.string().trim().max(32).nullable().optional(), notes: z.string().max(10000).nullable().optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "customers");
     const [updated] = await db.update(customers).set({
       name: input.name, ...(input.email !== undefined ? { email: input.email } : {}),
       ...(input.phone !== undefined ? { phone: input.phone } : {}),
@@ -364,7 +412,7 @@ export const customerRouter = router({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(160),
     email: z.string().trim().email().max(320).optional(), phone: z.string().trim().max(32).optional(), notes: z.string().max(10000).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "customers");
     const inserted = await db.insert(customers).values({
       businessId: input.businessId, name: input.name, email: input.email ?? null, phone: input.phone ?? null, notes: input.notes ?? null,
     }).returning({ id: customers.id });
@@ -378,14 +426,14 @@ export const customerRouter = router({
 
 export const serviceRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "bookings");
     return db.select().from(services).where(eq(services.businessId, input.businessId)).orderBy(services.createdAt);
   }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), name: z.string().trim().min(1).max(180), description: z.string().max(10000).optional(),
     durationMinutes: z.number().int().min(5).max(1440).default(60), price: z.number().finite().nonnegative().max(9999999999),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     const inserted = await db.insert(services).values({
       businessId: input.businessId, name: input.name, description: input.description ?? null,
       durationMinutes: input.durationMinutes, price: input.price.toFixed(2),
@@ -402,7 +450,7 @@ export const serviceRouter = router({
     durationMinutes: z.number().int().min(5).max(1440), price: z.number().finite().nonnegative().max(9999999999),
     active: z.boolean(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     const [updated] = await db.update(services).set({
       name: input.name, description: input.description ?? null, durationMinutes: input.durationMinutes,
       price: input.price.toFixed(2), active: input.active, updatedAt: new Date(),
@@ -415,7 +463,7 @@ export const serviceRouter = router({
 
 export const orderRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "orders");
     const rows = await db.select().from(orders)
       .where(eq(orders.businessId, input.businessId)).orderBy(desc(orders.createdAt));
     if (!rows.length) return [];
@@ -447,7 +495,7 @@ export const orderRouter = router({
       ctx.addIssue({ code: "custom", message: "Add each product option combination once and change its quantity instead of duplicating it.", path: ["items"] });
     }
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "orders");
     if (input.customerId) {
       const [customer] = await db.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).limit(1);
@@ -500,6 +548,7 @@ export const orderRouter = router({
     });
     const [order] = await db.select().from(orders).where(eq(orders.id, createdId)).limit(1);
     const items = await db.select().from(orderItems).where(eq(orderItems.orderId, createdId)).orderBy(orderItems.id);
+    await notifyWorkspace(db, input.businessId, ctx.user.id, "New order created", `${orderNumber} has been added to your orders.`, "/merchant").catch(error => console.error("[Notifications] Could not create order notification:", error));
     return { ...order, items };
   }),
 
@@ -508,8 +557,8 @@ export const orderRouter = router({
     orderId: z.number().int().positive(),
     status: z.enum(["confirmed", "processing", "shipped", "delivered", "cancelled"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
-    return db.transaction(async tx => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "orders");
+    const updated = await db.transaction(async tx => {
       const [order] = await tx.select().from(orders).where(and(
         eq(orders.id, input.orderId), eq(orders.businessId, input.businessId),
       )).limit(1);
@@ -578,20 +627,22 @@ export const orderRouter = router({
       });
       return updated;
     });
+    await notifyWorkspace(db, input.businessId, ctx.user.id, "Order status updated", `Order ${updated.orderNumber} is now ${updated.status}.`, "/merchant").catch(error => console.error("[Notifications] Could not create order status notification:", error));
+    return updated;
   }),
 
 });
 
 export const bookingRouter = router({
   list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "bookings");
     return db.select().from(bookings).where(eq(bookings.businessId, input.businessId)).orderBy(bookings.startsAt);
   }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), customerId: z.number().int().positive().optional(),
     serviceId: z.number().int().positive().optional(), startsAt: z.coerce.date(), endsAt: z.coerce.date(), notes: z.string().max(10000).optional(),
   }).refine(value => value.endsAt > value.startsAt, { message: "Booking end must be after its start.", path: ["endsAt"] })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     if (input.customerId) {
       const [customer] = await db.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.id, input.customerId), eq(customers.businessId, input.businessId))).limit(1);
@@ -625,7 +676,7 @@ export const bookingRouter = router({
     businessId: z.number().int().positive(), bookingId: z.number().int().positive(),
     status: z.enum(["confirmed", "completed", "cancelled", "no_show"]),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     return db.transaction(async tx => {
       const [booking] = await tx.select().from(bookings).where(and(
         eq(bookings.id, input.bookingId), eq(bookings.businessId, input.businessId),
@@ -650,7 +701,7 @@ export const bookingRouter = router({
 
 export const inventoryRouter = router({
   summary: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "inventory");
     const [totals] = await db.select({
       products: count(),
       units: sql<number>`COALESCE(SUM(${products.stockQuantity}), 0)::int`,
@@ -664,7 +715,7 @@ export const inventoryRouter = router({
     return { products: totals?.products ?? 0, units: totals?.units ?? 0, lowStock: totals?.lowStock ?? 0, outOfStock: totals?.outOfStock ?? 0, lowStockItems };
   }),
   history: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "inventory");
     return db.select().from(inventoryTransactions)
       .where(eq(inventoryTransactions.businessId, input.businessId))
       .orderBy(desc(inventoryTransactions.createdAt)).limit(100);
@@ -675,7 +726,7 @@ export const inventoryRouter = router({
     quantityChange: z.number().int().min(-100000000).max(100000000).refine(value => value !== 0, "Stock change cannot be zero."),
     note: z.string().trim().min(3).max(500),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "inventory");
     return db.transaction(async tx => {
       const [product] = await tx.select().from(products).where(and(
         eq(products.id, input.productId), eq(products.businessId, input.businessId),
@@ -707,11 +758,39 @@ export const inventoryRouter = router({
 });
 
 export const onboardingRouter = router({
+  getDraft: protectedProcedure.query(async ({ ctx }) => {
+    const db = await database();
+    const [draft] = await db.select().from(onboardingDrafts).where(eq(onboardingDrafts.userId, ctx.user.id)).limit(1);
+    return draft ?? null;
+  }),
+  saveDraft: protectedProcedure.input(z.object({
+    businessName: z.string().trim().max(160).optional(),
+    industryId: z.string().trim().max(80).optional(),
+    businessType: z.string().trim().max(120).optional(),
+    contactEmail: z.string().trim().email().max(320).optional().or(z.literal("")),
+    phone: z.string().trim().max(32).optional(),
+    address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(),
+    state: z.string().trim().max(120).optional(),
+    setupMode: z.enum(["self_service", "assisted"]).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    await db.insert(onboardingDrafts).values({ userId: ctx.user.id, ...input })
+      .onConflictDoUpdate({ target: onboardingDrafts.userId, set: { ...input, updatedAt: new Date() } });
+    return { success: true as const };
+  }),
+  clearDraft: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await database();
+    await db.delete(onboardingDrafts).where(eq(onboardingDrafts.userId, ctx.user.id));
+    return { success: true as const };
+  }),
   submit: protectedProcedure.input(z.object({
     businessName: z.string().trim().min(2).max(160),
     industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
     contactEmail: z.string().trim().email().max(320).optional(),
+    phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
+    city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
     setupMode: z.enum(["self_service", "assisted"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -722,6 +801,7 @@ export const onboardingRouter = router({
         industryId: input.industryId,
         businessType: input.businessType ?? null,
         contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+        phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
         setupMode: "assisted",
       }).returning({ id: onboardingRequests.id });
       const id = inserted[0]?.id;
@@ -736,8 +816,11 @@ export const onboardingRouter = router({
       slug,
       industryId: input.industryId,
       businessType: input.businessType ?? null,
+      contactEmail: input.contactEmail ?? ctx.user.email ?? null, phone: input.phone ?? null,
+      address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
       currency: "NGN",
       timezone: "Africa/Lagos",
+      onboardingCompletedAt: new Date(),
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Your business workspace could not be created." });
@@ -1033,4 +1116,366 @@ export const platformAdminRouter = router({
     });
   }),
 
+});
+
+
+export const businessTeamRouter = router({
+  list: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
+    const members = await db.select({
+      id: businessMembers.id, userId: businessMembers.userId, name: users.name, email: users.email,
+      role: businessMembers.role, permissions: businessMembers.permissions, status: businessMembers.status, createdAt: businessMembers.createdAt,
+    }).from(businessMembers).innerJoin(users, eq(businessMembers.userId, users.id))
+      .where(eq(businessMembers.businessId, input.businessId)).orderBy(businessMembers.createdAt);
+    const invitations = await db.select({
+      id: businessInvitations.id, invitedEmail: businessInvitations.invitedEmail,
+      role: businessInvitations.role, expiresAt: businessInvitations.expiresAt,
+      createdAt: businessInvitations.createdAt,
+    }).from(businessInvitations).where(and(
+      eq(businessInvitations.businessId, input.businessId),
+      sql`${businessInvitations.acceptedAt} IS NULL`,
+      sql`${businessInvitations.revokedAt} IS NULL`,
+      gt(businessInvitations.expiresAt, new Date()),
+    )).orderBy(desc(businessInvitations.createdAt));
+    const owner = await db.select({ id: users.id, name: users.name, email: users.email })
+      .from(users).where(eq(users.id, business.ownerUserId)).limit(1);
+    return { owner: owner[0] ?? null, members, invitations };
+  }),
+
+  invite: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    email: z.string().trim().email().max(320),
+    role: z.enum(["manager", "staff", "viewer"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ id: businesses.id, name: businesses.name, ownerUserId: businesses.ownerUserId })
+      .from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actorMembership] = await db.select({ role: businessMembers.role }).from(businessMembers)
+      .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"))).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actorMembership?.role ?? "")) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the business owner or an administrator can invite team members." });
+    }
+    const email = input.email.toLowerCase();
+    if (ctx.user.email?.toLowerCase() === email) throw new TRPCError({ code: "BAD_REQUEST", message: "You are already the owner of this workspace." });
+    const [existingUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (existingUser) {
+      const [existingMember] = await db.select({ id: businessMembers.id }).from(businessMembers)
+        .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, existingUser.id))).limit(1);
+      if (existingMember) throw new TRPCError({ code: "CONFLICT", message: "This person is already a member of the workspace." });
+    }
+    const plan = await getBusinessPlan(db, input.businessId);
+
+    const apiKey = process.env.RESEND_API_KEY ?? "";
+    const from = process.env.RESEND_FROM_EMAIL ?? "";
+    const appUrl = (process.env.APP_URL ?? (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")).replace(/\/+$/, "");
+    if (!apiKey || !from || !appUrl) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Team invitations require RESEND_API_KEY, RESEND_FROM_EMAIL and APP_URL (or APP_DOMAIN) to be configured." });
+    const rawToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const invitation = await db.transaction(async tx => {
+      await tx.select({ id: businesses.id }).from(businesses)
+        .where(eq(businesses.id, input.businessId)).for("update");
+      const [existingInvite] = await tx.select({ id: businessInvitations.id }).from(businessInvitations).where(and(
+        eq(businessInvitations.businessId, input.businessId), eq(businessInvitations.invitedEmail, email),
+        sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
+        gt(businessInvitations.expiresAt, new Date()),
+      )).limit(1);
+      if (existingInvite) throw new TRPCError({ code: "CONFLICT", message: "There is already a pending invitation for this email." });
+      const [memberCount] = await tx.select({ value: count() }).from(businessMembers)
+        .where(and(eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active")));
+      const [pendingCount] = await tx.select({ value: count() }).from(businessInvitations).where(and(
+        eq(businessInvitations.businessId, input.businessId), sql`${businessInvitations.acceptedAt} IS NULL`,
+        sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
+      ));
+      if ((memberCount?.value ?? 0) + (pendingCount?.value ?? 0) >= plan.staffLimit) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade your plan to invite more people.` });
+      }
+      const [created] = await tx.insert(businessInvitations).values({
+        businessId: input.businessId, invitedEmail: email, role: input.role, tokenHash,
+        invitedByUserId: ctx.user.id, expiresAt,
+      }).returning({ id: businessInvitations.id });
+      return created;
+    });
+    const inviteUrl = `${appUrl}/register?invite=${rawToken}`;
+    try {
+      const response = await fetch(process.env.RESEND_API_URL ?? "https://api.resend.com/emails", {
+        method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          from, to: [email], subject: `Invitation to join ${business?.name ?? "a NaijaShop workspace"}`,
+          text: `You have been invited to join ${business?.name ?? "a NaijaShop workspace"} as ${input.role}. Sign in or create an account using ${email}, then accept the invitation here: ${inviteUrl}. This invitation expires in 7 days.`,
+        }),
+      });
+      const result = await response.json().catch(() => ({})) as { id?: string; message?: string };
+      if (!response.ok || !result.id) throw new Error(result.message ?? "Email provider rejected the invitation.");
+    } catch (error) {
+      await db.delete(businessInvitations).where(eq(businessInvitations.id, invitation.id));
+      throw new TRPCError({ code: "BAD_GATEWAY", message: "The invitation email could not be sent. No invitation was left pending." });
+    }
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id, action: "team.invitation_sent",
+      entityType: "business_invitation", entityId: String(invitation.id), metadata: { email, role: input.role },
+    });
+    return { success: true as const, invitationId: invitation.id, expiresAt };
+  }),
+
+  accept: protectedProcedure.input(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i) })).mutation(async ({ ctx, input }) => {
+    const accountEmail = ctx.user.email?.toLowerCase();
+    if (!accountEmail) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add an email address to your account before accepting a workspace invitation." });
+    const db = await database();
+    const tokenHash = createHash("sha256").update(input.token).digest("hex");
+    return db.transaction(async tx => {
+      const [invitation] = await tx.select().from(businessInvitations).where(and(
+        eq(businessInvitations.tokenHash, tokenHash), sql`${businessInvitations.acceptedAt} IS NULL`,
+        sql`${businessInvitations.revokedAt} IS NULL`, gt(businessInvitations.expiresAt, new Date()),
+      )).limit(1).for("update");
+      if (!invitation) throw new TRPCError({ code: "NOT_FOUND", message: "This invitation is invalid, expired or has already been used." });
+      if (invitation.invitedEmail.toLowerCase() !== accountEmail) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Sign in using the email address this invitation was sent to." });
+      }
+      const [business] = await tx.select({ id: businesses.id, status: businesses.status }).from(businesses)
+        .where(eq(businesses.id, invitation.businessId)).limit(1);
+      if (!business || business.status !== "active") throw new TRPCError({ code: "FORBIDDEN", message: "This business workspace is not available." });
+      await tx.insert(businessMembers).values({
+        businessId: invitation.businessId, userId: ctx.user.id, role: invitation.role, status: "active",
+      }).onConflictDoUpdate({
+        target: [businessMembers.businessId, businessMembers.userId],
+        set: { role: invitation.role, status: "active" },
+      });
+      await tx.update(businessInvitations).set({ acceptedAt: new Date() }).where(eq(businessInvitations.id, invitation.id));
+      await tx.insert(auditLogs).values({
+        businessId: invitation.businessId, actorUserId: ctx.user.id, action: "team.invitation_accepted",
+        entityType: "business_member", entityId: String(ctx.user.id), metadata: { role: invitation.role },
+      });
+      return { success: true as const, businessId: invitation.businessId };
+    });
+  }),
+
+  updateRole: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+    role: z.enum(["manager", "staff", "viewer"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can change team roles." });
+    const [member] = await db.update(businessMembers).set({ role: input.role }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).returning();
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.role_updated", entityType: "business_member", entityId: String(member.userId), metadata: { role: input.role } });
+    return { success: true as const };
+  }),
+
+  remove: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can remove team members." });
+    const [member] = await db.select({ userId: businessMembers.userId }).from(businessMembers).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).limit(1);
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be removed from their own workspace." });
+    await db.delete(businessMembers).where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId)));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_removed", entityType: "business_member", entityId: String(member.userId) });
+    return { success: true as const };
+  }),
+
+
+  updatePermissions: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    memberId: z.number().int().positive(),
+    permissions: z.record(z.string().max(40), z.object({
+      read: z.boolean().optional(),
+      write: z.boolean().optional(),
+    })).refine(value => Object.keys(value).length <= 20, "Too many permission modules."),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or a manager can change module permissions." });
+    for (const [module, permission] of Object.entries(input.permissions)) {
+      if (permission.write === true && permission.read === false) throw new TRPCError({ code: "BAD_REQUEST", message: `Write access for ${module} requires read access.` });
+    }
+    const [updated] = await db.update(businessMembers).set({ permissions: input.permissions }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    )).returning({ id: businessMembers.id, permissions: businessMembers.permissions });
+    if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.permissions_updated", entityType: "business_member", entityId: String(input.memberId), metadata: { modules: Object.keys(input.permissions) } });
+    return updated;
+  }),
+
+  revokeInvitation: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), invitationId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can revoke invitations." });
+    const [revoked] = await db.update(businessInvitations).set({ revokedAt: new Date() }).where(and(
+      eq(businessInvitations.id, input.invitationId), eq(businessInvitations.businessId, input.businessId),
+      sql`${businessInvitations.acceptedAt} IS NULL`, sql`${businessInvitations.revokedAt} IS NULL`,
+    )).returning({ id: businessInvitations.id });
+    if (!revoked) throw new TRPCError({ code: "NOT_FOUND", message: "Pending invitation not found." });
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.invitation_revoked", entityType: "business_invitation", entityId: String(input.invitationId) });
+    return { success: true as const };
+  }),
+});
+
+export const mediaRouter = router({
+  list: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
+  })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
+    const assets = await db.select({
+      id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
+      url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      createdAt: mediaAssets.createdAt,
+    }).from(mediaAssets).where(and(
+      eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
+      ...(input.purpose ? [eq(mediaAssets.purpose, input.purpose)] : []),
+    )).orderBy(desc(mediaAssets.createdAt)).limit(200);
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
+      .from(mediaAssets).where(eq(mediaAssets.businessId, input.businessId));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    return { assets, usageBytes: Number(usage?.bytes ?? 0), quotaBytes };
+  }),
+
+  upload: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    purpose: z.enum(["logo", "hero", "website", "document"]),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+    dataBase64: z.string().min(1).max(7_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 5 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "Images must be smaller than 5 MB." });
+    const signatures: Record<string, (bytes: Buffer) => boolean> = {
+      "image/jpeg": bytes => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+      "image/png": bytes => bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+      "image/webp": bytes => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP",
+      "image/avif": bytes => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp" && /avif|avis/.test(bytes.toString("ascii", 8, 16)),
+    };
+    if (!signatures[input.contentType](data)) throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file does not match its declared image format." });
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` }).from(mediaAssets)
+      .where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit. Archive or delete unused assets before uploading more." });
+    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const)[input.contentType];
+    const objectKey = `businesses/${input.businessId}/media/${input.purpose}/${crypto.randomUUID()}.${extension}`;
+    try {
+      const uploaded = await storagePutPublic(objectKey, data, input.contentType);
+      const [asset] = await db.insert(mediaAssets).values({
+        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: input.purpose,
+        fileName: input.fileName, objectKey: uploaded.key, url: uploaded.url,
+        contentType: input.contentType, sizeBytes: data.length,
+      }).returning({
+        id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
+        url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      });
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.uploaded",
+        entityType: "media_asset", entityId: String(asset.id), metadata: { purpose: input.purpose, sizeBytes: data.length },
+      });
+      return asset;
+    } catch (error) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
+        ? "Media storage is not configured. Add the Cloudflare R2 credentials before uploading assets."
+        : "The media asset could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  delete: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const [asset] = await db.select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey }).from(mediaAssets).where(and(
+      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+    )).limit(1);
+    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
+    try { await storageDelete(asset.objectKey); }
+    catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The stored image could not be deleted. Check R2 configuration and try again." }); }
+    await db.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId)));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "media.deleted", entityType: "media_asset", entityId: String(asset.id) });
+    return { success: true as const };
+  }),
+
+  archive: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const [asset] = await db.update(mediaAssets).set({ status: "archived", updatedAt: new Date() }).where(and(
+      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
+    )).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName });
+    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id, action: "media.archived",
+      entityType: "media_asset", entityId: String(asset.id),
+    });
+    return { success: true as const };
+  }),
+});
+
+export const workspaceRouter = router({
+  search: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    query: z.string().trim().min(2).max(100),
+  })).query(async ({ ctx, input }) => {
+    const term = `%${input.query.replace(/[\\%_]/g, "\\$&")}%`;
+    const results: Array<{ id: number; type: string; title: string; detail: string; href: string }> = [];
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "products");
+      const rows = await db.select({ id: products.id, name: products.name, sku: products.sku, status: products.status })
+        .from(products).where(and(eq(products.businessId, input.businessId), ilike(products.name, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Product", title: row.name, detail: row.sku || row.status, href: "/merchant?section=Products" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "orders");
+      const rows = await db.select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, total: orders.total })
+        .from(orders).where(and(eq(orders.businessId, input.businessId), ilike(orders.orderNumber, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Order", title: row.orderNumber, detail: `${row.status} · ₦${row.total}`, href: "/merchant?section=Orders" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    try {
+      const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "customers");
+      const rows = await db.select({ id: customers.id, name: customers.name, email: customers.email, phone: customers.phone })
+        .from(customers).where(and(eq(customers.businessId, input.businessId), ilike(customers.name, term))).limit(6);
+      results.push(...rows.map(row => ({ id: row.id, type: "Customer", title: row.name, detail: row.email || row.phone || "Customer record", href: "/merchant?section=Customers" })));
+    } catch (error) { if (!(error instanceof TRPCError && error.code === "FORBIDDEN")) throw error; }
+    return results.slice(0, 12);
+  }),
+  notifications: protectedProcedure.input(businessIdInput).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
+    return db.select({ id: notifications.id, title: notifications.title, body: notifications.body, href: notifications.href, readAt: notifications.readAt, createdAt: notifications.createdAt })
+      .from(notifications).where(and(eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id)))
+      .orderBy(desc(notifications.createdAt)).limit(30);
+  }),
+  markRead: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), notificationId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
+    await db.update(notifications).set({ readAt: new Date() }).where(and(
+      eq(notifications.id, input.notificationId), eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id),
+    ));
+    return { success: true as const };
+  }),
+  markAllRead: protectedProcedure.input(businessIdInput).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "notifications");
+    await db.update(notifications).set({ readAt: new Date() }).where(and(
+      eq(notifications.businessId, input.businessId), eq(notifications.userId, ctx.user.id), sql`${notifications.readAt} IS NULL`,
+    ));
+    return { success: true as const };
+  }),
 });

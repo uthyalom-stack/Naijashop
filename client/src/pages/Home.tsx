@@ -18,6 +18,7 @@ import {
   Globe2,
   Headphones,
   LayoutDashboard,
+  Image,
   LifeBuoy,
   LockKeyhole,
   Menu,
@@ -36,15 +37,17 @@ import {
   Store,
   Tag,
   Users,
+  UserPlus,
   WalletCards,
   WandSparkles,
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import AuthPage from "@/components/AuthPage";
+import AccountRecovery from "@/pages/AccountRecovery";
 import {
   addDemoOrder,
   demoProducts,
@@ -159,7 +162,7 @@ function HomeHero() {
             <div className="mock-content">
               <div className="mock-heading"><div><small>MONDAY, 08 DECEMBER 2026</small><h3>Good morning, Tayo.</h3></div><div className="mock-avatar">TO</div></div>
               <div className="mock-kpis"><div><small>Revenue</small><strong>₦1.18m</strong><span className="positive"><ArrowUpRight size={11} /> 18.4%</span></div><div><small>Orders</small><strong>148</strong><span className="positive"><ArrowUpRight size={11} /> 12.8%</span></div><div><small>Avg. order value</small><strong>₦7,980</strong><span className="muted">This month</span></div></div>
-              <div className="mock-lower"><div className="mock-chart"><div className="mini-title"><span>Sales performance</span><small>Last 30 days⌄</small></div><div className="bars">{[42, 55, 49, 66, 53, 70, 61, 82, 73, 92, 76, 88].map((h, i) => <i key={i} style={{ height: `${h}%` }} className={i === 9 ? "hot" : ""} />)}</div><div className="chart-labels"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>Today</span></div></div><div className="mock-ai"><div className="ai-orb"><WandSparkles size={16} /></div><small>Naija AI</small><p>“Your Atlas Runner is moving 2× faster this week. Time to restock?”</p><button>View suggestion <ChevronRight size={13} /></button></div></div>
+              <div className="mock-lower"><div className="mock-chart"><div className="mini-title"><span>Sales performance</span><small>Last 30 days⌄</small></div><div className="bars">{[42, 55, 49, 66, 53, 70, 61, 82, 73, 92, 76, 88].map((h, i) => <i key={i} style={{ height: `${h}%` }} className={i === 9 ? "hot" : ""} />)}</div><div className="chart-labels"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>Today</span></div></div><div className="mock-ai"><div className="ai-orb"><WandSparkles size={16} /></div><small>Naija AI</small><p>“Your Atlas Runner is moving 2× faster this week. Time to restock?”</p><span className="mock-action">View suggestion <ChevronRight size={13} /></span></div></div>
             </div>
           </div>
         </div>
@@ -288,13 +291,26 @@ export function PublicSite() {
   return <div className="public-site"><PublicNav /><main><HomeHero /><LogoStrip /><FeatureBand /><ProductSection /><TemplatesSection /><PricingSection /><section className="cta-band"><div><div className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</div><h2>Build the business<br /><em>you keep imagining.</em></h2></div><Link href="/onboarding" className="btn btn-dark">Start for free <ArrowUpRight size={17} /></Link></section></main><HomeFooter /></div>;
 }
 
-function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
-  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Settings", Settings2]] as const }];
-  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
+function WorkspaceRail({ active, onChange, userName, businessName }: { active: string; onChange: (value: string) => void; userName?: string | null; businessName?: string }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users], ["Team", UserPlus], ["Media", Image] ] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Billing", CreditCard], ["Payments", WalletCards], ["Support", LifeBuoy], ["Account", Users], ["Settings", Settings2]] as const }];
+  return <aside className={`workspace-rail ${collapsed ? "rail-collapsed" : ""}`}><div className="rail-brand"><Brand /><button className="rail-collapse" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} onClick={() => setCollapsed(!collapsed)}><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><button className="help-card" onClick={() => onChange("Support")}><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Open support centre</span></div><ChevronRight size={14} /></button><div className="workspace-user"><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{userName || "Account"}</strong><span>Workspace · {businessName || "No business selected"}</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
-function WorkspaceTopbar({ title, onMobileMenu, storeHref }: { title: string; onMobileMenu: () => void; storeHref?: string }) {
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><button className="icon-btn"><Search size={17} /></button><button className="icon-btn notification"><Bell size={17} /><i /></button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+function WorkspaceTopbar({ title, onMobileMenu, storeHref, businessName, businesses, activeBusinessId, onBusinessChange, userName, businessId, onNavigate }: { title: string; onMobileMenu: () => void; storeHref?: string; businessName?: string; businesses: Array<{ id: number; name: string }>; activeBusinessId?: number; onBusinessChange: (id: number) => void; userName?: string | null; businessId?: number; onNavigate: (section: string) => void }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const search = trpc.workspace.search.useQuery({ businessId: businessId ?? 0, query: searchText.trim() }, { enabled: Boolean(businessId && searchOpen && searchText.trim().length >= 2) });
+  const notifications = trpc.workspace.notifications.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId), refetchInterval: 30000 });
+  const utils = trpc.useUtils();
+  const markRead = trpc.workspace.markRead.useMutation({ onSuccess: async () => { if (businessId) await utils.workspace.notifications.invalidate({ businessId }); } });
+  const markAllRead = trpc.workspace.markAllRead.useMutation({ onSuccess: async () => { if (businessId) await utils.workspace.notifications.invalidate({ businessId }); } });
+  const unread = notifications.data?.filter(item => !item.readAt).length ?? 0;
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu}><Menu size={19} /></button><div><small>{businessName || "NAIJASHOP"} / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions"><select aria-label="Switch business workspace" className="business-switcher" value={activeBusinessId ?? ""} disabled={businesses.length < 2} onChange={event => onBusinessChange(Number(event.target.value))}><option value="" disabled>Select business</option>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="icon-btn" aria-label="Search workspace" onClick={() => { setSearchOpen(!searchOpen); setNotificationsOpen(false); }}><Search size={17} /></button><button className="icon-btn notification" aria-label={unread ? `${unread} unread notifications` : "Notifications"} onClick={() => { setNotificationsOpen(!notificationsOpen); setSearchOpen(false); }}><Bell size={17} />{unread > 0 && <i />}</button><Link className="view-store-btn" href={storeHref || "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">{(userName || "U").split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div></div>
+    {searchOpen && <div className="workspace-popover search-popover"><div className="workspace-popover-head"><strong>Search this business</strong><button onClick={() => setSearchOpen(false)} aria-label="Close search"><X size={15}/></button></div><input autoFocus value={searchText} onChange={event => setSearchText(event.target.value)} placeholder="Products, orders or customers…" />{searchText.trim().length < 2 ? <p>Enter at least two characters.</p> : search.isLoading ? <p>Searching…</p> : search.error ? <p>{search.error.message}</p> : search.data?.length ? search.data.map(item => <button className="workspace-search-result" key={item.type + item.id} onClick={() => { onNavigate(item.type === "Product" ? "Products" : item.type === "Order" ? "Orders" : "Customers"); setSearchOpen(false); setSearchText(""); }}><span><small>{item.type}</small><strong>{item.title}</strong><em>{item.detail}</em></span><ChevronRight size={15}/></button>) : <p>No matching records found.</p>}</div>}
+    {notificationsOpen && <div className="workspace-popover notifications-popover"><div className="workspace-popover-head"><strong>Notifications {unread > 0 ? `(${unread} new)` : ""}</strong><button disabled={!unread || markAllRead.isPending} onClick={() => businessId && markAllRead.mutate({ businessId })}>Mark all read</button></div>{notifications.isLoading ? <p>Loading notifications…</p> : notifications.data?.length ? notifications.data.map(item => <button className={`workspace-notification ${item.readAt ? "" : "unread"}`} key={item.id} onClick={() => { if (businessId && !item.readAt) markRead.mutate({ businessId, notificationId: item.id }); onNavigate("Orders"); setNotificationsOpen(false); }}><strong>{item.title}</strong><span>{item.body}</span><small>{new Date(item.createdAt).toLocaleString("en-NG")}</small></button>) : <p>You are all caught up. New order activity will appear here.</p>}</div>}
+  </header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -302,11 +318,11 @@ function MetricCard({ label, value, change, note, tone = "default" }: { label: s
 }
 
 function SalesChart() {
-  return <div className="panel sales-panel"><div className="panel-heading"><div><small className="eyebrow">THIS MONTH</small><h3>Sales performance</h3></div><button className="select-btn">Last 30 days <ChevronDown size={14} /></button></div><div className="sales-chart"><div className="chart-y"><span>₦1.2m</span><span>₦800k</span><span>₦400k</span><span>₦0</span></div><div className="sales-chart-main"><div className="sales-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none"><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22 V220 H0Z" fill="url(#salesArea)" opacity=".12" /><defs><linearGradient id="salesArea" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg><div className="sales-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div></div></div>;
+  return <div className="panel sales-panel"><div className="panel-heading"><div><small className="eyebrow">THIS MONTH</small><h3>Sales performance</h3></div><span className="select-btn">Last 30 days</span></div><div className="sales-chart"><div className="chart-y"><span>₦1.2m</span><span>₦800k</span><span>₦400k</span><span>₦0</span></div><div className="sales-chart-main"><div className="sales-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none"><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22 V220 H0Z" fill="url(#salesArea)" opacity=".12" /><defs><linearGradient id="salesArea" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg><div className="sales-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div></div></div>;
 }
 
-function OrdersPanel({ orders, onFulfill }: { orders: DemoOrder[]; onFulfill: (id: string) => void }) {
-  return <div className="panel orders-panel"><div className="panel-heading"><div><small className="eyebrow">OPERATIONS</small><h3>Recent orders</h3></div><button className="text-btn">View all <ArrowUpRight size={14} /></button></div><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.slice(0, 4).map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => order.status === "Paid" && onFulfill(order.id)}>{order.status === "Paid" ? <><span className="status-dot" /> Paid · click to process</> : <><span className="status-dot" /> {order.status}</>}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+function OrdersPanel({ orders, onFulfill, onChange }: { orders: DemoOrder[]; onFulfill: (id: string) => void; onChange: (name: string) => void }) {
+  return <div className="panel orders-panel"><div className="panel-heading"><div><small className="eyebrow">OPERATIONS</small><h3>Recent orders</h3></div><button className="text-btn" onClick={() => onChange("Orders")}>View all <ArrowUpRight size={14} /></button></div><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.slice(0, 4).map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => order.status === "Paid" && onFulfill(order.id)}>{order.status === "Paid" ? <><span className="status-dot" /> Paid · click to process</> : <><span className="status-dot" /> {order.status}</>}</button><span className="row-more" aria-hidden="true"><MoreHorizontal size={16} /></span></div>)}</div></div>;
 }
 
 function OverviewView({ onChange, businessId }: { onChange: (name: string) => void; businessId?: number }) {
@@ -323,7 +339,7 @@ function OverviewView({ onChange, businessId }: { onChange: (name: string) => vo
       <div className="welcome-line"><div><span className="eyebrow">YOUR BUSINESS / SAVED RECORDS</span><h2>Welcome back.</h2><p>These figures come from your business database.</p></div><Button variant="coral" onClick={() => onChange("Products")}><Package size={15} /> Manage products</Button></div>
       <div className="metrics-grid"><MetricCard label="Paid revenue" value={formatNaira(paidRevenue)} note="Only orders marked paid" tone="coral" /><MetricCard label="Orders" value={String(orders.length)} note="Recorded orders" tone="green" /><MetricCard label="Products" value={String(products.length)} note="Saved catalogue" /><MetricCard label="Customers" value={String(customers.length)} note="Saved contacts" /></div>
       <div className="overview-grid">
-        <div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">STOCK WATCH</small><h3>Needs attention</h3></div><Package size={16} /></div>
+        <div className="panel setup-checklist"><div className="panel-heading"><div><small className="eyebrow">GETTING STARTED</small><h3>Set up your workspace</h3></div><Pill tone={products.length ? "green" : "coral"}>{products.length ? "In progress" : "Start here"}</Pill></div><div className="setup-checklist-grid"><button onClick={() => onChange("Products")}><span className={products.length ? "setup-done" : ""}>{products.length ? "✓" : "1"}</span><strong>Add your products</strong><small>{products.length ? `${products.length} saved in catalogue` : "Create your first product"}</small></button><button onClick={() => onChange("Storefront")}><span>2</span><strong>Customize your website</strong><small>Choose a look and publish your store</small></button><button onClick={() => onChange("Payments")}><span>3</span><strong>Set up payments</strong><small>Connect how customers pay you</small></button><button onClick={() => onChange("Team")}><span>4</span><strong>Invite your team</strong><small>Give staff the right access</small></button></div></div><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">STOCK WATCH</small><h3>Needs attention</h3></div><Package size={16} /></div>
           {lowStock.length ? lowStock.slice(0,5).map(product => <div className="next-item" key={product.id}><div className="next-icon coral"><Package size={16} /></div><div><strong>{product.name}</strong><p>{product.stockQuantity} units remaining.</p><button onClick={() => onChange("Products")}>Review catalogue <ArrowUpRight size={13} /></button></div></div>) : <div className="empty-state">No low-stock products in your saved catalogue.</div>}
         </div>
         <div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">RECENT ACTIVITY</small><h3>Latest orders</h3></div><ReceiptText size={16} /></div>
@@ -333,7 +349,7 @@ function OverviewView({ onChange, businessId }: { onChange: (name: string) => vo
       </div>
     </div>;
   }
-  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">DEMO WORKSPACE</span><h2>Good morning, Tayo <span>✦</span></h2><p>You're exploring seeded SoleMate sample data.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={demoOrders} onFulfill={handleFulfill} /></div>;
+  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">DEMO WORKSPACE</span><h2>Good morning, Tayo <span>✦</span></h2><p>You're exploring seeded SoleMate sample data.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={demoOrders} onFulfill={handleFulfill} onChange={onChange} /></div>;
 }
 function ProductsView({ businessId }: { businessId?: number }) {
   const query = trpc.products.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
@@ -512,7 +528,7 @@ function ProductsView({ businessId }: { businessId?: number }) {
       {query.isLoading && businessId ? <div className="empty-state">Loading products…</div> : filtered.map(item => <div className="product-row" key={item.id}>
         <div className="product-name-cell"><div className="table-product-image" style={{ background: item.accent }}>{item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <Package size={20} aria-label="No product image" />}</div><div><strong>{item.name}</strong><span>{item.category}</span></div></div>
         <span className="mono">{item.sku}</span><strong>{formatNaira(item.price)}</strong><span className={item.stock < 10 ? "coral-text" : ""}>{item.stock} units</span>
-        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button>{item.status !== "Archived" && <button className="text-btn" disabled={archiveProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Archive this product? It will be hidden from your storefront, while existing order and stock history are preserved.")) archiveProduct.mutate({ businessId: businessId!, productId }); }}>Archive</button>}<button className="text-btn" disabled={deleteProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Permanently delete this product? Existing order and inventory records will keep their saved product details, but will no longer link to this product.")) deleteProduct.mutate({ businessId: businessId!, productId }); }}>Delete</button></div> : <button className="row-more"><MoreHorizontal size={16} /></button>}
+        <Pill tone={item.status === "In stock" ? "green" : "coral"}>{item.status}</Pill>{businessId ? <div className="product-row-actions"><button className="text-btn" onClick={() => { const product = query.data?.find(value => value.id === Number(item.id)); if (!product) return; setEditingProductId(product.id); setName(product.name); setSku(product.sku ?? ""); setCategory(product.category ?? ""); setDescription(product.description ?? ""); setPrice(String(Number(product.price))); setStock(String(product.stockQuantity)); setWeightGrams(String(product.weightGrams)); setOptionsText(product.options.map(option => option.name + ": " + option.values.join(", ")).join("\n")); setImagesText(product.images.join("\n")); setProductStatus(product.status as "active" | "draft" | "archived"); setOpen(true); setError(""); }}>Edit</button><button className="text-btn" onClick={() => { setAdjustProductId(Number(item.id)); setStockChange("1"); setStockReason(""); setError(""); }}>Adjust stock</button>{item.status !== "Archived" && <button className="text-btn" disabled={archiveProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Archive this product? It will be hidden from your storefront, while existing order and stock history are preserved.")) archiveProduct.mutate({ businessId: businessId!, productId }); }}>Archive</button>}<button className="text-btn" disabled={deleteProduct.isPending} onClick={() => { const productId = Number(item.id); if (window.confirm("Permanently delete this product? Existing order and inventory records will keep their saved product details, but will no longer link to this product.")) deleteProduct.mutate({ businessId: businessId!, productId }); }}>Delete</button></div> : <span className="row-more" aria-hidden="true"><MoreHorizontal size={16} /></span>}
       </div>)}
       {businessId && !query.isLoading && filtered.length === 0 && <div className="empty-state">No products yet. Add the first product to your saved catalogue.</div>}
     </div>
@@ -711,9 +727,9 @@ function OrdersView({ businessId }: { businessId?: number }) {
         <span>{order.items.length ? order.items.map(item => `${item.productName}${item.options ? " (" + Object.entries(item.options).map(([key, value]) => key + ": " + value).join(", ") + ")" : ""} × ${item.quantity}`).join(", ") : "Legacy order · no item details"}<small>{order.fulfillmentMethod === "delivery" ? "Delivery · " + (order.shippingAddress?.city ?? "") + ", " + (order.shippingAddress?.state ?? "") : "Pickup"}</small></span>
         <strong>{formatNaira(Number(order.total))}</strong>
         <span className="order-status-actions"><Pill>{order.status}</Pill>{nextStatuses[order.status]?.length ? <select aria-label={`Update ${order.orderNumber} status`} defaultValue="" disabled={updateStatus.isPending} onChange={event => { const status = event.target.value as "confirmed" | "processing" | "shipped" | "delivered" | "cancelled"; if (status && businessId) updateStatus.mutate({ businessId, orderId: order.id, status }); }}><option value="">Update…</option>{nextStatuses[order.status].map(status => <option key={status} value={status}>{status}</option>)}</select> : null}</span>{order.paymentStatus !== "paid" && order.status !== "cancelled" && order.paymentStatus !== "pending" ? <button className="text-btn" onClick={() => { setPaymentOrderId(order.id); setPaymentEmail(""); setPaymentLink(""); setError(""); }}>Collect payment</button> : null}
-        <button className="row-more"><MoreHorizontal size={16} /></button>
+        <span className="row-more" aria-hidden="true"><MoreHorizontal size={16} /></span>
       </div><ShippingControls businessId={businessId!} order={order} /></div>) : demoOrders.map(order => <div className="order-row" key={order.id}>
-        <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button>
+        <span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={"status status-" + order.status.toLowerCase()} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><span className="row-more" aria-hidden="true"><MoreHorizontal size={16} /></span>
       </div>)}
       {businessId && !query.isLoading && saved.length === 0 && <div className="empty-state">No orders yet. Create a manual order with saved catalogue products. Storefront demo checkout remains simulated.</div>}
     </div></div>
@@ -879,7 +895,7 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
       <div className="builder-preview"><div className="preview-toolbar"><div className="device-toggle"><button className={previewDevice === "desktop" ? "active" : ""} onClick={() => setPreviewDevice("desktop")} aria-label="Desktop preview"><MonitorIcon /></button><button className={previewDevice === "mobile" ? "active" : ""} onClick={() => setPreviewDevice("mobile")} aria-label="Mobile preview"><PhoneIcon /></button></div><span><span className="pulse-dot" /> Draft preview</span></div>
         <div className={"store-preview builder-preview-" + previewDevice} data-hero-layout={config.heroLayout} style={{ "--store-primary": config.primaryColor, "--store-accent": config.accentColor, fontFamily: config.fontFamily === "serif" ? "Georgia, serif" : config.fontFamily === "display" ? "Arial Black, sans-serif" : "Arial, sans-serif" } as React.CSSProperties}>
           {activeTemplate ? <TemplateSitePreview template={activeTemplate} businessName={businessName} headline={config.heroTitle} subtitle={config.heroSubtitle} config={config} mobile={previewDevice === "mobile"} /> : <><div className="store-preview-nav"><strong>{businessName || "YOUR BUSINESS"}</strong><div><span>Shop</span><span>About</span></div><div><ShoppingBag size={14} /></div></div>
-          <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><button>Explore products <ArrowUpRight size={14} /></button></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
+          <div className="store-hero-preview"><div><small>{config.announcement}</small><h3>{config.heroTitle}</h3><p>{config.heroSubtitle}</p><span className="mock-action">Explore products <ArrowUpRight size={14} /></span></div><div className="preview-hero-image">{config.heroImageUrl ? <img src={config.heroImageUrl} alt="" /> : <div className="store-image-placeholder"><Store size={38} /></div>}</div></div>
           <div className="preview-products"><div className="preview-section-title"><span>ABOUT THE BUSINESS</span></div><h3>{config.aboutTitle}</h3><p>{config.aboutBody}</p></div></>}
         </div>
       </div>
@@ -1191,6 +1207,7 @@ function MerchantWorkspace() {
   const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
+  const [inviteError, setInviteError] = useState("");
   const businessQuery = trpc.businesses.list.useQuery(undefined, { enabled: Boolean(auth.data) });
   const [savedId, setSavedId] = useState<number | undefined>(() => {
     const id = Number(localStorage.getItem("naijashop-active-business-id"));
@@ -1205,6 +1222,26 @@ function MerchantWorkspace() {
   }, [businessQuery.data, savedId]);
   const business = businessQuery.data?.find(item => item.id === savedId) ?? businessQuery.data?.[0];
   const businessId = business?.id;
+  const inviteToken = new URLSearchParams(window.location.search).get("invite");
+  const inviteHandled = useRef(false);
+  const utils = trpc.useUtils();
+  const acceptInvite = trpc.team.accept.useMutation({
+    onSuccess: async result => {
+      await utils.businesses.list.invalidate();
+      localStorage.setItem("naijashop-active-business-id", String(result.businessId));
+      setSavedId(result.businessId);
+      setActive("Team");
+      setInviteError("");
+      window.history.replaceState({}, "", "/merchant");
+    },
+    onError: error => setInviteError(error.message),
+  });
+  useEffect(() => {
+    if (auth.data && inviteToken && !inviteHandled.current) {
+      inviteHandled.current = true;
+      acceptInvite.mutate({ token: inviteToken });
+    }
+  }, [auth.data?.id, inviteToken]);
   if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
   if (!auth.data) return <AuthPage initialMode="login" />;
   const views: Record<string, React.ReactNode> = {
@@ -1214,24 +1251,150 @@ function MerchantWorkspace() {
     Products: <ProductsView businessId={businessId} />,
     Orders: <OrdersView businessId={businessId} />,
     Customers: <CustomersView businessId={businessId} />,
+    Team: <TeamView businessId={businessId} />,
+    Media: <MediaView businessId={businessId} />,
     Analytics: <AnalyticsView businessId={businessId} />,
     WhatsApp: <WhatsAppView businessId={businessId} />,
     "AI assistant": <AssistantView businessId={businessId} businessName={business?.name} />,
     Billing: <BillingView businessId={businessId} />,
     Payments: <PaymentsView businessId={businessId} />,
     Support: <SupportView businessId={businessId} />,
+    Account: <AccountView />,
     Settings: <SettingsView business={business} />,
   };
-  return <div className="workspace-shell">
-    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
+  return <div className="workspace-shell">{inviteError && <div className="workspace-invite-error" role="alert">{inviteError}</div>}
+    <div className={"rail-wrap " + (mobileRail ? "mobile-open" : "")}><WorkspaceRail active={active} userName={auth.data.name} businessName={business?.name} onChange={name => { setActive(name); setMobileRail(false); }} /></div>
     {mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} />}
-    <div className="workspace-main"><WorkspaceTopbar title={active} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
+    <div className="workspace-main"><WorkspaceTopbar title={active} businessId={businessId} onNavigate={setActive} businessName={business?.name} businesses={businessQuery.data ?? []} activeBusinessId={businessId} onBusinessChange={id => { setSavedId(id); localStorage.setItem("naijashop-active-business-id", String(id)); }} userName={auth.data.name} storeHref={business ? `/store/${business.slug}` : undefined} onMobileMenu={() => setMobileRail(true)} />
       <main className="workspace-content">
         {businessQuery.isLoading ? <div className="panel workspace-loading">Loading your workspace…</div> : <>
           {business && <div className="active-business-strip"><span className="pulse-dot" /> <strong>{business.name}</strong><small>{business.industryId.replaceAll("-", " ")}</small></div>}
           {views[active]}
         </>}
       </main>
+    </div>
+  </div>;
+}
+
+function MediaView({ businessId }: { businessId?: number }) {
+  const query = trpc.media.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [purpose, setPurpose] = useState<"logo" | "hero" | "website" | "document">("website");
+  const [error, setError] = useState("");
+  const [replaceAssetId, setReplaceAssetId] = useState<number | null>(null);
+  const removeAsset = trpc.media.delete.useMutation({
+    onSuccess: async () => { if (businessId) await utils.media.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const archive = trpc.media.archive.useMutation({
+    onSuccess: async () => { if (businessId) await utils.media.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const upload = trpc.media.upload.useMutation({
+    onSuccess: async () => {
+      setError("");
+      if (replaceAssetId && businessId) { await removeAsset.mutateAsync({ businessId, assetId: replaceAssetId }); setReplaceAssetId(null); }
+      if (businessId) await utils.media.list.invalidate({ businessId });
+    },
+    onError: cause => { setError(cause.message); setReplaceAssetId(null); },
+  });
+  const chooseFile = async (event: React.ChangeEvent<HTMLInputElement>, assetId?: number) => {
+    const file = event.target.files?.[0];
+    if (!file || !businessId) return;
+    if (!file.type.startsWith("image/")) { setError("Choose a valid image file."); return; }
+    setError("");
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Your browser could not prepare this image.");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error("Image compression failed.")), "image/webp", 0.82));
+      if (blob.size > 5 * 1024 * 1024) throw new Error("The compressed image is still larger than 5 MB.");
+      const reader = new FileReader();
+      reader.onload = () => {
+        setReplaceAssetId(assetId ?? null);
+        upload.mutate({ businessId, purpose, fileName: file.name.replace(/\.[^.]+$/, "") + ".webp", contentType: "image/webp", dataBase64: String(reader.result) });
+      };
+      reader.onerror = () => setError("The selected image could not be read.");
+      reader.readAsDataURL(blob);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Image preparation failed."); }
+    event.target.value = "";
+  };
+  if (!businessId) return <div className="panel empty-state">Create a business workspace before uploading media.</div>;
+  const usage = query.data?.usageBytes ?? 0, quota = query.data?.quotaBytes ?? 1;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">BUSINESS ASSETS</span><h2>Your media library.</h2><p>Upload, replace and manage reusable images for logos, hero banners and website content.</p></div><Pill tone="green">Tenant-scoped storage</Pill></div>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">UPLOAD ASSET</small><h3>Add an image</h3></div><Image size={17} /></div>
+      <label>Asset purpose<select value={purpose} onChange={event => setPurpose(event.target.value as "logo" | "hero" | "website" | "document")}><option value="logo">Business logo</option><option value="hero">Hero / banner</option><option value="website">Website image</option><option value="document">Other business image</option></select></label>
+      <label>Choose image<input type="file" accept="image/*" onChange={event => void chooseFile(event)} disabled={upload.isPending} /></label>
+      <p className="form-hint">Images are resized to a maximum 2,000 px edge and compressed to WebP before upload. 5 MB maximum after compression.</p>
+      <div className="media-usage"><div><strong>Storage used</strong><span>{(usage / 1048576).toFixed(1)} MB of {(quota / 1048576).toFixed(0)} MB</span></div><div className="media-usage-track"><i style={{ width: `${Math.min(100, usage / quota * 100)}%` }} /></div></div>
+      {upload.isPending && <p className="form-hint">Optimizing and uploading image…</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">SAVED ASSETS</small><h3>Media library</h3></div><Pill>{query.data?.assets.length ?? 0} files</Pill></div>
+      {query.isLoading ? <div className="empty-state">Loading media library…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : query.data?.assets.length ? <div className="media-library-grid">{query.data.assets.map(asset => <div className="media-library-item" key={asset.id}><img src={asset.url} alt={asset.fileName} /><div><strong>{asset.fileName}</strong><span>{asset.purpose} · {(asset.sizeBytes / 1024).toFixed(0)} KB</span><div className="media-library-actions"><button type="button" onClick={() => { void navigator.clipboard.writeText(asset.url); }}>Copy URL</button><label className="media-replace">Replace<input type="file" accept="image/*" onChange={event => void chooseFile(event, asset.id)} /></label><button type="button" onClick={() => archive.mutate({ businessId, assetId: asset.id })}>Archive</button><button type="button" onClick={() => { if (window.confirm("Permanently delete this stored image?")) removeAsset.mutate({ businessId, assetId: asset.id }); }}>Delete</button></div></div></div>)}</div> : <div className="empty-state">No media uploaded yet.</div>}
+    </div>
+  </div>;
+}
+
+function TeamView({ businessId }: { businessId?: number }) {
+  const query = trpc.team.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
+  const utils = trpc.useUtils();
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"manager" | "staff" | "viewer">("staff");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const invite = trpc.team.invite.useMutation({
+    onSuccess: async () => { setEmail(""); setRole("staff"); setError(""); setNotice("Invitation sent successfully."); if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const updateRole = trpc.team.updateRole.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const updatePermissions = trpc.team.updatePermissions.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const remove = trpc.team.remove.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  const revoke = trpc.team.revokeInvitation.useMutation({
+    onSuccess: async () => { if (businessId) await utils.team.list.invalidate({ businessId }); },
+    onError: cause => setError(cause.message),
+  });
+  if (!businessId) return <div className="panel empty-state">Create a business workspace before managing its team.</div>;
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">WORKSPACE ACCESS</span><h2>Bring your team into the business.</h2><p>Invite staff using their email address and choose what level of access they receive.</p></div><Pill tone="green">Role-based access</Pill></div>
+    <form className="panel inline-create-form" onSubmit={event => { event.preventDefault(); invite.mutate({ businessId, email: email.trim(), role }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">NEW INVITATION</small><h3>Invite a team member</h3></div><UserPlus size={17} /></div>
+      <label>Email address<input type="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} placeholder="teammate@example.com" /></label>
+      <label>Workspace role<select value={role} onChange={event => setRole(event.target.value as "manager" | "staff" | "viewer")}><option value="manager">Manager — manage day-to-day operations</option><option value="staff">Staff — work with business records</option><option value="viewer">Viewer — read-only access</option></select></label>
+      <p className="metric-note">Invitations are sent by email and expire after 7 days. Staff seats are limited by your subscription plan.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint" role="status">{notice}</p>}
+      <Button type="submit" variant="coral" disabled={invite.isPending}>{invite.isPending ? "Sending invitation…" : "Send invitation"}</Button>
+    </form>
+    <div className="panel admin-record-panel">
+      <div className="panel-heading"><div><small className="eyebrow">WORKSPACE MEMBERS</small><h3>People with access</h3></div><Pill>{(query.data?.members.length ?? 0) + (query.data?.owner ? 1 : 0)} members</Pill></div>
+      {query.isLoading ? <div className="empty-state">Loading team…</div> : query.error ? <div className="empty-state">{query.error.message}</div> : <>
+        {query.data?.owner && <div className="admin-record-row"><div className="tenant-avatar">{(query.data.owner.name || "O").slice(0,2).toUpperCase()}</div><div><strong>{query.data.owner.name || "Business owner"}</strong><span>{query.data.owner.email || "Owner account"}</span></div><Pill tone="green">Owner</Pill></div>}
+        {query.data?.members.map(member => <div className="admin-record-row" key={member.id}>
+          <div className="tenant-avatar">{(member.name || member.email || "S").slice(0,2).toUpperCase()}</div><div><strong>{member.name || member.email}</strong><span>{member.email} · Joined {new Date(member.createdAt).toLocaleDateString("en-NG")}</span></div>
+          <select aria-label={"Role for " + (member.email || member.name || "member")} value={member.role} disabled={updateRole.isPending} onChange={event => updateRole.mutate({ businessId, memberId: member.id, role: event.target.value as "manager" | "staff" | "viewer" })}><option value="manager">Manager</option><option value="staff">Staff</option><option value="viewer">Viewer</option></select>
+          <details className="team-permissions"><summary>Module permissions</summary><div className="team-permissions-grid">{["products","orders","customers","bookings","inventory","storefront","team","analytics","settings","media","assistant","communications","payments","delivery","billing","support","notifications"].map(module => <div className="team-permission-module" key={module}><strong>{module[0].toUpperCase()+module.slice(1)}</strong><label><span>View</span><input type="checkbox" aria-label={module+" read access"} checked={member.permissions?.[module]?.read ?? true} onChange={event => { const current = member.permissions ?? {}; const existing = current[module] ?? {}; const read = event.target.checked; updatePermissions.mutate({ businessId, memberId: member.id, permissions: { ...current, [module]: { ...existing, read, ...(read ? {} : { write: false }) } } }); }} /></label><label><span>Edit</span><input type="checkbox" aria-label={module+" write access"} checked={member.permissions?.[module]?.write ?? (member.role !== "viewer")} disabled={member.permissions?.[module]?.read === false} onChange={event => { const current = member.permissions ?? {}; const existing = current[module] ?? {}; const write = event.target.checked; updatePermissions.mutate({ businessId, memberId: member.id, permissions: { ...current, [module]: { ...existing, read: true, write } } }); }} /></label></div>)}</div></details><Button variant="ghost" onClick={() => { if (window.confirm("Remove this person from the workspace?")) remove.mutate({ businessId, memberId: member.id }); }}>Remove</Button>
+        </div>)}
+        {query.data?.invitations.length ? <><div className="panel-heading"><div><small className="eyebrow">WAITING FOR ACCEPTANCE</small><h3>Pending invitations</h3></div><Pill>{query.data.invitations.length} pending</Pill></div>{query.data.invitations.map(item => <div className="admin-record-row" key={item.id}><div className="tenant-avatar"><Send size={15} /></div><div><strong>{item.invitedEmail}</strong><span>{item.role} · Expires {new Date(item.expiresAt).toLocaleDateString("en-NG")}</span></div><Button variant="ghost" onClick={() => revoke.mutate({ businessId, invitationId: item.id })}>Revoke</Button></div>)}</> : null}
+        {!query.data?.members.length && !query.data?.invitations.length && <div className="empty-state">No team members yet. Invite someone to help run this business.</div>}
+      </>}
     </div>
   </div>;
 }
@@ -1417,18 +1580,92 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   </div>;
 }
 
-function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; timezone: string; currency: string } }) {
+function AccountView() {
+  const auth = trpc.auth.me.useQuery();
+  const utils = trpc.useUtils();
+  const [name, setName] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailNotice, setEmailNotice] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [securityBusy, setSecurityBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { if (auth.data?.name) setName(auth.data.name); }, [auth.data?.name]);
+  const profile = trpc.auth.updateProfile.useMutation({
+    onSuccess: async () => { setNotice("Account profile saved."); setError(""); await utils.auth.me.invalidate(); },
+    onError: cause => setError(cause.message),
+  });
+  const password = trpc.auth.changePassword.useMutation({
+    onSuccess: () => setLocation("/login?session=revoked"),
+    onError: cause => setError(cause.message),
+  });
+  const [, setLocation] = useLocation();
+  const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/login") });
+  const logoutAll = trpc.auth.logoutAll.useMutation({ onSuccess: () => setLocation("/login") });
+  return <div className="subview">
+    <div className="subview-head"><div><span className="eyebrow">PERSONAL ACCOUNT</span><h2>Account and security.</h2><p>Manage the account you use to access your NaijaShop workspaces.</p></div><Pill tone="green">Private account</Pill></div>
+    <form className="panel settings-card" onSubmit={event => { event.preventDefault(); profile.mutate({ name: name.trim() }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">PROFILE</small><h3>Your details</h3></div><Users size={16} /></div>
+      <label>Full name<input required minLength={2} maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label>Email address<input value={auth.data?.email ?? ""} readOnly /></label>
+      <p className="form-hint">To change your login email, confirm ownership of the new address.</p>
+      <label>New email address<input type="email" required value={newEmail} onChange={event => setNewEmail(event.target.value)} placeholder="you@example.com" /></label>
+      <label>Current password<input type="password" required value={emailPassword} onChange={event => setEmailPassword(event.target.value)} /></label>
+      <Button type="button" variant="ghost" disabled={securityBusy || !newEmail || !emailPassword} onClick={async () => { setSecurityBusy(true); setEmailNotice(""); try { const response = await fetch("/api/auth/email-change/request", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ email: newEmail, password: emailPassword }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not request email change."); setEmailNotice(data.message || "Check your new email for a confirmation link."); setNewEmail(""); setEmailPassword(""); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "Email change failed."); } finally { setSecurityBusy(false); } }}>Send verification link</Button>{emailNotice && <p className="form-hint" role="status">{emailNotice}</p>}
+      <Button type="submit" variant="coral" disabled={profile.isPending}>{profile.isPending ? "Saving…" : "Save profile"}</Button>
+    </form>
+    <form className="panel settings-card" onSubmit={event => { event.preventDefault(); setError(""); setNotice(""); if (newPassword !== confirmPassword) { setError("The new passwords do not match."); return; } password.mutate({ currentPassword, newPassword }); }}>
+      <div className="panel-heading"><div><small className="eyebrow">SECURITY</small><h3>Change password</h3></div><LockKeyhole size={16} /></div>
+      <label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} /></label>
+      <label>New password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={newPassword} onChange={event => setNewPassword(event.target.value)} /></label>
+      <label>Confirm new password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></label>
+      <p className="form-hint">Use at least 12 characters. Your password is stored as a salted scrypt hash.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-hint">{notice}</p>}
+      <Button type="submit" variant="coral" disabled={password.isPending}>{password.isPending ? "Updating…" : "Change password"}</Button>
+    </form>
+    <div className="panel settings-card">
+      <div className="panel-heading"><div><small className="eyebrow">MULTI-FACTOR AUTHENTICATION</small><h3>{auth.data?.mfaEnabled ? "Authenticator enabled" : "Protect your account"}</h3></div><ShieldCheck size={16} /></div>
+      <p className="form-hint">Use an authenticator app with time-based one-time passwords. Recovery codes are shown once when you enable it.</p>
+      {!auth.data?.mfaEnabled ? <>
+        <label>Current password to enable MFA<input type="password" value={mfaPassword} onChange={event => setMfaPassword(event.target.value)} /></label><Button variant="ghost" disabled={securityBusy || !mfaPassword} onClick={async () => { setSecurityBusy(true); setEmailNotice(""); try { const response = await fetch("/api/auth/mfa/setup", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ password: mfaPassword }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "MFA setup failed."); setMfaSecret(data.secret); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA setup failed."); } finally { setSecurityBusy(false); } }}>Set up authenticator</Button>
+        {mfaSecret && <><p className="form-hint">Add this key manually in your authenticator app: <strong>{mfaSecret}</strong></p><label>6-digit authenticator code<input inputMode="numeric" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, ""))} /></label><Button variant="coral" disabled={securityBusy || mfaCode.length !== 6} onClick={async () => { setSecurityBusy(true); try { const response = await fetch("/api/auth/mfa/enable", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ code: mfaCode }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not enable MFA."); setRecoveryCodes(data.recoveryCodes || []); setMfaSecret(""); setMfaCode(""); setMfaPassword(""); await utils.auth.me.invalidate(); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA activation failed."); } finally { setSecurityBusy(false); } }}>Confirm and enable MFA</Button></>}
+      </> : <>
+        <label>Current password<input type="password" value={mfaPassword} onChange={event => setMfaPassword(event.target.value)} /></label><label>Authenticator or recovery code<input value={mfaCode} onChange={event => setMfaCode(event.target.value)} /></label>
+        <Button variant="ghost" disabled={securityBusy || !mfaPassword || !mfaCode} onClick={async () => { setSecurityBusy(true); try { const response = await fetch("/api/auth/mfa/disable", { method: "POST", headers: { "content-type": "application/json" }, credentials: "include", body: JSON.stringify({ password: mfaPassword, code: mfaCode }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not disable MFA."); window.location.assign("/login"); } catch (cause) { setEmailNotice(cause instanceof Error ? cause.message : "MFA update failed."); } finally { setSecurityBusy(false); } }}>Disable MFA</Button>
+      </>}
+      {recoveryCodes.length > 0 && <div><strong>Save these recovery codes now. Each can be used once.</strong><ul>{recoveryCodes.map(code => <li key={code}><code>{code}</code></li>)}</ul><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(recoveryCodes.join("\\n")); }}>Copy recovery codes</Button></div>}
+      {emailNotice && <p className="form-hint" role="status">{emailNotice}</p>}
+    </div>
+    <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">SESSION</small><h3>Sign out</h3></div><LockKeyhole size={16} /></div><p className="form-hint">Sign out of this browser when you are finished.</p><Button variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>{logout.isPending ? "Signing out…" : "Sign out"}</Button><Button variant="ghost" onClick={() => { if (window.confirm("Sign out of all devices? You will need to log in again here.")) logoutAll.mutate(); }} disabled={logoutAll.isPending}>{logoutAll.isPending ? "Revoking sessions…" : "Sign out of all devices"}</Button></div>
+  </div>;
+}
+
+function SettingsView({ business }: { business?: { id: number; name: string; slug: string; businessType: string | null; contactEmail: string | null; phone: string | null; address: string | null; city: string | null; state: string | null; timezone: string; currency: string } }) {
   const utils = trpc.useUtils();
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [timezone, setTimezone] = useState("Africa/Lagos");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     if (!business) return;
     setName(business.name); setBusinessType(business.businessType ?? "");
+    setContactEmail(business.contactEmail ?? ""); setPhone(business.phone ?? "");
+    setAddress(business.address ?? ""); setCity(business.city ?? ""); setState(business.state ?? "");
     setTimezone(business.timezone);
-  }, [business?.id, business?.name, business?.businessType, business?.timezone]);
+  }, [business?.id, business?.name, business?.businessType, business?.contactEmail, business?.phone, business?.address, business?.city, business?.state, business?.timezone]);
   const update = trpc.businesses.update.useMutation({
     onSuccess: async () => {
       setNotice("Business profile saved."); setError("");
@@ -1440,7 +1677,7 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
     event.preventDefault();
     if (!business) return;
     setNotice(""); setError("");
-    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, timezone: timezone.trim(), currency: "NGN" });
+    update.mutate({ businessId: business.id, name: name.trim(), businessType: businessType.trim() || undefined, contactEmail: contactEmail.trim() || null, phone: phone.trim() || null, address: address.trim() || null, city: city.trim() || null, state: state.trim() || null, timezone: timezone.trim(), currency: "NGN" });
   };
   if (!business) return <div className="panel empty-state">Create or select a business before changing its settings.</div>;
   return <div className="subview">
@@ -1450,6 +1687,10 @@ function SettingsView({ business }: { business?: { id: number; name: string; slu
         <div className="panel-heading"><div><small className="eyebrow">BUSINESS PROFILE</small><h3>Business identity</h3></div><Palette size={16} /></div>
         <label>Business name<input required minLength={2} maxLength={160} value={name} onChange={event => setName(event.target.value)} /></label>
         <label>Business type<input maxLength={120} value={businessType} onChange={event => setBusinessType(event.target.value)} placeholder="e.g. Footwear retailer, salon, restaurant" /></label>
+        <label>Business contact email<input type="email" maxLength={320} value={contactEmail} onChange={event => setContactEmail(event.target.value)} placeholder="hello@yourbusiness.ng" /></label>
+        <label>Business phone<input type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+234…" /></label>
+        <label>Street address<input maxLength={255} value={address} onChange={event => setAddress(event.target.value)} placeholder="Street and number" /></label>
+        <div className="form-line"><label>City<input maxLength={120} value={city} onChange={event => setCity(event.target.value)} /></label><label>State<input maxLength={120} value={state} onChange={event => setState(event.target.value)} placeholder="Lagos" /></label></div>
         <label>Store address<div className="input-with-suffix"><input value={business.slug} readOnly /><span>Public slug</span></div></label>
         <p className="form-hint">Your public store URL is /store/{business.slug}. The slug stays stable when you rename the business.</p>
       </div>
@@ -1672,14 +1913,48 @@ function IndustryPicker() {
 
 function Onboarding() {
   const auth = trpc.auth.me.useQuery();
+  const draftQuery = trpc.onboarding.getDraft.useQuery(undefined, { enabled: Boolean(auth.data) });
+  const saveDraft = trpc.onboarding.saveDraft.useMutation();
+  const clearDraft = trpc.onboarding.clearDraft.useMutation();
   const [, setLocation] = useLocation();
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const [path, setPath] = useState<"self_service" | "assisted">("self_service");
   const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [result, setResult] = useState<"self_service" | "assisted" | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!draftQuery.isFetched || draftHydrated) return;
+    try {
+      const localDraft = JSON.parse(localStorage.getItem("naijashop-onboarding-draft") || "null");
+      const draft = localDraft ?? draftQuery.data;
+      const savedMode = draft?.path ?? draft?.setupMode;
+      if (savedMode === "self_service" || savedMode === "assisted") setPath(savedMode);
+      if (typeof draft?.businessName === "string") setBusinessName(draft.businessName);
+      if (typeof draft?.industryId === "string") saveIndustry(draft.industryId);
+      if (typeof draft?.businessType === "string") localStorage.setItem("naijashop-business-type", draft.businessType);
+      if (typeof draft?.email === "string") setEmail(draft.email);
+      if (typeof draft?.contactEmail === "string") setEmail(draft.contactEmail);
+      if (typeof draft?.phone === "string") setPhone(draft.phone);
+      if (typeof draft?.address === "string") setAddress(draft.address);
+      if (typeof draft?.city === "string") setCity(draft.city);
+      if (typeof draft?.state === "string") setState(draft.state);
+    } catch { localStorage.removeItem("naijashop-onboarding-draft"); }
+    setDraftHydrated(true);
+  }, [draftQuery.isFetched, draftHydrated]);
+  useEffect(() => {
+    if (!draftHydrated || !auth.data || result) return;
+    const draft = { businessName, industryId: readIndustry(), businessType: localStorage.getItem("naijashop-business-type") || getIndustry(readIndustry()).subcategories[0], contactEmail: email, phone, address, city, state, setupMode: path };
+    localStorage.setItem("naijashop-onboarding-draft", JSON.stringify({ ...draft, path }));
+    const timer = window.setTimeout(() => saveDraft.mutate(draft), 700);
+    return () => window.clearTimeout(timer);
+  }, [draftHydrated, auth.data?.id, path, businessName, email, phone, address, city, state, result]);
   const onboarding = trpc.onboarding.submit.useMutation({
-    onSuccess: data => { if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
+    onSuccess: data => { localStorage.removeItem("naijashop-onboarding-draft"); clearDraft.mutate(); if (data.mode === "self_service") localStorage.setItem("naijashop-active-business-id", String(data.business.id)); setResult(data.mode); },
     onError: mutationError => setError(mutationError.message),
   });
 
@@ -1693,12 +1968,15 @@ function Onboarding() {
       industryId,
       businessType,
       contactEmail: email.trim() || undefined,
+      phone: phone.trim() || undefined, address: address.trim() || undefined,
+      city: city.trim() || undefined, state: state.trim() || undefined,
       setupMode: path,
     });
   };
 
   if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
   if (!auth.data) return <AuthPage initialMode="register" />;
+  if (!draftHydrated) return <div className="auth-loading">Restoring your saved setup…</div>;
 
   return <div className="onboarding-page">
     <header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header>
@@ -1728,7 +2006,10 @@ function Onboarding() {
             <label>What should we call your business?<input value={businessName} onChange={event => setBusinessName(event.target.value)} placeholder="e.g. SoleMate" required minLength={2} maxLength={160} /></label>
             <IndustryPicker />
           </div>
-          <label>Your email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@yourbusiness.ng" /></label>
+          <label>Your business email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@yourbusiness.ng" /></label>
+          <label>Business phone number<input type="tel" maxLength={32} value={phone} onChange={event => setPhone(event.target.value)} placeholder="+234…" /></label>
+          <label>Business street address<input maxLength={255} value={address} onChange={event => setAddress(event.target.value)} placeholder="Street and number" /></label>
+          <div className="form-line"><label>City<input maxLength={120} value={city} onChange={event => setCity(event.target.value)} placeholder="e.g. Ikeja" /></label><label>State<input maxLength={120} value={state} onChange={event => setState(event.target.value)} placeholder="e.g. Lagos" /></label></div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="form-actions">
             <button type="button" className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button>
@@ -1752,7 +2033,7 @@ function AdminDashboard() {
       {adminNav.map(([label, Icon]) => <button key={label} onClick={() => setActive(label)} className={active === label ? "active" : ""}><Icon size={16} />{label}</button>)}
       <div className="admin-rail-bottom"><Pill tone="green"><span className="status-dot" /> Connected to platform data</Pill><Link href="/">Exit admin <ArrowUpRight size={13} /></Link></div>
     </aside>
-    <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><button className="icon-btn"><Bell size={17} /></button><div className="admin-avatar">SA</div></div></header>
+    <main className="admin-main"><header className="admin-topbar"><div><span className="eyebrow">NAIJASHOP / SUPER-ADMIN</span><h1>{active}</h1></div><div className="topbar-actions"><div className="admin-avatar">SA</div></div></header>
       <div className="admin-content">
         {active === "Plans" ? <AdminPlans /> : active === "Businesses" ? <AdminBusinesses /> : active === "Setup requests" ? <AdminSetupRequests /> : active === "Overview" ? <AdminOverview /> : active === "Usage" ? <AdminUsage /> : active === "Audit logs" ? <AdminAuditLogs /> : active === "Support" ? <AdminSupport /> : <div className="panel empty-state">{active} controls will appear when their underlying platform records are implemented.</div>}
       </div>
@@ -1968,6 +2249,7 @@ function AdminPlans() {
 export default function Home() {
   const [path] = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [path]);
+  if (path.startsWith("/forgot-password") || path.startsWith("/reset-password")) return <AccountRecovery />;
   if (path.startsWith("/login")) return <AuthPage initialMode="login" />;
   if (path.startsWith("/register")) return <AuthPage initialMode="register" />;
   if (path.startsWith("/merchant")) return <MerchantWorkspace />;

@@ -34,7 +34,7 @@ async function sendWhatsApp(input: { phoneNumberId: string; token: string; to: s
 
 export const communicationsRouter = router({
   settings: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "communications");
     const [account] = await db.select({
       whatsappPhoneNumberId: communicationAccounts.whatsappPhoneNumberId,
       whatsappBusinessAccountId: communicationAccounts.whatsappBusinessAccountId,
@@ -50,7 +50,7 @@ export const communicationsRouter = router({
     verifyToken: z.string().trim().min(16).max(200),
     autoReplyEnabled: z.boolean().default(false),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "communications");
     const plan = await getBusinessPlan(db, input.businessId);
     if (!plan.whatsappEnabled) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "WhatsApp automation is not included in this business's current plan. Upgrade or enable the WhatsApp add-on first." });
     let accessToken: string, verifyToken: string;
@@ -70,7 +70,7 @@ export const communicationsRouter = router({
   }),
 
   disconnectWhatsApp: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "communications");
     await db.update(communicationAccounts).set({
       whatsappEnabled: false, whatsappAutoReplyEnabled: false, whatsappAccessTokenEncrypted: null, whatsappVerifyTokenEncrypted: null, updatedAt: new Date(),
     }).where(eq(communicationAccounts.businessId, input.businessId));
@@ -82,7 +82,7 @@ export const communicationsRouter = router({
     channel: z.enum(["email", "whatsapp"]), subject: z.string().trim().max(240).optional(),
     message: z.string().trim().min(1).max(4000),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "communications");
     const [customer] = await db.select().from(customers).where(and(
       eq(customers.id, input.customerId), eq(customers.businessId, input.businessId),
     )).limit(1);
@@ -118,7 +118,7 @@ export const communicationsRouter = router({
   }),
 
   history: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), customerId: z.number().int().positive().optional() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "communications");
     return db.select().from(customerMessages).where(and(
       eq(customerMessages.businessId, input.businessId),
       ...(input.customerId ? [eq(customerMessages.customerId, input.customerId)] : []),

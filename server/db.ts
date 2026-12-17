@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { InsertUser, users } from "../drizzle/schema";
@@ -103,4 +103,30 @@ export async function getUserByOpenId(openId: string) {
   }
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result[0];
+}
+
+export async function updateUserProfile(userId: number, name: string) {
+  const database = await getDb();
+  if (!database) throw new Error("Database is not available");
+  const [user] = await database.update(users).set({ name, updatedAt: new Date() })
+    .where(eq(users.id, userId)).returning({ id: users.id, name: users.name, email: users.email });
+  if (!user) throw new Error("Account not found");
+  return user;
+}
+
+export async function updateUserPassword(userId: number, passwordHash: string): Promise<void> {
+  const database = await getDb();
+  if (!database) throw new Error("Database is not available");
+  const [user] = await database.update(users).set({ passwordHash, sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: new Date() })
+    .where(eq(users.id, userId)).returning({ id: users.id });
+  if (!user) throw new Error("Account not found");
+}
+
+export async function revokeUserSessions(userId: number): Promise<void> {
+  const database = await getDb();
+  if (!database) throw new Error("Database is not available");
+  await database.update(users).set({
+    sessionVersion: sql`${users.sessionVersion} + 1`,
+    updatedAt: new Date(),
+  }).where(eq(users.id, userId));
 }

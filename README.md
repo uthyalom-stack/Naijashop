@@ -1,24 +1,31 @@
 # NaijaShop — Nigeria-first business operating system
 
-NaijaShop is a multi-industry business platform for Nigerian merchants and service businesses. It combines professional storefronts, industry-aware operations, bookings and orders, customer management, an AI assistant, WhatsApp handover, billing, and platform administration in one responsive product.
+NaijaShop is a multi-industry SaaS for Nigerian merchants and service businesses. It brings storefronts, industry-aware operations, orders and bookings, customer management, payments, delivery, AI assistance, customer communications and platform administration into one responsive workspace.
 
-## Current Preview
+## Repository status
 
-The managed Preview is available at [naijashop-hbbcqaqh.manus.space](https://naijashop-hbbcqaqh.manus.space).
+The GitHub repository is the source of truth for the application. The older Manus preview is a design/prototype reference only; its demo credentials, localStorage state and integration labels must not be treated as production application behavior.
 
-The current demo includes 34 named industries plus an extensible **Other business** option and 350 generated template records: 10 style directions for each industry entry. The template library supports search, filters, favourites, previews, desktop/mobile modes, live demos, selection and customization flows.
+The template catalog is maintained in `client/src/lib/templateCatalog.ts`. It contains industry categories and reusable design directions; the number of catalog entries should not be described as the same number of individually hand-authored, unique templates.
 
-## Demo access
+## Core experiences
 
-- Merchant workspace: `owner@solemate.demo` / `demo123`
-- Super-admin workspace: `admin@naijashop.demo` / `demo123`
-- Storefront: `/store/solemate`
-- Template library: `/templates`
-- Onboarding: `/onboarding`
+- Public marketing site, onboarding and industry-aware template discovery.
+- Responsive merchant workspace with business switching, guided setup and module-based navigation.
+- Business registration, email verification, password recovery, verified email changes and optional authenticator MFA.
+- Team roles, invitations, seat limits and per-module read/edit permissions.
+- Tenant-scoped products, categories, inventory, orders, customers and industry operations.
+- Storefront builder, saved drafts, publishing and public storefront pages.
+- Merchant-owned Paystack configuration and verified payment webhooks.
+- Delivery workflows with Shipbubble integration seams.
+- Persistent AI conversations and customer communications, including Meta WhatsApp Business Cloud API integration.
+- Super-admin business, subscription, usage, support and audit operations.
+
+A feature is only live when its required provider credentials and account configuration are supplied. Do not interpret a UI control or integration adapter as proof that a merchant account has been connected.
 
 ## Local development
 
-Requirements: Node.js, pnpm, and access to the project’s configured database/services when exercising production-backed integrations.
+Requirements: Node.js 24, pnpm 10.18 and PostgreSQL 16 for the full database-backed application.
 
 ```bash
 pnpm install
@@ -29,47 +36,53 @@ The development server uses port 3000 by default and honours `PORT`. Useful comm
 
 ```bash
 pnpm check       # TypeScript validation
-pnpm test        # Vitest application and catalog tests
+pnpm test        # Vitest suite
 pnpm build       # Vite client and Express production bundle
 pnpm start       # Serve the production bundle
 pnpm db:migrate  # Apply checked-in database migrations
-pnpm db:push     # Generate and apply schema changes when configured
 ```
 
 ## Architecture
 
-The project is a TypeScript modular monolith. The client uses React 19, Vite, Tailwind CSS, Wouter, Lucide React and chart surfaces. The server uses Express with tRPC and Drizzle ORM. The pilot database target is PostgreSQL; the Manus-exported MySQL adapter is being retired. Cloudflare R2 is the media-storage target. `client/public` contains Vite-served public assets. `client/public/manus-routes.json` is the user-facing route manifest, and `/api/health` is the deployment health endpoint.
+The application is a TypeScript modular monolith. The client uses React, Vite, Tailwind CSS and Wouter. The server uses Express, tRPC and Drizzle ORM. PostgreSQL is the application database. Media storage uses an S3-compatible adapter, configured for Cloudflare R2 when credentials are available.
 
-The current Preview keeps the walkthrough immediately usable with seeded records and localStorage persistence for demo orders, preferences and selections. The intended pilot deployment is Docker Compose on one VPS, with PostgreSQL and Caddy, fronted by Cloudflare DNS/proxy/SSL and using R2 for media and off-server backups. See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) and `docs/architecture/0001-pilot-hosting-database-cloudflare.md`. The current Manus OAuth dependency still needs replacement before independent production deployment.
+Database changes are tracked in `drizzle/` and applied in migration order. Tenant-owned records must be accessed through business-scoped authorization checks. Server procedures enforce permissions; hiding a dashboard control is not an authorization boundary.
 
-## Industry operations
+## Phase 1 foundation
 
-The workspace activates reusable modules for appointments, food menus, property listings, hotel rooms, projects and general business operations. Product businesses use product, inventory and order concepts; food, beauty, real-estate, hospitality and professional-service businesses receive more relevant navigation and workflows instead of being forced into one ecommerce-only dashboard.
+The Phase 1 platform foundation includes:
 
-## Integrations and demo boundaries
+- Server-backed onboarding drafts and persisted workspace completion.
+- Workspace switching and responsive merchant navigation.
+- Verified account recovery and optional TOTP MFA.
+- Session revocation after security-sensitive account changes.
+- Owner, manager, staff and viewer access with module-level permissions.
+- Single-use, expiring team invitations and staff-seat enforcement.
+- Tenant-scoped global search, persistent notifications and media management.
+- PostgreSQL migrations, TypeScript checks, Vitest tests, production build and Playwright browser verification.
 
-Payment, delivery, WhatsApp Business Cloud API, email, storage and custom-domain integrations are represented with explicit simulated states until credentials and provider configuration are supplied. Demo checkout is an internal test flow and is not real payment collection. The intended production seams include Paystack, Flutterwave, official WhatsApp Cloud API, delivery providers such as Shipbubble, transactional email, Cloudflare R2 and DNS/CDN infrastructure.
+Phase 1 is not considered complete until the pull request's required checks pass and the changes are merged into `main`.
 
-## Repository hygiene
+## Environment and integrations
 
-Do not commit `.env` files, API keys, passwords, private certificates or generated credentials. Use environment variables and local secret management. The repository’s tracked source is the complete NaijaShop project, including frontend, backend, assets, documentation, configuration and tests.
+Copy `.env.example` to `.env` for local configuration. Never commit credentials, API keys, database passwords or private certificates.
+
+- Resend requires a verified sender and valid API key for real email delivery.
+- Paystack requires a merchant secret key and a correctly configured webhook.
+- WhatsApp requires Meta Business Cloud API credentials, webhook configuration and an eligible merchant plan.
+- Shipbubble requires provider credentials and valid pickup/delivery configuration.
+- S3-compatible media storage requires bucket credentials and a public asset URL configuration.
+- AI responses require the configured AI provider credentials and model.
+
+Automated tests use isolated test or mock services where appropriate. Those tests verify application behavior; they do not replace live provider smoke tests before production rollout.
 
 ## Project documents
 
-- [`requirements.md`](requirements.md) — product requirements, acceptance bar and honest limitations.
-- [`architecture.md`](architecture.md) — design system, modular architecture, tenancy and production mapping.
+- [`requirements.md`](requirements.md) — product requirements and acceptance criteria.
+- [`architecture.md`](architecture.md) — architecture, design system and tenancy model.
 
-## License and ownership
+## Security and repository hygiene
 
-This repository is owned and maintained by `uthyalom-stack`. Add a project-specific license before distributing the code publicly.
+Do not commit `.env` files, API keys, passwords, private certificates or generated credentials. Validate all external input, verify provider webhooks, enforce tenant access on the server, and retain audit history for sensitive business and platform actions.
 
-
-## AI assistant and customer communications
-
-The merchant AI assistant uses the configured OpenAI-compatible provider (AI_API_BASE_URL, AI_API_KEY, AI_MODEL). Business conversations and message history are stored per business and per signed-in user. AI token usage is recorded against each business's rolling 30-day plan allowance.
-
-Customer email sending uses Resend. Configure RESEND_API_KEY and RESEND_FROM_EMAIL with a verified sender domain.
-
-WhatsApp uses Meta's official WhatsApp Business Cloud API. Configure a Meta app webhook at /api/webhooks/whatsapp and set WHATSAPP_APP_SECRET. Merchants connect their own WhatsApp Business phone number ID, WABA ID, permanent access token and webhook verify token in the merchant workspace. Tokens are encrypted using PAYMENT_ENCRYPTION_KEY. The merchant's plan must include WhatsApp. Meta webhook subscriptions should include messages; inbound messages and delivery/read statuses are stored in the tenant-scoped customer message log.
-
-No provider credentials are committed to this repository. Provider delivery requires valid credentials, verified sender details and Meta business approval.
+This repository is maintained by `uthyalom-stack`.

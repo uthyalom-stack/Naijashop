@@ -1,0 +1,205 @@
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ?? "playwright");
+
+const messages = [];
+const mailServer = createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/messages") {
+    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(messages)); return;
+  }
+  if (req.method === "POST" && req.url === "/emails") {
+    let body = ""; for await (const chunk of req) body += chunk;
+    messages.push(JSON.parse(body));
+    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ id: `e2e-${messages.length}` })); return;
+  }
+  res.writeHead(404); res.end();
+});
+await new Promise(resolve => mailServer.listen(4010, "127.0.0.1", resolve));
+const app = spawn(process.execPath, ["dist/index.js"], {
+  env: {
+    ...process.env,
+    NODE_ENV: "production",
+    PORT: "3000",
+    HOST: "127.0.0.1",
+    APP_URL: "http://127.0.0.1:3000",
+    SESSION_SECRET: "naijashop-phase-one-e2e-session-secret-32-chars-minimum",
+    RESEND_API_KEY: "e2e-resend-key",
+    RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
+    RESEND_API_URL: "http://127.0.0.1:4010/emails",
+  },
+  stdio: "inherit",
+});
+let browser;
+try {
+  let healthy = false;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try { const response = await fetch("http://127.0.0.1:3000/api/health"); if (response.ok) { healthy = true; break; } } catch {}
+    await delay(500);
+  }
+  assert.equal(healthy, true, "NaijaShop server did not become healthy");
+  browser = await chromium.launch({ headless: true });
+  let page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const openSection = async (targetPage, name) => { await targetPage.getByRole("button", { name, exact: true }).click(); };
+  await page.goto("http://127.0.0.1:3000/register");
+  await page.getByLabel("Your name").fill("Phase One Tester");
+  await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  await page.getByText(/account has been created/i).waitFor({ timeout: 15000 });
+  let email = messages.at(-1)?.text ?? "";
+  let verifyUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/verify-email\?token=[a-f0-9]{64}/)?.[0];
+  assert.ok(verifyUrl, "Registration verification email was not captured");
+  await page.goto(verifyUrl);
+  await page.getByText(/verified/i).waitFor({ timeout: 10000 });
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+
+  await page.goto("http://127.0.0.1:3000/onboarding");
+  const draftSaveResponse = page.waitForResponse(response => response.url().includes("onboarding.saveDraft"), { timeout: 15000 });
+  await page.getByLabel("What should we call your business?").fill("Phase One Demo Store");
+  await page.getByLabel("Your business email address").fill("store@example.test");
+  await page.getByLabel("Business phone number").fill("+2348012345678");
+  await page.getByLabel("Business street address").fill("12 Test Street");
+  await page.getByLabel("City").fill("Ikeja");
+  await page.getByLabel("State").fill("Lagos");
+  const savedDraftResponse = await draftSaveResponse;
+  assert.equal(savedDraftResponse.ok(), true, "Onboarding draft API did not save successfully");
+  await delay(500);
+  await page.close();
+  const freshDeviceContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  page = await freshDeviceContext.newPage();
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.goto("http://127.0.0.1:3000/onboarding");
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input => input.value === "Phase One Demo Store"), null, { timeout: 15000 });
+  assert.equal(await page.getByLabel("What should we call your business?").inputValue(), "Phase One Demo Store", "Server-backed onboarding draft did not restore on a fresh device");
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /Open my workspace/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByText("Welcome back.").waitFor({ timeout: 10000 });
+
+  await page.goto("http://127.0.0.1:3000/onboarding");
+  await page.getByLabel("What should we call your business?").fill("Second Workspace");
+  await page.getByRole("button", { name: /Create my workspace/ }).click();
+  await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /Open my workspace/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  const switcher = page.locator(".business-switcher");
+  await switcher.waitFor();
+  await switcher.selectOption({ label: "Phase One Demo Store" });
+  assert.equal((await switcher.locator("option:checked").textContent())?.trim(), "Phase One Demo Store", "Business workspace switcher did not select the first business");
+
+  await openSection(page, "Account");
+  await page.getByLabel("Current password to enable MFA").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Set up authenticator/ }).click();
+  await page.getByText(/Add this key manually in your authenticator app/).waitFor();
+  const bodyText = await page.locator("body").innerText();
+  const secret = bodyText.match(/authenticator app:\s*([A-Z2-7]{16,})/)?.[1];
+  assert.ok(secret, "Authenticator secret was not displayed during enrollment");
+  const base32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, buffer = 0; const keyBytes = [];
+  for (const char of secret) { buffer = (buffer << 5) | base32.indexOf(char); bits += 5; if (bits >= 8) { keyBytes.push((buffer >>> (bits - 8)) & 255); bits -= 8; } }
+  const totp = () => {
+    const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+    const digest = createHmac("sha1", Buffer.from(keyBytes)).update(counter).digest();
+    const offset = digest[digest.length - 1] & 15;
+    const binary = ((digest[offset] & 127) << 24) | ((digest[offset + 1] & 255) << 16) | ((digest[offset + 2] & 255) << 8) | (digest[offset + 3] & 255);
+    return String(binary % 1000000).padStart(6, "0");
+  };
+  await page.getByLabel("6-digit authenticator code").fill(totp());
+  await page.getByRole("button", { name: /Confirm and enable MFA/ }).click();
+  await page.getByText(/Save these recovery codes now/).waitFor({ timeout: 10000 });
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: /Sign out of all devices/ }).click();
+  await page.waitForURL("**/login", { timeout: 10000 });
+  await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.getByLabel("Authenticator or recovery code").waitFor({ timeout: 10000 });
+  await page.getByLabel("Authenticator or recovery code").fill(totp());
+  await page.getByRole("button", { name: /Verify and log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.getByText("Welcome back.").waitFor({ timeout: 10000 });
+
+  await openSection(page, "Team");
+  await page.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await page.getByRole("button", { name: /Send invitation/ }).click();
+  await page.getByText(/invitation sent/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const inviteUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/register\?invite=[a-f0-9]{64}/)?.[0];
+  assert.ok(inviteUrl, "Workspace invitation email was not captured");
+  const teammate = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await teammate.goto(inviteUrl);
+  await teammate.getByLabel("Your name").fill("Phase One Teammate");
+  await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
+  await teammate.getByRole("button", { name: /Create account/ }).click();
+  await teammate.getByText(/account has been created/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const teammateVerifyUrl = email.split(" ").find(part => part.startsWith("http://127.0.0.1:3000/api/auth/verify-email?"))?.replace(/[.,]+$/, "");
+  assert.ok(teammateVerifyUrl, "Team member verification email was not captured");
+  await teammate.goto(teammateVerifyUrl);
+  await teammate.getByLabel("Email address").fill("phase-one-teammate@example.test");
+  await teammate.getByLabel("Password").fill("NaijaShop-Teammate-Strong-Password-2026");
+  await teammate.getByRole("button", { name: /Log in/ }).click();
+  try { await teammate.waitForFunction(() => window.location.pathname === "/merchant" && !window.location.search.includes("invite"), { timeout: 15000 }); } catch { const reason = await teammate.locator("[role=alert]").textContent().catch(() => "no invitation error shown"); throw new Error("Invitation acceptance did not complete: " + reason); }
+  await teammate.getByRole("heading", { name: /Bring your team into the business/ }).waitFor({ timeout: 15000 });
+  await teammate.getByText("phase-one-teammate@example.test").waitFor({ timeout: 15000 });
+  await teammate.close();
+
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByLabel("New email address").fill("phase-one-new-email@example.test");
+  await page.getByLabel("Current password").first().fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Send verification link/ }).click();
+  await page.getByText(/confirmation link has been sent/i).first().waitFor({ timeout: 10000 });
+  email = messages.at(-1)?.text ?? "";
+  const emailChangeUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/confirm-email-change\?token=[a-f0-9]{64}/)?.[0];
+  assert.ok(emailChangeUrl, "Email-change confirmation email was not captured");
+  await page.goto(emailChangeUrl);
+  await page.waitForURL("**/login?email-change=success", { timeout: 10000 });
+  await page.getByLabel("Email address").fill("phase-one-new-email@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.getByLabel("Authenticator or recovery code").waitFor({ timeout: 10000 });
+  await page.getByLabel("Authenticator or recovery code").fill(totp());
+  await page.getByRole("button", { name: /Verify and log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+
+  await page.goto("http://127.0.0.1:3000/forgot-password");
+  await page.getByLabel("Email address").fill("phase-one-new-email@example.test");
+  await page.getByRole("button", { name: /Send reset link/ }).click();
+  await page.getByText(/reset instructions will be sent/i).waitFor({ timeout: 10000 });
+  email = messages.at(-1)?.text ?? "";
+  const resetUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/reset-password\?token=[a-f0-9]{64}/)?.[0];
+  assert.ok(resetUrl, "Password reset email was not captured");
+  await page.goto(resetUrl);
+  await page.getByLabel("New password").fill("NaijaShop-E2E-Updated-Password-2026");
+  await page.getByLabel("Confirm password").fill("NaijaShop-E2E-Updated-Password-2026");
+  await page.getByRole("button", { name: /Reset password/ }).click();
+  await page.getByText(/password has been reset/i).waitFor({ timeout: 10000 });
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("phase-one-new-email@example.test");
+  await page.getByLabel("Password").fill("NaijaShop-E2E-Updated-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.getByLabel("Authenticator or recovery code").waitFor({ timeout: 10000 });
+  await page.getByLabel("Authenticator or recovery code").fill(totp());
+  await page.getByRole("button", { name: /Verify and log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+
+  console.log("Phase 1 browser E2E passed: registration, email verification, login, cross-refresh onboarding draft, workspace creation, TOTP MFA, email change, password reset and MFA login.");
+} finally {
+  if (browser) await browser.close();
+  app.kill("SIGTERM");
+  mailServer.close();
+}

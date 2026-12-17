@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
-  auditLogs, businesses, customers, orderItems, orders, products,
+  auditLogs, businessMembers, businesses, customers, notifications, orderItems, orders, products, rateLimitBuckets,
   storefrontRevisions, storefrontSettings, type StorefrontConfig,
 } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -55,26 +55,25 @@ const configSchema = z.object({
   aboutBody: z.string().trim().max(3000),
 });
 
-const attempts = new Map<string, { count: number; resetAt: number }>();
-function enforceCheckoutLimit(key: string) {
-  const now = Date.now();
-  const current = attempts.get(key);
-  if (!current || current.resetAt <= now) {
-    attempts.set(key, { count: 1, resetAt: now + 60_000 });
-  } else {
-    if (current.count >= 8) {
-      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many order requests. Please wait a minute and try again." });
-    }
-    current.count += 1;
-  }
-  if (attempts.size > 10_000) {
-    for (const [entry, window] of attempts) if (window.resetAt <= now) attempts.delete(entry);
-  }
+async function enforceCheckoutLimit(database: NonNullable<Awaited<ReturnType<typeof getDb>>>, identity: string) {
+  const now = new Date();
+  const key = createHash("sha256").update(`storefront-checkout:${identity}`).digest("hex");
+  const [bucket] = await database.insert(rateLimitBuckets).values({
+    key, count: 1, resetAt: new Date(now.getTime() + 60_000), updatedAt: now,
+  }).onConflictDoUpdate({
+    target: rateLimitBuckets.key,
+    set: {
+      count: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= now() THEN 1 ELSE ${rateLimitBuckets.count} + 1 END`,
+      resetAt: sql`CASE WHEN ${rateLimitBuckets.resetAt} <= now() THEN now() + interval '1 minute' ELSE ${rateLimitBuckets.resetAt} END`,
+      updatedAt: sql`now()`,
+    },
+  }).returning({ count: rateLimitBuckets.count });
+  if (!bucket || bucket.count > 8) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many order requests. Please wait a minute and try again." });
 }
 
 export const storefrontRouter = router({
   settings: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
     const [business] = await db.select({ name: businesses.name }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
     if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
@@ -91,7 +90,7 @@ export const storefrontRouter = router({
     businessId: z.number().int().positive(),
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     await db.insert(storefrontSettings).values({
       businessId: input.businessId, draftConfig: input.config, isPublished: false,
     }).onConflictDoUpdate({
@@ -109,7 +108,7 @@ export const storefrontRouter = router({
     businessId: z.number().int().positive(),
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     return db.transaction(async tx => {
       const [saved] = await tx.insert(storefrontSettings).values({
         businessId: input.businessId, draftConfig: input.config,
@@ -138,7 +137,7 @@ export const storefrontRouter = router({
   }),
 
   revisions: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
     return db.select({
       id: storefrontRevisions.id, revision: storefrontRevisions.revision,
       createdAt: storefrontRevisions.createdAt,
@@ -149,7 +148,7 @@ export const storefrontRouter = router({
   restoreRevision: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), revisionId: z.number().int().positive(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     return db.transaction(async tx => {
       const [revision] = await tx.select().from(storefrontRevisions).where(and(
         eq(storefrontRevisions.id, input.revisionId),
@@ -228,9 +227,9 @@ export const storefrontRouter = router({
     }
   })).mutation(async ({ ctx, input }) => {
     const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "unknown";
-    enforceCheckoutLimit(ip);
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Orders are temporarily unavailable." });
+    await enforceCheckoutLimit(db, ip);
     const [business] = await db.select({ id: businesses.id, name: businesses.name, currency: businesses.currency })
       .from(businesses).where(and(eq(businesses.slug, input.slug), eq(businesses.status, "active"))).limit(1);
     if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "This storefront could not be found." });
@@ -303,6 +302,13 @@ export const storefrontRouter = router({
       });
       return order;
     });
+
+    const [businessOwner] = await db.select({ userId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, business.id)).limit(1);
+    const teamMembers = await db.select({ userId: businessMembers.userId }).from(businessMembers).where(and(eq(businessMembers.businessId, business.id), eq(businessMembers.status, "active")));
+    const recipients = [...new Set([businessOwner?.userId, ...teamMembers.map(member => member.userId)].filter((id): id is number => typeof id === "number"))];
+    if (recipients.length) await db.insert(notifications).values(recipients.map(userId => ({
+      businessId: business.id, userId, title: "New storefront order", body: `${created.orderNumber} was submitted by a customer.`, href: "/merchant",
+    }))).catch(error => console.error("[Notifications] Could not create storefront order notification:", error));
 
     return {
       success: true as const, orderNumber: created.orderNumber, total: created.total,

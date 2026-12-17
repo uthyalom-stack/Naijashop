@@ -19,7 +19,7 @@ export const shippingRouter = router({
   validateAddress: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), address: addressInput,
   })).mutation(async ({ ctx, input }) => {
-    await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    await assertBusinessAccess(input.businessId, ctx.user.id, true, "delivery");
     try { return await validateShipbubbleAddress(input.address); }
     catch (error) { throw new TRPCError({ code: "BAD_GATEWAY", message: error instanceof Error ? error.message : "Address validation failed." }); }
   }),
@@ -33,7 +33,7 @@ export const shippingRouter = router({
     packageDimension: z.object({ length: z.number().positive(), width: z.number().positive(), height: z.number().positive() }).default({ length: 20, width: 15, height: 10 }),
     serviceType: z.enum(["pickup", "dropoff"]).optional(),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "delivery");
     const [order] = await db.select().from(orders).where(and(eq(orders.id, input.orderId), eq(orders.businessId, input.businessId))).limit(1);
     if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
     if (!order.shippingAddress || order.fulfillmentMethod !== "delivery") throw new TRPCError({ code: "BAD_REQUEST", message: "This order does not have a delivery address." });
@@ -72,7 +72,7 @@ export const shippingRouter = router({
     ...businessOrder.shape, shipmentId: z.number().int().positive(),
     courierId: z.union([z.string().min(1), z.number()]), serviceCode: z.string().min(1).max(80),
   })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "delivery");
     const [order] = await db.select().from(orders).where(and(eq(orders.id, input.orderId), eq(orders.businessId, input.businessId))).limit(1);
     if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
     if (order.paymentStatus === "paid" || order.paymentStatus === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "Finish or cancel payment before booking delivery and changing the order total." });
@@ -118,7 +118,7 @@ export const shippingRouter = router({
   }),
 
   list: protectedProcedure.input(z.object({ businessId: z.number().int().positive(), orderId: z.number().int().positive().optional() })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "delivery");
     return db.select().from(shipments).where(and(
       eq(shipments.businessId, input.businessId),
       ...(input.orderId ? [eq(shipments.orderId, input.orderId)] : []),
@@ -126,7 +126,7 @@ export const shippingRouter = router({
   }),
 
   syncTracking: protectedProcedure.input(businessOrder).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true);
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "delivery");
     const [shipment] = await db.select().from(shipments).where(and(
       eq(shipments.businessId, input.businessId), eq(shipments.orderId, input.orderId),
       eq(shipments.provider, "shipbubble"),
