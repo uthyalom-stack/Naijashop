@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+
+describe("template marketplace access rules", () => {
+  it("allows free templates on every paid plan", () => {
+    expect(templatePlanAllows("FREE", "FREE")).toBe(true);
+    expect(templatePlanAllows("GROWTH", "FREE")).toBe(true);
+    expect(templatePlanAllows("BUSINESS", "FREE")).toBe(true);
+  });
+
+  it("enforces the minimum plan for premium templates", () => {
+    expect(templatePlanAllows("FREE", "GROWTH")).toBe(false);
+    expect(templatePlanAllows("STARTER", "GROWTH")).toBe(false);
+    expect(templatePlanAllows("GROWTH", "GROWTH")).toBe(true);
+    expect(templatePlanAllows("PRO", "GROWTH")).toBe(true);
+  });
+
+  it("does not silently grant access for an unknown plan code", () => {
+    expect(templatePlanAllows("UNKNOWN", "FREE")).toBe(false);
+    expect(templatePlanAllows("BUSINESS", "UNKNOWN")).toBe(false);
+  });
+
+  it("only allows a template assigned to the business industry", () => {
+    expect(templateIndustryMatches("fashion", "fashion")).toBe(true);
+    expect(templateIndustryMatches("fashion", "restaurant")).toBe(false);
+  });
+});
+
+describe("Phase 2 template seed", () => {
+  const base = readFileSync(new URL("../drizzle/0028_industry_directory.sql", import.meta.url), "utf8");
+  const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
+  const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
+  const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
+  const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
+  const designSection = phase2.split("WITH design_catalog")[1]?.split(")\nINSERT INTO")[0] || "";
+  const designRows = [...designSection.matchAll(/^\('([^']+)','/gm)].length;
+
+  it("seeds more than one hundred browsable industries", () => {
+    expect(baseIndustryRows + addedIndustryRows).toBeGreaterThanOrEqual(100);
+  });
+
+  it("defines ten independent design compositions per industry", () => {
+    expect(designRows).toBe(10);
+    expect(phase2).toContain('CROSS JOIN design_catalog');
+    expect(phase2).toContain('ON CONFLICT ("id") DO NOTHING');
+  });
+
+  it("creates a 1,000-plus industry-specific template catalogue", () => {
+    expect((baseIndustryRows + addedIndustryRows) * designRows).toBeGreaterThanOrEqual(1000);
+  });
+});

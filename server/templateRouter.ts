@@ -12,6 +12,12 @@ import { assertBusinessAccess } from "./platformRouter";
 import { getBusinessPlan } from "./subscriptions";
 
 const planRank: Record<string, number> = { FREE: 0, STARTER: 1, GROWTH: 2, PRO: 3, BUSINESS: 4 };
+export function templatePlanAllows(currentPlan: string, minimumPlan: string) {
+  return (planRank[currentPlan] ?? -1) >= (planRank[minimumPlan] ?? Number.MAX_SAFE_INTEGER);
+}
+export function templateIndustryMatches(templateIndustry: string, businessIndustry: string) {
+  return templateIndustry === businessIndustry;
+}
 const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
 const paletteSchema = z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).length(4);
 const designConfigSchema = z.object({
@@ -158,12 +164,12 @@ export const templateRouter = createRouter({
     )).limit(1);
     if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "This template is not published." });
     const plan = await getBusinessPlan(db, input.businessId);
-    if ((planRank[plan.code] ?? 0) < (planRank[template.minPlan] ?? 0)) {
+    if (!templatePlanAllows(plan.code, template.minPlan)) {
       throw new TRPCError({ code: "FORBIDDEN", message: `This template requires the ${template.minPlan} plan or above.` });
     }
     const [business] = await db.select({ name: businesses.name, industryId: businesses.industryId }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
-    if (!business || business.industryId !== template.industrySlug) {
+    if (!business || !templateIndustryMatches(template.industrySlug, business.industryId)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a template that matches this business category. Change the business category before switching industries." });
     }
     const [settings] = await db.select().from(storefrontSettings)
