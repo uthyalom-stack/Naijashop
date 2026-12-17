@@ -225,6 +225,10 @@ try {
     await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
     const mobileBox = await renderedSite.boundingBox();
     assert.ok(mobileBox && Math.abs(mobileBox.width - 390) <= 1, "Mobile preview is not exactly 390px wide");
+    const mobileMenuDisplay = await page.locator(".ns-menu-toggle").evaluate(element => getComputedStyle(element).display);
+    assert.notEqual(mobileMenuDisplay, "none", "Mobile device preview retained desktop navigation styling");
+    const mobileHeroColumns = await page.locator(".ns-site-hero").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+    assert.equal(mobileHeroColumns, 1, "Mobile device preview did not switch the hero to a single-column layout");
 
     await page.locator(".ns-site-hero-copy .ns-preview-action").click();
     await page.getByText("PREVIEW INTERACTION").waitFor({ timeout: 5000 });
