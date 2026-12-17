@@ -68,7 +68,7 @@ export const businessRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(2).max(160), industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
-    description: z.string().trim().max(2000).optional(),
+    description: z.string().trim().max(2000).optional().nullable(),
     operatingInfo: z.record(z.string(), z.unknown()).optional(),
     serviceLocations: z.array(z.object({
       name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
@@ -820,6 +820,9 @@ export const onboardingRouter = router({
         businessType: input.businessType ?? null,
         contactEmail: input.contactEmail ?? ctx.user.email ?? null,
         phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
+        description: input.description ?? null,
+        operatingInfo: input.operatingInfo ?? {},
+        serviceLocations: input.serviceLocations ?? [],
         setupMode: "assisted",
       }).returning({ id: onboardingRequests.id });
       const id = inserted[0]?.id;
