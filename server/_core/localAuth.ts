@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { accountTokens, rateLimitBuckets, users } from "../../drizzle/schema";
+import { accountTokens, auditLogs, rateLimitBuckets, users } from "../../drizzle/schema";
 import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
