@@ -7,7 +7,7 @@ import { formatNaira, readFavourites, saveFavourites, saveIndustry } from "@/lib
 
 type DesignConfig = {
   composition: "editorial" | "catalogue" | "bento" | "minimal" | "lookbook" | "booking" | "portfolio" | "local" | "trade" | "listing";
-  hero: string; font: string; density: string; palette: string[]; sections: string[];
+  hero: "image" | "split" | "banner" | "center" | "editorial"; font: "serif" | "sans" | "display"; density: "airy" | "balanced" | "dense"; palette: string[]; sections: string[];
   navigation: string; cardStyle: string; industryName: string; industryGroup: string; modules: string[];
 };
 export type MarketplaceTemplate = {
@@ -102,7 +102,7 @@ export function TemplateMarketplace() {
   const [style,setStyle] = useState("all");
   const [layout,setLayout] = useState("all");
   const [feature,setFeature] = useState("all");
-  const [access,setAccess] = useState("all");
+  const [access,setAccess] = useState<"all"|"Free"|"Premium">("all");
   const [sort,setSort] = useState<"featured"|"newest"|"name">("featured");
   const [onlyFavourites,setOnlyFavourites] = useState(false);
   const [page,setPage] = useState(0);
@@ -167,7 +167,7 @@ export function TemplateAdmin() {
   const [notice,setNotice]=useState("");
   const [preview,setPreview]=useState<MarketplaceTemplate|null>(null);
   const versionsQuery=trpc.templates.versions.useQuery({id:selected?.id||""},{enabled:!!selected?.id});
-  useEffect(()=>{if(!selected)return;setName(selected.name);setDescription(selected.description);setIndustrySlug(selected.industrySlug);setStyle(selected.style);setLayout(selected.layout);setAccess(selected.access);setMinPlan(selected.minPlan);setFeatured(selected.featured);setComposition(selected.designConfig.composition);setSections(selected.designConfig.sections.join("\n"));},[selected?.id,selected?.version]);
+  useEffect(()=>{if(!selected)return;setName(selected.name);setDescription(selected.description);setIndustrySlug(selected.industrySlug);setStyle(selected.style);setLayout(selected.layout);setAccess(selected.access as "Free"|"Premium");setMinPlan(selected.minPlan);setFeatured(selected.featured);setComposition(selected.designConfig.composition as DesignConfig["composition"]);setSections(selected.designConfig.sections.join("\n"));},[selected?.id,selected?.version]);
   const update=trpc.templates.update.useMutation({onSuccess:async()=>{setNotice("Changes saved as a new version.");await utils.templates.adminList.invalidate();await utils.templates.versions.invalidate();}});
   const create=trpc.templates.create.useMutation({onSuccess:async item=>{setSelectedId(item.id);setNotice("New draft created.");await utils.templates.adminList.invalidate();}});
   const duplicate=trpc.templates.duplicate.useMutation({onSuccess:async item=>{setSelectedId(item.id);setNotice("Duplicate created as a draft.");await utils.templates.adminList.invalidate();}});

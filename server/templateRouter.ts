@@ -90,7 +90,7 @@ export const templateRouter = createRouter({
     sort: z.enum(["featured","newest","name"]).default("featured"),
     limit: z.number().int().min(1).max(100).default(48),
     offset: z.number().int().min(0).max(10000).default(0),
-  }).default({})).query(async ({ input }) => {
+  }).default({ featuredOnly: false, sort: "featured", limit: 48, offset: 0 })).query(async ({ input }) => {
     const db = await database();
     const rows = await db.select({
       template: siteTemplates,
@@ -215,9 +215,9 @@ export const templateRouter = createRouter({
     industryId: z.string().trim().max(80).optional(),
     limit: z.number().int().min(1).max(1500).default(100),
     offset: z.number().int().min(0).max(10000).default(0),
-  }).default({})).query(async ({ input }) => {
+  }).default({ status: "all", limit: 100, offset: 0 })).query(async ({ input }) => {
     const db = await database();
-    const rows = await db.select({ template: siteTemplates, industryName: industryDirectory.name })
+    const rows = await db.select({ template: siteTemplates, industryName: industryDirectory.name, industryGroup: industryDirectory.groupName, industrySubcategories: industryDirectory.subcategories })
       .from(siteTemplates).innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
       .orderBy(asc(siteTemplates.industrySlug), asc(siteTemplates.sortOrder), asc(siteTemplates.name));
     const term = input.query?.toLowerCase() ?? "";
@@ -226,7 +226,7 @@ export const templateRouter = createRouter({
       && (!input.industryId || row.template.industrySlug === input.industryId)
       && (!term || `${row.template.name} ${row.industryName} ${row.template.style}`.toLowerCase().includes(term))
     );
-    return { items: filtered.slice(input.offset, input.offset + input.limit).map(row => ({ ...row.template, industryName: row.industryName })), total: filtered.length };
+    return { items: filtered.slice(input.offset, input.offset + input.limit).map(row => ({ ...row.template, industryName: row.industryName, industryGroup: row.industryGroup, industrySubcategories: row.industrySubcategories })), total: filtered.length };
   }),
 
   create: adminProcedure.input(z.object({
@@ -251,7 +251,18 @@ export const templateRouter = createRouter({
   update: adminProcedure.input(z.object({
     id: z.string().trim().min(2).max(160),
     industrySlug: z.string().trim().min(2).max(80).optional(),
-    ...Object.fromEntries(Object.entries(templateFields).map(([key, schema]) => [key, schema.optional()])),
+    name: templateFields.name.optional(),
+    description: templateFields.description.optional(),
+    style: templateFields.style.optional(),
+    layout: templateFields.layout.optional(),
+    designKey: templateFields.designKey.optional(),
+    designConfig: designConfigSchema.optional(),
+    supportedFeatures: templateFields.supportedFeatures.optional(),
+    access: templateFields.access.optional(),
+    minPlan: templateFields.minPlan.optional(),
+    featured: templateFields.featured.optional(),
+    previewImage: templateFields.previewImage.optional(),
+    sortOrder: templateFields.sortOrder.optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
     const { id, ...changes } = input;
