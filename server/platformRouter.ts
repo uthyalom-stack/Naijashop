@@ -318,81 +318,6 @@ export const productRouter = router({
     });
   }),
 
-  uploadPrivateDocument: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(),
-    fileName: z.string().trim().min(1).max(180),
-    contentType: z.literal("application/pdf"),
-    dataBase64: z.string().min(1).max(14_000_000),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
-    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
-    const data = Buffer.from(encoded, "base64");
-    if (!data.length || data.length > 10 * 1024 * 1024) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "PDF documents must be smaller than 10 MB." });
-    }
-    if (data.subarray(0, 5).toString("ascii") !== "%PDF-") {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file is not a valid PDF document." });
-    }
-    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
-      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
-    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
-    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) {
-      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit." });
-    }
-    const safeName = input.fileName.replace(/[\\/\\u0000-\\u001f]/g, "_");
-    const key = `businesses/${input.businessId}/documents/${crypto.randomUUID()}.pdf`;
-    try {
-      const uploaded = await storagePutPrivate(key, data, "application/pdf");
-      const [asset] = await db.insert(mediaAssets).values({
-        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: "document",
-        fileName: safeName, objectKey: uploaded.key, url: "", contentType: "application/pdf", sizeBytes: data.length,
-      }).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes });
-      await db.insert(auditLogs).values({
-        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.private_document_uploaded",
-        entityType: "media_asset", entityId: String(asset.id), metadata: { sizeBytes: data.length },
-      });
-      return { ...asset, isPrivate: true };
-    } catch (error) {
-      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
-        ? "Private file storage is not configured. Add the Cloudflare R2 credentials before uploading documents."
-        : "The private document could not be stored. Check storage configuration and try again." });
-    }
-  }),
-
-  getPrivateDocumentUrl: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
-  })).query(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
-    const [asset] = await db.select({ objectKey: mediaAssets.objectKey, contentType: mediaAssets.contentType })
-      .from(mediaAssets).where(and(
-        eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
-        eq(mediaAssets.purpose, "document"), eq(mediaAssets.status, "active"),
-      )).limit(1);
-    if (!asset || !asset.objectKey.startsWith("private/")) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Private document not found." });
-    }
-    try {
-      return { url: await storageGetSignedUrl(asset.objectKey, 300), expiresInSeconds: 300 };
-    } catch {
-      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The private document is temporarily unavailable." });
-    }
-  }),
-
-  delete: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
-    const [asset] = await db.select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey }).from(mediaAssets).where(and(
-      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
-    )).limit(1);
-    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
-    try { await storageDelete(asset.objectKey); }
-    catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The stored image could not be deleted. Check R2 configuration and try again." }); }
-    await db.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId)));
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "media.deleted", entityType: "media_asset", entityId: String(asset.id) });
-    return { success: true as const };
-  }),
-
   archive: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     productId: z.number().int().positive(),
@@ -1564,6 +1489,66 @@ export const mediaRouter = router({
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
         ? "Media storage is not configured. Add the Cloudflare R2 credentials before uploading assets."
         : "The media asset could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  uploadPrivateDocument: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.literal("application/pdf"),
+    dataBase64: z.string().min(1).max(14_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 10 * 1024 * 1024) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "PDF documents must be smaller than 10 MB." });
+    }
+    if (data.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file is not a valid PDF document." });
+    }
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
+      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit." });
+    }
+    const safeName = input.fileName.replace(/[\/\x00-\x1f\\]/g, "_");
+    const key = `businesses/${input.businessId}/documents/${crypto.randomUUID()}.pdf`;
+    try {
+      const uploaded = await storagePutPrivate(key, data, "application/pdf");
+      const [asset] = await db.insert(mediaAssets).values({
+        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: "document",
+        fileName: safeName, objectKey: uploaded.key, url: "", contentType: "application/pdf", sizeBytes: data.length,
+      }).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes });
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.private_document_uploaded",
+        entityType: "media_asset", entityId: String(asset.id), metadata: { sizeBytes: data.length },
+      });
+      return { ...asset, isPrivate: true };
+    } catch (error) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
+        ? "Private file storage is not configured. Add the Cloudflare R2 credentials before uploading documents."
+        : "The private document could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  getPrivateDocumentUrl: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
+    const [asset] = await db.select({ objectKey: mediaAssets.objectKey, contentType: mediaAssets.contentType })
+      .from(mediaAssets).where(and(
+        eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+        eq(mediaAssets.purpose, "document"), eq(mediaAssets.status, "active"),
+      )).limit(1);
+    if (!asset || !asset.objectKey.startsWith("private/")) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Private document not found." });
+    }
+    try {
+      return { url: await storageGetSignedUrl(asset.objectKey, 300), expiresInSeconds: 300 };
+    } catch {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The private document is temporarily unavailable." });
     }
   }),
 
