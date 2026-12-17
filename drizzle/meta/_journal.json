@@ -218,6 +218,13 @@
       "when": 1797530000000,
       "tag": "0030_template_version_industry_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797531600000,
+      "tag": "0031_template_version_industry_history",
+      "breakpoints": true
     }
   ]
 }
