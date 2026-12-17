@@ -291,6 +291,9 @@ try {
   await page.locator(".ns-admin-version-history > div").nth(2).getByRole("button", { name: "Restore" }).click();
   await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
   assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
+  await page.getByRole("button", { name: /Preview changes/ }).click();
+  await page.locator(".ns-preview-site").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Close preview" }).click();
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
   await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
