@@ -68,6 +68,13 @@ export const businessRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(2).max(160), industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     contactEmail: z.string().trim().email().max(320).optional(),
     phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
@@ -76,9 +83,11 @@ export const businessRouter = router({
     const slug = `${slugify(input.name) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
-      businessType: input.businessType ?? null, contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+      businessType: input.businessType ?? null, description: input.description ?? null,
+      operatingInfo: input.operatingInfo ?? {}, serviceLocations: input.serviceLocations ?? [],
+      contactEmail: input.contactEmail ?? ctx.user.email ?? null,
       phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
-      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: new Date(),
+      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: null,
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
@@ -91,6 +100,13 @@ export const businessRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     contactEmail: z.string().trim().email().max(320).optional().nullable(),
     phone: z.string().trim().max(32).optional().nullable(),
     address: z.string().trim().max(255).optional().nullable(),
@@ -104,6 +120,9 @@ export const businessRouter = router({
     catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
     const [updated] = await db.update(businesses).set({
       name: input.name, businessType: input.businessType?.trim() || null,
+      ...(input.description !== undefined ? { description: input.description?.trim() || null } : {}),
+      ...(input.operatingInfo !== undefined ? { operatingInfo: input.operatingInfo } : {}),
+      ...(input.serviceLocations !== undefined ? { serviceLocations: input.serviceLocations } : {}),
       contactEmail: input.contactEmail?.trim() || null, phone: input.phone?.trim() || null,
       address: input.address?.trim() || null, city: input.city?.trim() || null, state: input.state?.trim() || null,
       timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
@@ -772,6 +791,13 @@ export const onboardingRouter = router({
     address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(),
     state: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     setupMode: z.enum(["self_service", "assisted"]).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -791,6 +817,13 @@ export const onboardingRouter = router({
     contactEmail: z.string().trim().email().max(320).optional(),
     phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     setupMode: z.enum(["self_service", "assisted"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -816,6 +849,8 @@ export const onboardingRouter = router({
       slug,
       industryId: input.industryId,
       businessType: input.businessType ?? null,
+      description: input.description ?? null, operatingInfo: input.operatingInfo ?? {},
+      serviceLocations: input.serviceLocations ?? [],
       contactEmail: input.contactEmail ?? ctx.user.email ?? null, phone: input.phone ?? null,
       address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
       currency: "NGN",
@@ -1008,6 +1043,35 @@ export const platformAdminRouter = router({
         entityId: String(request.id), metadata: { status: input.status, planId: request.requestedPlanId },
       });
       return { success: true, status: input.status };
+    });
+  }),
+
+  updateAccountStatus: adminProcedure.input(z.object({
+    userId: z.number().int().positive(),
+    status: z.enum(["active", "suspended"]),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    if (input.userId === ctx.user.id && input.status === "suspended") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "You cannot suspend your own platform administrator account." });
+    }
+    const db = await database();
+    return db.transaction(async tx => {
+      const [before] = await tx.select({ id: users.id, accountStatus: users.accountStatus })
+        .from(users).where(eq(users.id, input.userId)).limit(1).for("update");
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+      const [updated] = await tx.update(users).set({
+        accountStatus: input.status,
+        suspendedAt: input.status === "suspended" ? new Date() : null,
+        suspensionReason: input.status === "suspended" ? input.reason : null,
+        sessionVersion: sql`${users.sessionVersion} + 1`,
+        updatedAt: new Date(),
+      }).where(eq(users.id, input.userId)).returning({ id: users.id, accountStatus: users.accountStatus, suspendedAt: users.suspendedAt });
+      await tx.insert(auditLogs).values({
+        actorUserId: ctx.user.id, action: input.status === "suspended" ? "account.suspended" : "account.reinstated",
+        entityType: "user", entityId: String(input.userId),
+        metadata: { from: before.accountStatus, to: input.status, reason: input.reason },
+      });
+      return updated;
     });
   }),
 
@@ -1284,11 +1348,50 @@ export const businessTeamRouter = router({
     )).limit(1);
     if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
     if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be removed from their own workspace." });
-    await db.delete(businessMembers).where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId)));
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_removed", entityType: "business_member", entityId: String(member.userId) });
+    await db.update(businessMembers).set({ status: "inactive" }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    ));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_deactivated", entityType: "business_member", entityId: String(member.userId) });
     return { success: true as const };
   }),
 
+
+  setMemberStatus: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+    status: z.enum(["active", "inactive"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can change team member status." });
+    }
+    const [member] = await db.select({ userId: businessMembers.userId, status: businessMembers.status }).from(businessMembers)
+      .where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId))).limit(1);
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be deactivated." });
+    if (input.status === "active" && member.status !== "active") {
+      const plan = await getBusinessPlan(db, input.businessId);
+      const [activeCount] = await db.select({ value: count() }).from(businessMembers).where(and(
+        eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active"),
+      ));
+      if ((activeCount?.value ?? 0) >= plan.staffLimit) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade the plan before reactivating this member.` });
+      }
+    }
+    await db.update(businessMembers).set({ status: input.status }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    ));
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: input.status === "active" ? "team.member_reactivated" : "team.member_deactivated",
+      entityType: "business_member", entityId: String(member.userId),
+    });
+    return { success: true as const, status: input.status };
+  }),
 
   updatePermissions: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
