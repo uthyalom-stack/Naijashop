@@ -278,7 +278,9 @@ function PricingSection() {
   const [, setLocation] = useLocation();
   const plansQuery = trpc.billing.plans.useQuery();
   const plans = plansQuery.data ?? [];
-  return <section id="pricing" className="pricing-section"><div className="section-head"><div><div className="eyebrow">SIMPLE TO START. ROOM TO GROW.</div><h2>Pick your pace.</h2></div><p>Every plan gives you the fundamentals. Upgrade when your ambition needs more runway.</p></div>
+  return <section id="pricing" className="pricing-section">
+    {plansQuery.error && <p className="form-error" role="alert">Could not load current plans: {plansQuery.error.message} <button type="button" onClick={() => void plansQuery.refetch()}>Retry</button></p>}
+  <div className="section-head"><div><div className="eyebrow">SIMPLE TO START. ROOM TO GROW.</div><h2>Pick your pace.</h2></div><p>Every plan gives you the fundamentals. Upgrade when your ambition needs more runway.</p></div>
     {plansQuery.isLoading ? <div className="empty-state">Loading current plans…</div> : <div className="pricing-grid">{plans.map(plan => <div className={`price-card ${plan.code === "GROWTH" ? "featured" : ""}`} key={plan.code}>{plan.code === "GROWTH" && <span className="popular">MOST POPULAR</span>}<div className="price-top"><span>{plan.name}</span><span className="price-desc">{plan.description}</span></div><div className="price-number">{formatNaira(Number(plan.monthlyPrice))}<small>{Number(plan.monthlyPrice) > 0 ? "/ month" : "forever"}</small></div><Button variant={plan.code === "GROWTH" ? "coral" : "secondary"} onClick={() => setLocation("/onboarding")} className="full-btn">Start with {plan.name.toLowerCase()}</Button><div className="price-feature-list">{plan.features.map(feature => <span key={feature}><Check size={14} /> {feature}</span>)}</div></div>)}</div>}
   </section>;
 }
@@ -474,6 +476,8 @@ function ProductsView({ businessId }: { businessId?: number }) {
   const addDemo = () => setDemoItems(current => [...current, { ...demoProducts[0], id: "draft-" + current.length, name: "New product draft", sku: "DRAFT-" + current.length }]);
 
   return <div className="subview">
+    {(query.error || categoriesQuery.error) && <p className="form-error" role="alert">Could not load catalogue data: {(query.error || categoriesQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([query.refetch(), categoriesQuery.refetch()])}>Retry</Button></p>}
+    
     <div className="subview-head"><div><span className="eyebrow">CATALOGUE</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div>
       <Button variant="coral" onClick={() => businessId ? setOpen(value => !value) : addDemo()}><Plus size={15} /> Add product</Button>
     </div>
@@ -701,6 +705,8 @@ function OrdersView({ businessId }: { businessId?: number }) {
   const saved = query.data ?? [];
   const needsProcessing = businessId ? saved.filter(order => order.status === "pending" || order.status === "confirmed").length : demoOrders.filter(order => order.status === "Paid").length;
   return <div className="subview">
+    {(query.error || productsQuery.error) && <p className="form-error" role="alert">Could not load order data: {(query.error || productsQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([query.refetch(), productsQuery.refetch()])}>Retry</Button></p>}
+    
     <div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary" onClick={() => setOpen(value => !value)}><Plus size={15} /> New order</Button></div>
     {open && <form className="panel inline-create-form" onSubmit={submit}>
       <div className="form-row">
@@ -844,6 +850,8 @@ function BuilderView({ businessId, businessName, businessSlug }: { businessId?: 
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   if (!businessId) return <div className="panel empty-state">Create or select a business before editing its storefront.</div>;
   return <div className="builder-view">
+    {(settings.error || revisions.error) && <p className="form-error" role="alert">Could not load storefront settings: {(settings.error || revisions.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([settings.refetch(), revisions.refetch()])}>Retry</Button></p>}
+    
     <div className="subview-head"><div><span className="eyebrow">STOREFRONT STUDIO</span><h2>Build a storefront that feels like you.</h2><p>Changes are saved as a draft. Publishing updates the public storefront.</p></div>
       <div className="builder-head-actions"><Pill tone={settings.data?.isPublished ? "green" : "coral"}>{settings.data?.isPublished ? "Published" : "Not published"}</Pill>
         <Button variant="secondary" onClick={() => window.open(`/store/${businessSlug || ""}`, "_blank")}><Eye size={15} /> Preview</Button>
@@ -1093,6 +1101,8 @@ function BillingView({ businessId }: { businessId?: number }) {
   const productPercent = current && usage ? Math.min(100, usage.activeProducts / current.productLimit * 100) : 0;
   const tokenPercent = current && usage ? Math.min(100, usage.aiTokensLast30Days / Math.max(1, current.aiMonthlyTokenLimit) * 100) : 0;
   return <div className="subview billing-view">
+    {(summary.error || plansQuery.error) && <p className="form-error" role="alert">Could not load billing details: {(summary.error || plansQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([summary.refetch(), plansQuery.refetch()])}>Retry</Button></p>}
+    
     <div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan limits and actual usage, from the business database.</p></div><Pill tone={summary.data?.subscription.status === "active" ? "green" : "coral"}>{summary.data?.subscription.status ?? "Loading"}</Pill></div>
     {!businessId ? <div className="panel empty-state">Create a business workspace to view its subscription.</div> : summary.isLoading ? <div className="panel empty-state">Loading subscription…</div> : summary.data && current && usage ? <>
       <div className="billing-layout">
@@ -1168,6 +1178,8 @@ function AppointmentsView({ businessId }: { businessId: number }) {
     bookingCreate.mutate({ businessId, serviceId: selectedService ? Number(selectedService) : undefined, startsAt, endsAt });
   };
   return <div className="appointments-view">
+    {(servicesQuery.error || bookingsQuery.error) && <p className="form-error" role="alert">Could not load appointment records: {(servicesQuery.error || bookingsQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([servicesQuery.refetch(), bookingsQuery.refetch()])}>Retry</Button></p>}
+    
     <div className="subview-head"><div><span className="eyebrow">SERVICE OPERATIONS</span><h2>Appointments</h2><p>Manage service times and bookings from your saved business records.</p></div><Pill tone="green"><span className="status-dot" /> Live records</Pill></div>
     <div className="subview-stats"><div><span>Services</span><strong>{services.length}</strong></div><div><span>Bookings</span><strong>{bookings.length}</strong></div><div><span>Upcoming</span><strong>{bookings.filter(item => item.startsAt > new Date() && item.status !== "cancelled").length}</strong></div><div><span>Data source</span><strong>Database</strong></div></div>
     <div className="appointments-columns">
@@ -2314,6 +2326,9 @@ function AdminPlans() {
     });
   };
   return <div className="admin-plans">
+    {(query.error || requests.error || subscriptionsQuery.error) && <p className="form-error" role="alert">Could not load plan administration data: {(query.error || requests.error || subscriptionsQuery.error)?.message} <Button variant="ghost" onClick={() => void Promise.all([query.refetch(), requests.refetch(), subscriptionsQuery.refetch()])}>Retry</Button></p>}
+    {query.isLoading || requests.isLoading || subscriptionsQuery.isLoading ? <p className="form-hint" role="status">Loading plan administration data…</p> : null}
+    
     <div className="admin-welcome"><div><span className="eyebrow">ENTITLEMENT CONTROL</span><h2>Plans that flex with the business.</h2><p>Prices, product limits and feature access are stored centrally and enforced by the server.</p></div></div>
     <div className="admin-plan-layout">
       <div className="admin-plan-list">{query.data?.map(plan => <button key={plan.id} className={selected?.id === plan.id ? "selected" : ""} onClick={() => setSelectedId(plan.id)}><span>{plan.code}</span><strong>{formatNaira(Number(plan.monthlyPrice))}<small>/ mo</small></strong><span>{plan.productLimit.toLocaleString("en-NG")} products</span><ChevronRight size={15} /></button>)}</div>
