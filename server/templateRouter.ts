@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
-  industryDirectory, siteTemplates, siteTemplateVersions, siteTemplateFavorites,
+  businesses, industryDirectory, siteTemplates, siteTemplateVersions, siteTemplateFavorites,
   storefrontSettings, type SiteTemplateDesignConfig, type StorefrontConfig,
 } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -159,9 +159,8 @@ export const templateRouter = createRouter({
     if ((planRank[plan.code] ?? 0) < (planRank[template.minPlan] ?? 0)) {
       throw new TRPCError({ code: "FORBIDDEN", message: `This template requires the ${template.minPlan} plan or above.` });
     }
-    const [business] = await db.select({ name: (await import("../drizzle/schema")).businesses.name })
-      .from((await import("../drizzle/schema")).businesses)
-      .where(eq((await import("../drizzle/schema")).businesses.id, input.businessId)).limit(1);
+    const [business] = await db.select({ name: businesses.name }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
     const [settings] = await db.select().from(storefrontSettings)
       .where(eq(storefrontSettings.businessId, input.businessId)).limit(1);
     const current = settings?.draftConfig ?? defaultStorefrontConfig(business?.name ?? "Your business");
