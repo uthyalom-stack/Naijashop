@@ -30,6 +30,9 @@ export function publishedVersionAfterAction(currentPublishedVersion: number | nu
 export function nextTemplateVersion(currentVersion: number) {
   return currentVersion + 1;
 }
+export function industrySlugForVersion(snapshot: Record<string, unknown>, currentIndustrySlug: string) {
+  return typeof snapshot.industrySlug === "string" ? snapshot.industrySlug : currentIndustrySlug;
+}
 const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
 const paletteSchema = z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).length(4);
 const designConfigSchema = z.object({
@@ -144,11 +147,13 @@ export const templateRouter = createRouter({
       eq(siteTemplateVersions.templateId, input.id), eq(siteTemplateVersions.version, template.publishedVersion),
     )).limit(1);
     if (!version) throw new TRPCError({ code: "NOT_FOUND", message: "The published template version could not be found." });
-    const [industry] = await db.select().from(industryDirectory).where(eq(industryDirectory.slug, template.industrySlug)).limit(1);
-    if (!industry) throw new TRPCError({ code: "NOT_FOUND", message: "The template industry is no longer available." });
+    const snapshot = version.snapshot as Record<string, unknown>;
+    const publishedIndustrySlug = industrySlugForVersion(snapshot, template.industrySlug);
+    const [industry] = await db.select().from(industryDirectory).where(eq(industryDirectory.slug, publishedIndustrySlug)).limit(1);
+    if (!industry) throw new TRPCError({ code: "NOT_FOUND", message: "The published template industry is no longer available." });
     return {
-      ...version.snapshot,
-      id: template.id, industrySlug: template.industrySlug, industryName: industry.name,
+      ...snapshot,
+      id: template.id, industrySlug: publishedIndustrySlug, industryName: industry.name,
       industryGroup: industry.groupName, industrySubcategories: industry.subcategories,
       status: "published", version: template.publishedVersion,
     };
