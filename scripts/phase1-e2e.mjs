@@ -197,7 +197,16 @@ try {
   await page.getByRole("button", { name: /Verify and log in/ }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
 
-  console.log("Phase 1 browser E2E passed: registration, email verification, login, cross-refresh onboarding draft, workspace creation, TOTP MFA, email change, password reset and MFA login.");
+  await page.goto("http://127.0.0.1:3000/templates");
+  await page.getByText(/Browse 1,060 published designs across 106 business industries/).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /Preview design/ }).first().click();
+  await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
+  await page.getByText("390 × 844").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Close preview" }).click();
+  await page.getByPlaceholder("Search industries, designs, business types or features").fill("Fashion");
+  await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+
+  console.log("Browser E2E passed: registration, onboarding, MFA, team invitations, email change, password reset, 1,060-template marketplace discovery and 390 × 844 preview.");
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");
