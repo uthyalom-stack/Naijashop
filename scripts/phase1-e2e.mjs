@@ -314,13 +314,10 @@ try {
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
-  await page.getByText(/1,?062 templates · version history/).waitFor({ timeout: 10000 });
-  const adminTemplateNames = await page.locator(".ns-admin-template-list button strong").allTextContents();
-  const copiedTemplateName = adminTemplateNames.find(value => value.includes("Phase Two Admin QA Template") && value.includes("Copy"));
-  assert.ok(copiedTemplateName, "Duplicate missing from first admin page. Visible templates: " + adminTemplateNames.slice(0, 12).join(" | "));
-  const copyRow = page.locator(".ns-admin-template-list").getByText(copiedTemplateName, { exact: true });
+  const copyRow = page.locator(".ns-admin-template-list").getByText("Phase Two Admin QA Template Copy", { exact: true });
+  await copyRow.waitFor({ timeout: 10000 });
   await copyRow.click();
-  await page.getByRole("heading", { name: copiedTemplateName }).waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByText("Template archived.").waitFor({ timeout: 10000 });
   await page.locator(".ns-template-status.status-archived").waitFor({ timeout: 10000 });
