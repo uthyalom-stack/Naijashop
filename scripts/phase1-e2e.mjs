@@ -235,6 +235,18 @@ try {
 
     await page.locator(".ns-site-hero-copy .ns-preview-action").click();
     await page.getByText("PREVIEW INTERACTION").waitFor({ timeout: 5000 });
+    if (expectedCompositions[index] === "catalogue") {
+      await page.locator(".ns-panel-close").click();
+      await page.locator(".ns-sample-card .ns-preview-action").first().click();
+      await page.getByText(/Your bag/).waitFor({ timeout: 5000 });
+      await page.getByRole("button", { name: /Continue to sample checkout/ }).click();
+      await page.getByText("Request received").waitFor({ timeout: 5000 });
+    } else if (expectedCompositions[index] === "booking") {
+      await page.locator(".ns-preview-panel input[placeholder='Your name']").fill("Phase Two Booking Tester");
+      await page.locator(".ns-preview-panel input[placeholder='Email address']").fill("booking-preview@example.test");
+      await page.getByRole("button", { name: /Send sample request/ }).click();
+      await page.getByText("Request received").waitFor({ timeout: 5000 });
+    }
     await page.locator(".ns-panel-close").click();
     await page.getByRole("button", { name: "Toggle website navigation" }).click();
     await page.locator(".ns-site-nav nav.nav-open").waitFor({ timeout: 5000 });
