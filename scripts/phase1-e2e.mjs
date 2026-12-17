@@ -211,6 +211,7 @@ try {
 
   // Exercise all ten actual template compositions at the required device sizes.
   const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
+  const expectedContentClasses = ["ns-editorial", "ns-catalogue", "ns-bento", "ns-minimal", "ns-lookbook", "ns-booking", "ns-portfolio", "ns-local", "ns-trade", "ns-listing"];
   for (let index = 0; index < expectedCompositions.length; index++) {
     await page.locator(".ns-template-card").nth(index).getByRole("button", { name: /Preview design/ }).click();
     const renderedSite = page.locator(".ns-preview-site");
@@ -218,6 +219,7 @@ try {
     const compositionClass = await renderedSite.getAttribute("class");
     const templateCardName = (await page.locator(".ns-template-card").nth(index).locator("h3").textContent())?.trim();
     assert.ok(compositionClass?.split(/\s+/).includes(`composition-${expectedCompositions[index]}`), `Template ${index + 1} (${templateCardName || "unknown"}) did not render ${expectedCompositions[index]}; rendered classes: ${compositionClass || "none"}`);
+    await renderedSite.locator(`.${expectedContentClasses[index]}`).waitFor({ timeout: 5000 });
 
     await page.getByRole("button", { name: "Desktop preview" }).click();
     assert.ok(await renderedSite.boundingBox(), "Desktop preview did not render");
