@@ -38,7 +38,7 @@ const templateFields = {
   access: z.enum(["Free","Premium"]),
   minPlan: z.enum(["FREE","STARTER","GROWTH","PRO","BUSINESS"]),
   featured: z.boolean(),
-  previewImage: z.string().trim().max(2048).refine(value => value.startsWith("/") || /^https?:\\/\\//.test(value), "Use a valid image URL or local asset path.").nullable(),
+  previewImage: z.string().trim().max(2048).refine(value => value.startsWith("/") || value.startsWith("https://") || value.startsWith("http://"), "Use a valid image URL or local asset path.").nullable(),
   sortOrder: z.number().int().min(0).max(10000),
 };
 const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
