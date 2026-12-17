@@ -424,7 +424,7 @@ function IndustryPicker({ onChange }: { onChange?: (industry: ReturnType<typeof 
   const [businessType, setBusinessType] = useState(readBusinessProfile().businessType || getIndustry(readIndustry()).subcategories[0]);
   useEffect(() => {
     const current = availableIndustries.find(item => item.id === selected.id) || availableIndustries[0];
-    if (current && current.id !== selected.id) { setSelected(current); setBusinessType(current.subcategories[0] || "General"); }
+    if (current && current.id !== selected.id) { const nextType = current.subcategories[0] || "General"; setSelected(current); setBusinessType(nextType); onChange?.(current, nextType); }
   }, [directoryQuery.data]);
   const grouped = availableIndustries.reduce<Record<string, typeof industries>>((acc, industry) => { (acc[industry.group] ||= []).push(industry); return acc; }, {});
   const matches = availableIndustries.filter(industry => `${industry.name} ${industry.subcategories.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
