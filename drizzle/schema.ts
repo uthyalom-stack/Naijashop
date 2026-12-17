@@ -40,10 +40,10 @@ export const industryDirectory = pgTable("industryDirectory", {
 }));
 
 export type SiteTemplateDesignConfig = {
-  composition: string;
-  hero: string;
-  font: string;
-  density: string;
+  composition: "editorial" | "catalogue" | "bento" | "minimal" | "lookbook" | "booking" | "portfolio" | "local" | "trade" | "listing";
+  hero: "image" | "split" | "banner" | "center" | "editorial";
+  font: "serif" | "sans" | "display";
+  density: "airy" | "balanced" | "dense";
   palette: string[];
   sections: string[];
   navigation: string;
