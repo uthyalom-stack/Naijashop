@@ -433,6 +433,7 @@ function IndustryPicker({ onChange }: { onChange?: (industry: ReturnType<typeof 
 function Onboarding() {
   const [, setLocation] = useLocation();
   const draftQuery = trpc.onboarding.getDraft.useQuery();
+  const currentUserQuery = trpc.auth.me.useQuery();
   const saveDraft = trpc.onboarding.saveDraft.useMutation();
   const createWorkspace = trpc.onboarding.submit.useMutation({
     onSuccess: () => { void trpcUtils.onboarding.clearDraft.mutate(); setSubmitted(true); },
@@ -452,6 +453,10 @@ function Onboarding() {
   const [error, setError] = useState("");
   const [restored, setRestored] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!email && currentUserQuery.data?.email) setEmail(currentUserQuery.data.email);
+  }, [currentUserQuery.data?.email, email]);
 
   useEffect(() => {
     const draft = draftQuery.data;
