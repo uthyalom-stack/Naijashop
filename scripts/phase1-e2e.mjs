@@ -229,14 +229,19 @@ try {
   await page.getByLabel("Template name").fill("Phase Two Admin QA Template");
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Duplicate", exact: true }).click();
   await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByText("Template archived.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-archived").waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Restore", exact: true }).first().click();
   await page.getByText("Template draft.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-draft").waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page.getByText("Template published.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-published").waitFor({ timeout: 10000 });
 
   console.log("Browser E2E passed: Phase 1 account/workspace flows, team invitations, 1,060-template discovery, 390 × 844 previews and template admin create/edit/duplicate/archive/restore/publish.");
 } finally {
