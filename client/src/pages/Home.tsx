@@ -331,6 +331,9 @@ function OverviewView({ onChange, businessId }: { onChange: (name: string) => vo
   const customersQuery = trpc.customers.list.useQuery({ businessId: businessId ?? 0 }, { enabled: Boolean(businessId) });
   const [demoOrders, setDemoOrders] = useState(readOrders());
   const handleFulfill = (id: string) => { const next = demoOrders.map(order => order.id === id ? { ...order, status: "Processing" as const, time: "Just now" } : order); setDemoOrders(next); saveOrders(next); };
+  if (businessId && (ordersQuery.isLoading || productsQuery.isLoading || customersQuery.isLoading)) return <div className="panel empty-state" role="status">Loading your business overview…</div>;
+  const overviewError = ordersQuery.error || productsQuery.error || customersQuery.error;
+  if (businessId && overviewError) return <div className="panel empty-state" role="alert"><strong>We couldn’t load your business overview.</strong><p>{overviewError.message}</p><Button onClick={() => void Promise.all([ordersQuery.refetch(), productsQuery.refetch(), customersQuery.refetch()])}>Try again</Button></div>;
   if (businessId) {
     const orders = ordersQuery.data ?? [], products = productsQuery.data ?? [], customers = customersQuery.data ?? [];
     const paidRevenue = orders.filter(order => order.paymentStatus === "paid").reduce((sum, order) => sum + Number(order.total), 0);
@@ -578,6 +581,8 @@ function ShippingControls({ businessId, order }: { businessId: number; order: { 
   });
   const recipient = order.shippingAddress;
   if (order.fulfillmentMethod !== "delivery" || !recipient) return null;
+  if (list.isLoading) return <div className="shipping-order-controls" role="status">Loading shipment details…</div>;
+  if (list.error) return <div className="shipping-order-controls" role="alert">Could not load shipment details: {list.error.message} <Button variant="ghost" onClick={() => void list.refetch()}>Retry</Button></div>;
   const selected = couriers.find(rate => String(rate.courier_id) === selectedCourier);
   const validateRecipient = () => {
     if (!recipient || !email.trim()) { setMessage("Add the customer's email to validate this address."); return; }
@@ -971,13 +976,15 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
       <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
     </div>
     <div className="assistant-layout">
-      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.data?.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>)}</div>
+      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.isLoading ? <p>Loading saved chats…</p> : conversations.error ? <p role="alert">Could not load saved chats: {conversations.error.message} <button type="button" onClick={() => void conversations.refetch()}>Retry</button></p> : conversations.data?.length ? conversations.data.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>)}</div>
         <div className="chat-head">
           <div className="ai-avatar"><Sparkles size={16} /></div>
           <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
           <span className="chat-live"><i /> {askMutation.isPending ? "Thinking" : "Ready"}</span><button type="button" onClick={() => { setConversationId(undefined); setMessages([]); }} className="new-chat-button">New chat</button>
         </div>
         <div className="chat-messages">
+          {savedMessages.isLoading && conversationId && <p className="form-hint" role="status">Loading conversation…</p>}
+          {savedMessages.error && <p className="form-error" role="alert">Could not load this conversation: {savedMessages.error.message}</p>}
           {messages.map((message, i) => <div key={i} className={`message ${message.role}`}>
             <div className="message-avatar">{message.role === "assistant" ? <Sparkles size={13} /> : "YOU"}</div>
             <div><p>{message.text}</p>{message.role === "assistant" && message.sources?.length ? <span className="source-tag"><FileText size={11} /> Sources: {message.sources.join(", ")}</span> : null}</div>
@@ -1033,6 +1040,10 @@ function WhatsAppView({ businessId }: { businessId?: number }) {
   const selectedCustomer = customers.data?.find(customer => String(customer.id) === customerId);
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">CUSTOMER COMMUNICATIONS</span><h2>Email and WhatsApp messaging.</h2><p>Send real customer messages from this business. Provider credentials stay on the server and are encrypted before storage.</p></div><Pill tone={settings.data?.whatsappConfigured ? "green" : "coral"}>{settings.data?.whatsappConfigured ? "WhatsApp connected" : "WhatsApp not connected"}</Pill></div>
+    {settings.isLoading && <p className="form-hint" role="status">Loading WhatsApp connection settings…</p>}
+    {settings.error && <p className="form-error" role="alert">Could not load messaging settings: {settings.error.message}</p>}
+    {customers.error && <p className="form-error" role="alert">Could not load customer contacts: {customers.error.message}</p>}
+    {history.error && <p className="form-error" role="alert">Could not load message history: {history.error.message}</p>}
     <div className="communications-grid">
       <div className="panel communications-compose">
         <div className="panel-heading"><div><small className="eyebrow">SEND A MESSAGE</small><h3>Contact a customer</h3></div><MessageCircle size={18}/></div>
@@ -1499,10 +1510,10 @@ function CustomersView({ businessId }: { businessId?: number }) {
     </form>}
     <div className="subview-stats"><div><span>Total customers</span><strong>{businessId ? saved.length : 864}</strong></div><div><span>Repeat rate</span><strong className="green-text">{businessId ? "—" : "42.8%"}</strong></div><div><span>Avg. lifetime value</span><strong>{businessId ? "—" : "₦82,400"}</strong></div><div><span>Data source</span><strong>{businessId ? "Database" : "Demo"}</strong></div></div>
     <div className="panel customer-table"><div className="customer-row table-head"><span>CUSTOMER</span><span>EMAIL</span><span>PHONE / ORDERS</span><span>TYPE</span></div>
-      {query.isLoading && businessId ? <div className="empty-state">Loading customers…</div> : businessId ? saved.map(customer => <div className="customer-row" key={customer.id}>
+      {query.isLoading && businessId ? <div className="empty-state" role="status">Loading customers…</div> : query.error && businessId ? <div className="empty-state" role="alert">Could not load customers: {query.error.message} <Button variant="ghost" onClick={() => void query.refetch()}>Retry</Button></div> : businessId && saved.length ? saved.map(customer => <div className="customer-row" key={customer.id}>
         <div className="customer-cell"><div className="customer-initials">{customer.name.split(" ").map(part => part[0]).join("").slice(0,2).toUpperCase()}</div><div><strong>{customer.name}</strong></div></div>
         <span>{customer.email ?? "—"}</span><span>{customer.phone ?? "—"}</span><Pill>Customer</Pill>
-      </div>) : demo.map(customer => <div className="customer-row" key={customer.email}>
+      </div>) : businessId ? <div className="empty-state">No customers have been added to this business yet.</div> : demo.map(customer => <div className="customer-row" key={customer.email}>
         <div className="customer-cell"><div className="customer-initials">{customer.avatar}</div><div><strong>{customer.name}</strong><span>{customer.email}</span></div></div>
         <span>{customer.orders} orders</span><strong>{customer.spent}</strong><Pill tone={customer.tag === "VIP" ? "coral" : "neutral"}>{customer.tag}</Pill>
       </div>)}
@@ -1529,7 +1540,7 @@ function AnalyticsView({ businessId }: { businessId?: number }) {
   const legacyPaidOrders = paidOrders.filter(order => order.items.length === 0).length;
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Product performance is calculated from recorded items in paid orders.</p></div><Pill tone="blue">{businessId ? "Database records" : "No business selected"}</Pill></div>
-    {!businessId ? <div className="panel empty-state">Create or select a business workspace to see its recorded analytics.</div> : query.isLoading ? <div className="panel empty-state">Loading recorded sales…</div> : <>
+    {!businessId ? <div className="panel empty-state">Create or select a business workspace to see its recorded analytics.</div> : query.isLoading ? <div className="panel empty-state" role="status">Loading recorded sales…</div> : query.error ? <div className="panel empty-state" role="alert">Could not load analytics: {query.error.message} <Button onClick={() => void query.refetch()}>Try again</Button></div> : <>
       <div className="metrics-grid analytics-metrics">
         <MetricCard label="Recorded paid revenue" value={formatNaira(paidRevenue)} note="Includes delivery fees" tone="coral" />
         <MetricCard label="Paid orders" value={String(paidOrders.length)} note="Orders marked paid" />
@@ -1585,7 +1596,7 @@ function PaymentsView({ businessId }: { businessId?: number }) {
   const mode = config.data?.publicKey?.startsWith("pk_live_") ? "Live" : "Test";
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">PAYMENT COLLECTION</span><h2>Connect your payment account.</h2><p>Customers pay directly into your business’s Paystack account. NaijaShop does not collect or hold sale proceeds.</p></div><Pill tone={config.data?.enabled ? "green" : "coral"}>{config.data?.enabled ? "Paystack " + mode + " mode" : "Not connected"}</Pill></div>
-    {!businessId ? <div className="panel empty-state">Create a business workspace before connecting payments.</div> : <>
+    {config.isLoading || history.isLoading || summary.isLoading ? <div className="panel empty-state" role="status">Loading payment account and transaction records…</div> : config.error || history.error || summary.error ? <div className="panel empty-state" role="alert">Could not load payment information: {(config.error || history.error || summary.error)?.message} <Button onClick={() => void Promise.all([config.refetch(), history.refetch(), summary.refetch()])}>Try again</Button></div> : !businessId ? <div className="panel empty-state">Create a business workspace before connecting payments.</div> : <>
       <div className="panel settings-card payment-connection-card">
         <div className="panel-heading"><div><small className="eyebrow">PAYSTACK</small><h3>{config.data?.enabled ? "Account connected" : "Connect merchant account"}</h3></div><WalletCards size={18} /></div>
         <p className="form-hint">Use the public and secret keys from this business’s Paystack dashboard. Test keys and live keys must match. The secret key is encrypted on the server and is never returned to the browser.</p>
@@ -1643,6 +1654,9 @@ function AccountView() {
   const [, setLocation] = useLocation();
   const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/login") });
   const logoutAll = trpc.auth.logoutAll.useMutation({ onSuccess: () => setLocation("/login") });
+  if (auth.isLoading) return <div className="panel empty-state" role="status">Loading account security settings…</div>;
+  if (auth.error) return <div className="panel empty-state" role="alert">Could not load your account: {auth.error.message} <Button onClick={() => void auth.refetch()}>Try again</Button></div>;
+  if (!auth.data) return <AuthPage initialMode="login" />;
   return <div className="subview">
     <div className="subview-head"><div><span className="eyebrow">PERSONAL ACCOUNT</span><h2>Account and security.</h2><p>Manage the account you use to access your NaijaShop workspaces.</p></div><Pill tone="green">Private account</Pill></div>
     <form className="panel settings-card" onSubmit={event => { event.preventDefault(); profile.mutate({ name: name.trim() }); }}>
@@ -2093,7 +2107,8 @@ function AdminDashboard() {
   const auth = trpc.auth.me.useQuery();
   const [active, setActive] = useState("Overview");
   const adminNav = [["Overview", LayoutDashboard], ["Businesses", Store], ["Accounts", Users], ["Setup requests", FileText], ["Plans", CreditCard], ["Usage", BarChart3], ["Support", LifeBuoy], ["Audit logs", ReceiptText]] as const;
-  if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
+  if (auth.isLoading) return <div className="auth-loading" role="status">Loading platform account…</div>;
+  if (auth.error) return <div className="auth-loading" role="alert">Could not verify platform access: {auth.error.message}</div>;
   if (!auth.data) return <AuthPage initialMode="login" />;
   if (auth.data.role !== "admin") return <div className="auth-loading"><div><h2>Admin access required</h2><p>This account does not have platform administrator permissions.</p><button className="auth-submit" onClick={() => window.location.assign("/")}>Return to NaijaShop</button></div></div>;
   return <div className="admin-shell">
