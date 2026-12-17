@@ -339,7 +339,8 @@ export function registerLocalAuthRoutes(app: Express) {
         await tx.update(accountTokens).set({ usedAt: new Date() }).where(eq(accountTokens.id, token.id));
       });
       const requestedReturn = typeof req.query.returnTo === "string" ? req.query.returnTo : "";
-      const safeReturn = /^\/merchant\?invite=[a-f0-9]{64}$/i.test(requestedReturn) ? requestedReturn : "/login?verification=success";
+      const inviteReturn = requestedReturn.match(/^\/merchant\?invite=([a-f0-9]{64})$/i);
+      const safeReturn = inviteReturn ? `/login?invite=${inviteReturn[1]}` : "/login?verification=success";
       res.redirect(safeReturn);
     } catch { res.redirect("/login?verification=invalid"); }
   });
