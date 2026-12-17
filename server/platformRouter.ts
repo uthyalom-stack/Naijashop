@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
-import { storageDelete, storagePutPublic } from "./storage";
+import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -316,6 +316,66 @@ export const productRouter = router({
       ));
       return { success: true as const };
     });
+  }),
+
+  uploadPrivateDocument: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.literal("application/pdf"),
+    dataBase64: z.string().min(1).max(14_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 10 * 1024 * 1024) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "PDF documents must be smaller than 10 MB." });
+    }
+    if (data.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file is not a valid PDF document." });
+    }
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
+      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit." });
+    }
+    const safeName = input.fileName.replace(/[\\/\\u0000-\\u001f]/g, "_");
+    const key = `businesses/${input.businessId}/documents/${crypto.randomUUID()}.pdf`;
+    try {
+      const uploaded = await storagePutPrivate(key, data, "application/pdf");
+      const [asset] = await db.insert(mediaAssets).values({
+        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: "document",
+        fileName: safeName, objectKey: uploaded.key, url: "", contentType: "application/pdf", sizeBytes: data.length,
+      }).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes });
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.private_document_uploaded",
+        entityType: "media_asset", entityId: String(asset.id), metadata: { sizeBytes: data.length },
+      });
+      return { ...asset, isPrivate: true };
+    } catch (error) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
+        ? "Private file storage is not configured. Add the Cloudflare R2 credentials before uploading documents."
+        : "The private document could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  getPrivateDocumentUrl: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
+    const [asset] = await db.select({ objectKey: mediaAssets.objectKey, contentType: mediaAssets.contentType })
+      .from(mediaAssets).where(and(
+        eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+        eq(mediaAssets.purpose, "document"), eq(mediaAssets.status, "active"),
+      )).limit(1);
+    if (!asset || !asset.objectKey.startsWith("private/")) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Private document not found." });
+    }
+    try {
+      return { url: await storageGetSignedUrl(asset.objectKey, 300), expiresInSeconds: 300 };
+    } catch {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The private document is temporarily unavailable." });
+    }
   }),
 
   delete: protectedProcedure.input(z.object({
@@ -1443,9 +1503,10 @@ export const mediaRouter = router({
     purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
   })).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
-    const assets = await db.select({
+    const rows = await db.select({
       id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
-      url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      url: mediaAssets.url, objectKey: mediaAssets.objectKey,
+      contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
       createdAt: mediaAssets.createdAt,
     }).from(mediaAssets).where(and(
       eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
@@ -1454,6 +1515,9 @@ export const mediaRouter = router({
     const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
       .from(mediaAssets).where(eq(mediaAssets.businessId, input.businessId));
     const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    const assets = rows.map(({ objectKey, ...asset }) => ({
+      ...asset, isPrivate: objectKey.startsWith("private/"),
+    }));
     return { assets, usageBytes: Number(usage?.bytes ?? 0), quotaBytes };
   }),
 
