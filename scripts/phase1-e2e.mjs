@@ -246,6 +246,19 @@ try {
     assert.equal(await page.locator(".ns-template-card").count(), 10, `Industry ${industryId} does not expose ten templates`);
   }
 
+  // Favourites must work across industries, not just the currently loaded page.
+  await page.locator(".ns-market-controls select").first().selectOption("fashion");
+  await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Add favourite"]').click();
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
+  await page.locator(".ns-market-controls select").first().selectOption("restaurant");
+  await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Add favourite"]').click();
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
+  await page.locator(".ns-market-controls select").first().selectOption("all");
+  await page.getByRole("button", { name: /Favourites/ }).click();
+  assert.equal(await page.locator(".ns-template-card").count(), 2, "Favourites did not return saved templates from multiple industries");
+
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase Two Platform Admin");
   await page.getByLabel("Email address").fill("admin@test.invalid");
