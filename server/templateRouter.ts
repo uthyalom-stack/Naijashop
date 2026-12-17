@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -38,7 +38,7 @@ const templateFields = {
   access: z.enum(["Free","Premium"]),
   minPlan: z.enum(["FREE","STARTER","GROWTH","PRO","BUSINESS"]),
   featured: z.boolean(),
-  previewImage: z.string().url().max(2048).nullable(),
+  previewImage: z.string().trim().max(2048).refine(value => value.startsWith("/") || /^https?:\\/\\//.test(value), "Use a valid image URL or local asset path.").nullable(),
   sortOrder: z.number().int().min(0).max(10000),
 };
 const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
@@ -67,6 +67,7 @@ async function database() {
 export const templateRouter = createRouter({
   list: publicProcedure.input(z.object({
     industryId: z.string().trim().max(80).optional(),
+    businessType: z.string().trim().max(100).optional(),
     group: z.string().trim().max(48).optional(),
     style: z.string().trim().max(80).optional(),
     layout: z.string().trim().max(120).optional(),
@@ -92,6 +93,7 @@ export const templateRouter = createRouter({
       const template = row.template;
       const haystack = [template.name, template.description, row.industryName, row.industrySubcategories.join(" "), template.style, template.layout, ...template.supportedFeatures].join(" ").toLowerCase();
       return (!input.industryId || template.industrySlug === input.industryId)
+        && (!input.businessType || row.industrySubcategories.includes(input.businessType))
         && (!input.group || row.industryGroup === input.group)
         && (!input.style || template.style === input.style)
         && (!input.layout || template.layout === input.layout)
@@ -159,8 +161,11 @@ export const templateRouter = createRouter({
     if ((planRank[plan.code] ?? 0) < (planRank[template.minPlan] ?? 0)) {
       throw new TRPCError({ code: "FORBIDDEN", message: `This template requires the ${template.minPlan} plan or above.` });
     }
-    const [business] = await db.select({ name: businesses.name }).from(businesses)
+    const [business] = await db.select({ name: businesses.name, industryId: businesses.industryId }).from(businesses)
       .where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business || business.industryId !== template.industrySlug) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a template that matches this business category. Change the business category before switching industries." });
+    }
     const [settings] = await db.select().from(storefrontSettings)
       .where(eq(storefrontSettings.businessId, input.businessId)).limit(1);
     const current = settings?.draftConfig ?? defaultStorefrontConfig(business?.name ?? "Your business");
