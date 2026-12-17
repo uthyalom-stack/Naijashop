@@ -215,7 +215,8 @@ try {
     const renderedSite = page.locator(".ns-preview-site");
     await renderedSite.waitFor({ timeout: 10000 });
     const compositionClass = await renderedSite.getAttribute("class");
-    assert.ok(compositionClass?.split(/\\s+/).includes(`composition-${expectedCompositions[index]}`), `Template ${index + 1} did not render the ${expectedCompositions[index]} composition`);
+    const templateCardName = (await page.locator(".ns-template-card").nth(index).locator("h3").textContent())?.trim();
+    assert.ok(compositionClass?.split(/\\s+/).includes(`composition-${expectedCompositions[index]}`), `Template ${index + 1} (${templateCardName || "unknown"}) did not render ${expectedCompositions[index]}; rendered classes: ${compositionClass || "none"}`);
 
     await page.getByRole("button", { name: "Desktop preview" }).click();
     assert.ok(await renderedSite.boundingBox(), "Desktop preview did not render");
