@@ -11,8 +11,10 @@ import { registerWhatsAppWebhook } from "../communications/whatsappWebhook";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { validateRuntimeEnvironment } from "./env";
 
 async function startServer() {
+  validateRuntimeEnvironment();
   const app = express();
   app.set("trust proxy", 1);
   const server = createServer(app);
