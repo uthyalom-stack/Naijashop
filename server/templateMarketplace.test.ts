@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
 import { templatePresets } from "./templateSeeds";
 
 describe("template marketplace access rules", () => {
@@ -45,6 +45,12 @@ describe("template marketplace access rules", () => {
   it("preserves industry assignment in every recoverable template version", () => {
     const snapshot = snapshotOf({ industrySlug: "fashion" } as Parameters<typeof snapshotOf>[0]);
     expect(snapshot.industrySlug).toBe("fashion");
+  });
+
+  it("filters favourites by the complete saved template ID list", () => {
+    expect(templateIdMatchesFilter("fashion-editorial-luxe", ["fashion-editorial-luxe", "fashion-lookbook"])).toBe(true);
+    expect(templateIdMatchesFilter("restaurant-booking-studio", ["fashion-editorial-luxe"])).toBe(false);
+    expect(templateIdMatchesFilter("fashion-editorial-luxe", undefined)).toBe(true);
   });
 
   it("only allows a template assigned to the business industry", () => {
