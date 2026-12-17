@@ -907,6 +907,14 @@ export const platformAdminRouter = router({
       .orderBy(desc(aiUsage.createdAt))
       .limit(100);
   }),
+  accounts: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: users.id, name: users.name, email: users.email, role: users.role,
+      accountStatus: users.accountStatus, suspendedAt: users.suspendedAt,
+      suspensionReason: users.suspensionReason, createdAt: users.createdAt,
+    }).from(users).orderBy(desc(users.createdAt)).limit(500);
+  }),
   businesses: adminProcedure.query(async () => {
     const db = await database();
     return db.select().from(businesses).orderBy(businesses.createdAt);
