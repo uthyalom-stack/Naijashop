@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Heart, LayoutGrid, Monitor, Package, Phone, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tablet, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -28,7 +29,7 @@ const defaultDesign: DesignConfig = {
   navigation:"minimal top navigation",cardStyle:"editorial cards",industryName:"Business",industryGroup:"Commerce",modules:["Products"]
 };
 
-function PreviewAction({ children, onClick, kind = "dark" }: { children: React.ReactNode; onClick: () => void; kind?: "dark" | "light" | "accent" }) {
+function PreviewAction({ children, onClick, kind = "dark" }: { children: ReactNode; onClick: () => void; kind?: "dark" | "light" | "accent" }) {
   return <button type="button" className={`ns-preview-action action-${kind}`} onClick={onClick}>{children}</button>;
 }
 
@@ -72,7 +73,7 @@ function PreviewSite({ template, subcategories = [], device }: { template: Templ
     default:
       content=<section id="preview-collections" className="ns-content ns-editorial"><div className="ns-content-heading"><span>THE POINT OF VIEW</span><h3>Considered in every detail.</h3></div><div className="ns-editorial-story"><img src={image} alt="Editorial story"/><div><span>01 / OUR APPROACH</span><h4>Designed around what makes this business different.</h4><p>Thoughtful presentation, useful information and a clear next step for every visitor.</p><PreviewAction kind="dark" onClick={openLead}>Discover our story <ArrowUpRight size={12}/></PreviewAction></div></div><div className="ns-product-grid">{cards}</div></section>;
   }
-  return <div className={`ns-preview-site composition-${config.composition} device-${device}`} style={{"--ns-ink":palette[0],"--ns-soft":palette[1],"--ns-accent":palette[2],"--ns-paper":palette[3]} as React.CSSProperties}>{nav}{hero}{content}<footer id="preview-contact" className="ns-preview-footer"><div><strong>{title}</strong><span>Made for good business.</span></div><div><span>Contact</span><strong>hello@yourbusiness.ng</strong><strong>+234 800 000 0000</strong></div><div><span>Follow along</span><strong>Instagram / WhatsApp</strong></div><small>© 2026 {industryName}. Sample content for template preview.</small></footer>{panel && <div className="ns-preview-panel"><button className="ns-panel-close" onClick={()=>setPanel(null)} aria-label="Close panel"><X size={15}/></button>{submitted ? <><Check size={22}/><h4>Request received</h4><p>This is a sample preview interaction. Your live site will connect to your business workflow.</p></> : <><span className="ns-site-kicker">PREVIEW INTERACTION</span><h4>{panel==="cart" ? `Your bag · ${cart} item(s)` : panel==="booking" ? "Request an appointment" : panel==="quote" ? "Request trade pricing" : "Send an enquiry"}</h4>{panel==="cart" ? <><p>Your sample items are saved in this preview basket.</p><PreviewAction onClick={()=>setSubmitted(true)} kind="accent">Continue to sample checkout</PreviewAction></> : <form onSubmit={event=>{event.preventDefault();setSubmitted(true);}}><input required placeholder="Your name"/><input required type="email" placeholder="Email address"/><textarea placeholder={panel==="booking"?"Preferred date or service":"Tell us what you need"} rows={3}/><button type="submit">Send sample request <ArrowUpRight size={12}/></button></form>}</>}</div>}</div>;
+  return <div className={`ns-preview-site composition-${config.composition} device-${device}`} style={{"--ns-ink":palette[0],"--ns-soft":palette[1],"--ns-accent":palette[2],"--ns-paper":palette[3]} as CSSProperties}>{nav}{hero}{content}<footer id="preview-contact" className="ns-preview-footer"><div><strong>{title}</strong><span>Made for good business.</span></div><div><span>Contact</span><strong>hello@yourbusiness.ng</strong><strong>+234 800 000 0000</strong></div><div><span>Follow along</span><strong>Instagram / WhatsApp</strong></div><small>© 2026 {industryName}. Sample content for template preview.</small></footer>{panel && <div className="ns-preview-panel"><button className="ns-panel-close" onClick={()=>setPanel(null)} aria-label="Close panel"><X size={15}/></button>{submitted ? <><Check size={22}/><h4>Request received</h4><p>This is a sample preview interaction. Your live site will connect to your business workflow.</p></> : <><span className="ns-site-kicker">PREVIEW INTERACTION</span><h4>{panel==="cart" ? `Your bag · ${cart} item(s)` : panel==="booking" ? "Request an appointment" : panel==="quote" ? "Request trade pricing" : "Send an enquiry"}</h4>{panel==="cart" ? <><p>Your sample items are saved in this preview basket.</p><PreviewAction onClick={()=>setSubmitted(true)} kind="accent">Continue to sample checkout</PreviewAction></> : <form onSubmit={event=>{event.preventDefault();setSubmitted(true);}}><input required placeholder="Your name"/><input required type="email" placeholder="Email address"/><textarea placeholder={panel==="booking"?"Preferred date or service":"Tell us what you need"} rows={3}/><button type="submit">Send sample request <ArrowUpRight size={12}/></button></form>}</>}</div>}</div>;
 }
 
 function TemplatePreviewModal({ template, onClose, onSelect }: { template: Template; onClose: () => void; onSelect: () => void }) {
@@ -126,7 +127,9 @@ export function TemplateMarketplace() {
     setSelectionError("");
     saveIndustry(template.industrySlug);
     localStorage.setItem("naijashop-selected-template",template.id);
+    if(user.isLoading){setSelectionError("Checking your account…");return;}
     if(!user.data){setLocation("/register");return;}
+    if(businessesQuery.isLoading){setSelectionError("Checking your business workspace…");return;}
     const business = businessesQuery.data?.[0];
     if(business){selectTemplate.mutate({businessId:business.id,templateId:template.id});return;}
     setLocation("/onboarding");
@@ -142,7 +145,7 @@ export function TemplateAdmin() {
   const industriesQuery=trpc.industryDirectory.adminList.useQuery();
   const [query,setQuery]=useState("");
   const [status,setStatus]=useState<"all"|"draft"|"published"|"archived">("all");
-  const listQuery=trpc.templates.adminList.useQuery({query:query||undefined,status,limit:200,offset:0});
+  const listQuery=trpc.templates.adminList.useQuery({query:query||undefined,status,limit:1500,offset:0});
   const [selectedId,setSelectedId]=useState("");
   const selected=(listQuery.data?.items||[]).find(item=>item.id===selectedId)||listQuery.data?.items?.[0];
   const [name,setName]=useState("");

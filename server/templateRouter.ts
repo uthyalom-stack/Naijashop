@@ -183,7 +183,7 @@ export const templateRouter = createRouter({
     query: z.string().trim().max(160).optional(),
     status: z.enum(["all","draft","published","archived"]).default("all"),
     industryId: z.string().trim().max(80).optional(),
-    limit: z.number().int().min(1).max(200).default(100),
+    limit: z.number().int().min(1).max(1500).default(100),
     offset: z.number().int().min(0).max(10000).default(0),
   }).default({})).query(async ({ input }) => {
     const db = await database();
@@ -234,7 +234,7 @@ export const templateRouter = createRouter({
     const nextVersion = current.version + 1;
     const [updated] = await db.update(siteTemplates).set({
       ...changes, ...(changes.designConfig ? { designConfig: changes.designConfig as SiteTemplateDesignConfig } : {}),
-      version: nextVersion, updatedAt: new Date(),
+      version: nextVersion, status: current.status === "published" ? "draft" : current.status, publishedAt: null, updatedAt: new Date(),
     }).where(eq(siteTemplates.id, id)).returning();
     await db.insert(siteTemplateVersions).values({
       templateId: id, version: nextVersion, snapshot: snapshotOf(updated), createdByUserId: ctx.user.id,
