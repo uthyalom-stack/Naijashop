@@ -220,12 +220,13 @@ try {
 
     await page.getByRole("button", { name: "Desktop preview" }).click();
     assert.ok(await renderedSite.boundingBox(), "Desktop preview did not render");
-    await page.getByRole("button", { name: "768 by 1024 tablet preview" }).click();
+    await page.getByRole("button", { name: "Tablet preview" }).click();
     const tabletBox = await renderedSite.boundingBox();
     assert.ok(tabletBox && Math.abs(tabletBox.width - 768) <= 1, "Tablet preview is not 768px wide");
     await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
     const mobileBox = await renderedSite.boundingBox();
     assert.ok(mobileBox && Math.abs(mobileBox.width - 390) <= 1, "Mobile preview is not exactly 390px wide");
+    assert.ok(mobileBox && Math.abs(mobileBox.height - 844) <= 1, "Mobile preview is not exactly 844px high");
     const mobileMenuDisplay = await page.locator(".ns-menu-toggle").evaluate(element => getComputedStyle(element).display);
     assert.notEqual(mobileMenuDisplay, "none", "Mobile device preview retained desktop navigation styling");
     const mobileHeroColumns = await page.locator(".ns-site-hero").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
