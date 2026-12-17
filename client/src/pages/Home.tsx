@@ -984,7 +984,11 @@ function AssistantView({ businessId, businessName }: { businessId?: number; busi
       <Pill tone="blue"><Sparkles size={12} /> {businessId ? "Business context on" : "Choose a business"}</Pill>
     </div>
     <div className="assistant-layout">
-      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>{conversations.isLoading ? <p>Loading saved chats…</p> : conversations.error ? <p role="alert">Could not load saved chats: {conversations.error.message} <button type="button" onClick={() => void conversations.refetch()}>Retry</button></p> : conversations.data?.length ? conversations.data.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>) : <p>No saved conversations yet. Start a new chat below.</p>}</div>
+      <div className="assistant-chat panel"><div className="assistant-history"><strong>Recent chats</strong>
+          {conversations.isLoading && <p>Loading saved chats…</p>}
+          {conversations.error && <p role="alert">Could not load saved chats: {conversations.error.message} <button type="button" onClick={() => void conversations.refetch()}>Retry</button></p>}
+          {!conversations.isLoading && !conversations.error && (conversations.data?.length ? conversations.data.map(item => <button type="button" key={item.id} className={conversationId === item.id ? "active" : ""} onClick={() => setConversationId(item.id)}>{item.title}</button>) : <p>No saved conversations yet. Start a new chat below.</p>)}
+        </div>
         <div className="chat-head">
           <div className="ai-avatar"><Sparkles size={16} /></div>
           <div><strong>Naija AI</strong><span>{businessName || "Business assistant"} · live database context</span></div>
