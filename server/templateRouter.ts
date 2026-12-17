@@ -18,6 +18,9 @@ export function templatePlanAllows(currentPlan: string, minimumPlan: string) {
 export function templateIndustryMatches(templateIndustry: string, businessIndustry: string) {
   return templateIndustry === businessIndustry;
 }
+export function templateIdMatchesFilter(templateId: string, filter: string[] | undefined) {
+  return !filter || filter.includes(templateId);
+}
 export function templateAccessIsConsistent(access: "Free" | "Premium", minimumPlan: string) {
   return access === "Free" ? minimumPlan === "FREE" : (planRank[minimumPlan] ?? -1) >= planRank.GROWTH;
 }
@@ -91,8 +94,9 @@ export const templateRouter = createRouter({
     access: z.enum(["Free","Premium"]).optional(),
     search: z.string().trim().max(160).optional(),
     featuredOnly: z.boolean().default(false),
+    templateIds: z.array(z.string().trim().min(2).max(160)).max(1500).optional(),
     sort: z.enum(["featured","newest","name"]).default("featured"),
-    limit: z.number().int().min(1).max(100).default(48),
+    limit: z.number().int().min(1).max(1500).default(48),
     offset: z.number().int().min(0).max(10000).default(0),
   }).default({ featuredOnly: false, sort: "featured", limit: 48, offset: 0 })).query(async ({ input }) => {
     const db = await database();
@@ -116,6 +120,7 @@ export const templateRouter = createRouter({
         && (!input.feature || template.supportedFeatures.includes(input.feature))
         && (!input.access || template.access === input.access)
         && (!input.featuredOnly || template.featured)
+        && templateIdMatchesFilter(template.id, input.templateIds)
         && (!term || haystack.includes(term));
     });
     if (input.sort === "newest") filtered.sort((a,b) => b.template.updatedAt.getTime() - a.template.updatedAt.getTime());
