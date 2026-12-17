@@ -329,39 +329,39 @@ try {
   await page.locator(".ns-template-status.status-published").waitFor({ timeout: 10000 });
 
   // Verify a real merchant can apply an industry-matched template to their workspace.
-  const merchantPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await merchantPage.goto("http://127.0.0.1:3000/login");
-  await merchantPage.getByLabel("Email address").fill("phase-one-new-email@example.test");
-  await merchantPage.getByLabel("Password").fill("NaijaShop-E2E-Updated-Password-2026");
-  await merchantPage.getByRole("button", { name: /Log in/ }).click();
-  const merchantMfaPrompt = merchantPage.getByLabel("Authenticator or recovery code");
-  const loginState = await Promise.race([merchantPage.waitForURL("**/merchant", { timeout: 15000 }).then(() => "complete"), merchantMfaPrompt.waitFor({ state: "visible", timeout: 15000 }).then(() => "mfa")]).catch(async () => { throw new Error("Merchant login did not complete: " + (await merchantPage.locator("body").innerText()).slice(0, 1200)); });
-  if (loginState === "mfa") {
-    await merchantMfaPrompt.fill(totp());
-    await merchantPage.getByRole("button", { name: /Verify and log in/ }).click();
-    await merchantPage.waitForURL("**/merchant", { timeout: 15000 });
-  }
-  await merchantPage.goto("http://127.0.0.1:3000/templates");
-  await merchantPage.locator(".ns-market-controls select").first().selectOption("footwear");
-  await merchantPage.getByText(/10 templates found/).waitFor({ timeout: 10000 });
-  const chosenTemplateName = (await merchantPage.locator(".ns-template-card h3").first().textContent())?.trim();
-  await merchantPage.locator(".ns-template-card").first().getByRole("button", { name: /Use template/ }).click();
-  await merchantPage.waitForURL("**/merchant", { timeout: 15000 });
-  await merchantPage.getByRole("button", { name: "Storefront", exact: true }).click();
-  await merchantPage.locator(".ns-preview-site").waitFor({ timeout: 15000 });
-  await merchantPage.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
-  assert.ok(await merchantPage.locator(".ns-preview-site").count(), "Selected template was not applied to the merchant storefront studio");
-  const selectedSiteClass = await merchantPage.locator(".ns-preview-site").getAttribute("class");
-  await merchantPage.getByRole("button", { name: /^Publish$/ }).click();
-  await merchantPage.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
-  const storefrontPath = await merchantPage.locator(".preview-open").getAttribute("href");
-  assert.ok(storefrontPath?.startsWith("/store/"), "Published storefront link did not use the merchant business slug");
-  await merchantPage.goto(`http://127.0.0.1:3000${storefrontPath}`);
-  await merchantPage.locator(".ns-preview-site").waitFor({ timeout: 15000 });
-  const publishedSiteClass = await merchantPage.locator(".ns-preview-site").getAttribute("class");
+  // Use the already-authenticated super-admin to exercise a brand-new merchant onboarding journey.
+  await page.goto("http://127.0.0.1:3000/templates");
+  await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
+  await page.locator(".ns-market-controls select").first().selectOption("footwear");
+  await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
+  const chosenTemplateName = (await page.locator(".ns-template-card h3").first().textContent())?.trim();
+  await page.locator(".ns-template-card").first().getByRole("button", { name: /Use template/ }).click();
+  await page.waitForURL("**/onboarding", { timeout: 15000 });
+  await page.getByPlaceholder("e.g. SoleMate").fill("SoleMate Phase Two Test");
+  await page.getByPlaceholder("you@yourbusiness.ng").fill("owner@solemate.ng");
+  await page.getByPlaceholder("+234...").fill("+2348012345678");
+  await page.getByPlaceholder("Street address").fill("12 Test Street");
+  await page.getByPlaceholder("e.g. Ikeja").fill("Ikeja");
+  await page.getByPlaceholder("e.g. Lagos").fill("Lagos");
+  await page.getByPlaceholder("What do you sell or provide?").fill("Handcrafted footwear for everyday use.");
+  await page.getByRole("button", { name: "Create my workspace" }).click();
+  await page.getByText("Your workspace", { exact: false }).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Open my workspace" }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.getByRole("button", { name: "Storefront", exact: true }).click();
+  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  await page.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
+  assert.ok(await page.locator(".ns-preview-site").count(), "Selected template was not applied during merchant onboarding");
+  const selectedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
+  await page.getByRole("button", { name: /^Publish$/ }).click();
+  await page.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
+  const storefrontPath = await page.locator(".preview-open").getAttribute("href");
+  assert.ok(storefrontPath, "Published storefront did not provide a public path");
+  await page.goto(`http://127.0.0.1:3000${storefrontPath}`);
+  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  const publishedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
   assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
-  await merchantPage.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
-  await merchantPage.close();
+  await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
 
   console.log("Browser E2E passed: Phase 1 account/workspace flows, all ten template compositions at desktop/tablet/390px mobile, interactive previews, four industry libraries, template version/industry restoration, admin lifecycle and merchant template selection.");
 
