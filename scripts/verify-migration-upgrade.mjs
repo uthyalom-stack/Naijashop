@@ -36,11 +36,14 @@ try {
         ('businesses', 'serviceLocations'),
         ('onboardingDrafts', 'description'),
         ('onboardingDrafts', 'operatingInfo'),
-        ('onboardingDrafts', 'serviceLocations')
+        ('onboardingDrafts', 'serviceLocations'),
+        ('onboardingRequests', 'description'),
+        ('onboardingRequests', 'operatingInfo'),
+        ('onboardingRequests', 'serviceLocations')
       )
   `;
-  if (columns.length !== 7) {
-    throw new Error(`Expected all 7 Phase 1 upgrade columns, found ${columns.length}.`);
+  if (columns.length !== 10) {
+    throw new Error(`Expected all 10 Phase 1 upgrade columns, found ${columns.length}.`);
   }
   process.stdout.write("Existing-database migration upgrade verified.\n");
 } finally {
