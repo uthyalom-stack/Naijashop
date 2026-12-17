@@ -21,7 +21,7 @@ export const users = pgTable("users", {
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
-}, t => ({ emailUnique: uniqueIndex("users_email_unique").on(t.email) }));
+}, t => ({ emailUnique: uniqueIndex("users_email_unique").on(t.email), accountStatusIdx: index("users_account_status_idx").on(t.accountStatus) }));
 
 export const businesses = pgTable("businesses", {
   id: serial("id").primaryKey(),
