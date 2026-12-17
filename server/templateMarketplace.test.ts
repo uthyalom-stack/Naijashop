@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { publishedVersionAfterAction, templateAccessIsConsistent, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
 import { templatePresets } from "./templateSeeds";
 
 describe("template marketplace access rules", () => {
@@ -37,6 +37,11 @@ describe("template marketplace access rules", () => {
     expect(publishedVersionAfterAction(null, 1, "publish")).toBe(1);
   });
 
+  it("preserves industry assignment in every recoverable template version", () => {
+    const snapshot = snapshotOf({ industrySlug: "fashion" } as Parameters<typeof snapshotOf>[0]);
+    expect(snapshot.industrySlug).toBe("fashion");
+  });
+
   it("only allows a template assigned to the business industry", () => {
     expect(templateIndustryMatches("fashion", "fashion")).toBe(true);
     expect(templateIndustryMatches("fashion", "restaurant")).toBe(false);
@@ -60,6 +65,10 @@ describe("Phase 2 template seed", () => {
 
   it("seeds more than one hundred browsable industries", () => {
     expect(baseIndustryRows + addedIndustryRows).toBeGreaterThanOrEqual(100);
+  });
+
+  it("stores industry identity in seeded version snapshots", () => {
+    expect(phase2).toContain("\u0027industrySlug\u0027,\u0022industrySlug\u0022");
   });
 
   it("defines ten independent design compositions per industry", () => {
