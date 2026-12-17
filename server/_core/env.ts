@@ -35,7 +35,11 @@ export function validateRuntimeEnvironment(): void {
   if (!process.env.APP_URL && !process.env.APP_DOMAIN) {
     throw new Error("APP_URL or APP_DOMAIN is required in production.");
   }
-  if (process.env.SESSION_COOKIE_SAME_SITE === "none" && process.env.NODE_ENV !== "production") {
-    throw new Error("SameSite=None cookies are only supported in secure production deployments.");
+  const sameSite = process.env.SESSION_COOKIE_SAME_SITE ?? "lax";
+  if (!["lax", "strict", "none"].includes(sameSite)) {
+    throw new Error("SESSION_COOKIE_SAME_SITE must be lax, strict, or none.");
+  }
+  if (sameSite === "none" && !(process.env.APP_URL ?? "").startsWith("https://")) {
+    throw new Error("SameSite=None requires an HTTPS APP_URL.");
   }
 }
