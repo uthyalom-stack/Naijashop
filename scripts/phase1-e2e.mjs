@@ -200,6 +200,7 @@ try {
   await page.waitForURL("**/merchant", { timeout: 15000 });
 
   await page.goto("http://127.0.0.1:3000/templates");
+  await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
   await page.getByText(/Browse 1,060 published designs across 106 business industries/).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Preview design/ }).first().click();
   await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
