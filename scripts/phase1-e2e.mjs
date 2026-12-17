@@ -202,7 +202,7 @@ try {
   await page.getByText(/Browse 1,060 published designs across 106 business industries/).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Preview design/ }).first().click();
   await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
-  await page.getByText("390 × 844").waitFor({ timeout: 10000 });
+  await page.getByText("390 × 844").first().waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.getByPlaceholder("Search industries, designs, business types or features").fill("Fashion");
   await page.getByText(/10 templates found/).waitFor({ timeout: 10000 });
