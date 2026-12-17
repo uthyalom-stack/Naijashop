@@ -1976,6 +1976,7 @@ function Onboarding() {
 
   if (auth.isLoading) return <div className="auth-loading">Loading your account…</div>;
   if (!auth.data) return <AuthPage initialMode="register" />;
+  if (!draftHydrated) return <div className="auth-loading">Restoring your saved setup…</div>;
 
   return <div className="onboarding-page">
     <header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header>
