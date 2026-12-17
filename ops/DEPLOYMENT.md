@@ -23,7 +23,7 @@ This repository is being moved away from its Manus-managed preview environment. 
 
 ## Accounts and authentication
 
-The app now supports self-hosted email/password registration and login. Passwords are stored as salted scrypt hashes; sessions are signed with `SESSION_SECRET` and use HTTP-only secure cookies. Set `SUPER_ADMIN_EMAIL` before creating the first platform administrator. Configure a real email delivery provider and implement email verification and password reset before opening registration broadly.
+The app supports self-hosted email/password registration and login, email verification, password reset, session revocation, optional authenticator MFA, platform account suspension/reinstatement and an account-recovery request path. Passwords are stored as salted scrypt hashes; sessions are signed with `SESSION_SECRET` and use HTTP-only secure cookies. Set `SUPER_ADMIN_EMAIL` before creating the first platform administrator. Configure and verify real email delivery before opening registration broadly.
 
 ## Database
 
@@ -42,11 +42,11 @@ Set `AI_API_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_IMAGE_MODEL` and `AI_TRANSC
 ## Current blockers before public production
 
 - Replace the remaining Manus OAuth dependency with a self-hostable authentication/session flow or a deliberately selected provider.
-- Complete PostgreSQL migration and prove data migration/rollback.
-- Configure and test R2 media storage and off-site backups.
+- Complete any remaining migration of data out of the Manus preview and rehearse production rollback. CI now verifies clean installs, repeat migration and upgrades from the previous PostgreSQL schema.
+- Configure production R2 public/private buckets and credentials, then test public image uploads, private PDF downloads, backup encryption and an off-site restore. The private-file authorization path is implemented but not yet verified against live R2 credentials.
 - Add Redis/BullMQ with the background-job implementation; verify retries/idempotency for webhooks and notifications.
 - Configure real provider credentials and test payment webhooks, email, custom domains and official WhatsApp Cloud API.
-- Run tenant-isolation, security, load and recovery tests.
+- Complete staging tenant-isolation, security, load and disaster-recovery tests, including a real backup restore and payment/email provider checks.
 
 This deployment skeleton does not make the remaining Manus dependencies disappear and must not be considered production-ready by itself.
 
