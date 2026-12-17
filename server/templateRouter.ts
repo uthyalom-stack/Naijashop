@@ -228,7 +228,7 @@ export const templateRouter = createRouter({
     const db = await database();
     const rows = await db.select({ template: siteTemplates, industryName: industryDirectory.name, industryGroup: industryDirectory.groupName, industrySubcategories: industryDirectory.subcategories })
       .from(siteTemplates).innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
-      .orderBy(asc(siteTemplates.industrySlug), asc(siteTemplates.sortOrder), asc(siteTemplates.name));
+      .orderBy(desc(siteTemplates.updatedAt), asc(siteTemplates.industrySlug), asc(siteTemplates.sortOrder), asc(siteTemplates.name));
     const term = input.query?.toLowerCase() ?? "";
     const filtered = rows.filter(row =>
       (input.status === "all" || row.template.status === input.status)
