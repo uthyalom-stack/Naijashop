@@ -1309,7 +1309,7 @@ function MediaView({ businessId }: { businessId?: number }) {
     if (!businessId) return;
     try {
       const result = await utils.media.getPrivateDocumentUrl.fetch({ businessId, assetId });
-      window.open(result.url, "_blank", "noopener,noreferrer");
+      window.location.assign(result.url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The private document could not be opened.");
     }
