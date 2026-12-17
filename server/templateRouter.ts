@@ -1,0 +1,301 @@
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import {
+  industryDirectory, siteTemplates, siteTemplateVersions, siteTemplateFavorites,
+  storefrontSettings, type SiteTemplateDesignConfig, type StorefrontConfig,
+} from "../drizzle/schema";
+import { getDb } from "./db";
+import { adminProcedure, protectedProcedure, publicProcedure, router as createRouter } from "./_core/trpc";
+import { assertBusinessAccess } from "./platformRouter";
+import { getBusinessPlan } from "./subscriptions";
+
+const planRank: Record<string, number> = { FREE: 0, STARTER: 1, GROWTH: 2, PRO: 3, BUSINESS: 4 };
+const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
+const paletteSchema = z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).length(4);
+const designConfigSchema = z.object({
+  composition: z.enum(["editorial","catalogue","bento","minimal","lookbook","booking","portfolio","local","trade","listing"]),
+  hero: z.enum(["image","split","banner","center","editorial"]),
+  font: z.enum(["serif","sans","display"]),
+  density: z.enum(["airy","balanced","dense"]),
+  palette: paletteSchema,
+  sections: z.array(z.string().trim().min(2).max(80)).min(3).max(16),
+  navigation: z.string().trim().min(2).max(100),
+  cardStyle: z.string().trim().min(2).max(100),
+  industryName: z.string().trim().min(2).max(120),
+  industryGroup: z.string().trim().min(2).max(48),
+  modules: z.array(z.string().trim().min(2).max(80)).max(30),
+});
+const templateFields = {
+  name: z.string().trim().min(2).max(180),
+  description: z.string().trim().min(20).max(3000),
+  style: z.string().trim().min(2).max(80),
+  layout: z.string().trim().min(2).max(120),
+  designKey: z.string().trim().min(2).max(80),
+  designConfig: designConfigSchema,
+  supportedFeatures: z.array(z.string().trim().min(2).max(80)).max(40),
+  access: z.enum(["Free","Premium"]),
+  minPlan: z.enum(["FREE","STARTER","GROWTH","PRO","BUSINESS"]),
+  featured: z.boolean(),
+  previewImage: z.string().url().max(2048).nullable(),
+  sortOrder: z.number().int().min(0).max(10000),
+};
+const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
+  name: template.name, description: template.description, style: template.style, layout: template.layout,
+  designKey: template.designKey, designConfig: template.designConfig, supportedFeatures: template.supportedFeatures,
+  access: template.access, minPlan: template.minPlan, featured: template.featured,
+  previewImage: template.previewImage, sortOrder: template.sortOrder,
+});
+const defaultStorefrontConfig = (name: string): StorefrontConfig => ({
+  templateId: null, fontFamily: "sans", heroLayout: "split", showAnnouncement: true, showProducts: true,
+  showAbout: true, showContact: true, ctaLabel: "Explore products",
+  footerNote: "Orders are managed directly by this business.",
+  description: `Discover products and services from ${name}.`, heroTitle: name,
+  heroSubtitle: "Explore the business and get in touch.",
+  announcement: "Welcome", primaryColor: "#F05D45", accentColor: "#1E3A32",
+  heroImageUrl: null, logoUrl: null, aboutTitle: `About ${name}`,
+  aboutBody: `Thank you for supporting ${name}.`,
+});
+
+async function database() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Template marketplace is temporarily unavailable." });
+  return db;
+}
+
+export const templateRouter = createRouter({
+  list: publicProcedure.input(z.object({
+    industryId: z.string().trim().max(80).optional(),
+    group: z.string().trim().max(48).optional(),
+    style: z.string().trim().max(80).optional(),
+    layout: z.string().trim().max(120).optional(),
+    feature: z.string().trim().max(80).optional(),
+    access: z.enum(["Free","Premium"]).optional(),
+    search: z.string().trim().max(160).optional(),
+    featuredOnly: z.boolean().default(false),
+    sort: z.enum(["featured","newest","name"]).default("featured"),
+    limit: z.number().int().min(1).max(100).default(48),
+    offset: z.number().int().min(0).max(10000).default(0),
+  }).default({})).query(async ({ input }) => {
+    const db = await database();
+    const rows = await db.select({
+      template: siteTemplates,
+      industryName: industryDirectory.name,
+      industryGroup: industryDirectory.groupName,
+      industrySubcategories: industryDirectory.subcategories,
+    }).from(siteTemplates).innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
+      .where(and(eq(siteTemplates.status, "published"), eq(industryDirectory.active, true)))
+      .orderBy(desc(siteTemplates.featured), asc(siteTemplates.sortOrder), asc(siteTemplates.name));
+    const term = input.search?.toLowerCase() ?? "";
+    const filtered = rows.filter(row => {
+      const template = row.template;
+      const haystack = [template.name, template.description, row.industryName, row.industrySubcategories.join(" "), template.style, template.layout, ...template.supportedFeatures].join(" ").toLowerCase();
+      return (!input.industryId || template.industrySlug === input.industryId)
+        && (!input.group || row.industryGroup === input.group)
+        && (!input.style || template.style === input.style)
+        && (!input.layout || template.layout === input.layout)
+        && (!input.feature || template.supportedFeatures.includes(input.feature))
+        && (!input.access || template.access === input.access)
+        && (!input.featuredOnly || template.featured)
+        && (!term || haystack.includes(term));
+    });
+    if (input.sort === "newest") filtered.sort((a,b) => b.template.updatedAt.getTime() - a.template.updatedAt.getTime());
+    if (input.sort === "name") filtered.sort((a,b) => a.template.name.localeCompare(b.template.name));
+    return {
+      items: filtered.slice(input.offset, input.offset + input.limit).map(row => ({
+        ...row.template, industryName: row.industryName, industryGroup: row.industryGroup,
+        industrySubcategories: row.industrySubcategories,
+      })),
+      total: filtered.length,
+      offset: input.offset,
+      limit: input.limit,
+    };
+  }),
+
+  get: publicProcedure.input(z.object({ id: z.string().trim().min(2).max(160) })).query(async ({ input }) => {
+    const db = await database();
+    const [row] = await db.select({
+      template: siteTemplates, industryName: industryDirectory.name,
+      industryGroup: industryDirectory.groupName, industrySubcategories: industryDirectory.subcategories,
+    }).from(siteTemplates).innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
+      .where(and(eq(siteTemplates.id, input.id), eq(siteTemplates.status, "published"), eq(industryDirectory.active, true))).limit(1);
+    if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "This template is no longer available." });
+    return { ...row.template, industryName: row.industryName, industryGroup: row.industryGroup, industrySubcategories: row.industrySubcategories };
+  }),
+
+  favourites: protectedProcedure.query(async ({ ctx }) => {
+    const db = await database();
+    const rows = await db.select({ templateId: siteTemplateFavorites.templateId }).from(siteTemplateFavorites)
+      .where(eq(siteTemplateFavorites.userId, ctx.user.id));
+    return rows.map(row => row.templateId);
+  }),
+
+  toggleFavourite: protectedProcedure.input(z.object({ templateId: z.string().trim().min(2).max(160) })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const [template] = await db.select({ id: siteTemplates.id }).from(siteTemplates)
+      .where(and(eq(siteTemplates.id, input.templateId), eq(siteTemplates.status, "published"))).limit(1);
+    if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
+    const [existing] = await db.select({ id: siteTemplateFavorites.id }).from(siteTemplateFavorites)
+      .where(and(eq(siteTemplateFavorites.userId, ctx.user.id), eq(siteTemplateFavorites.templateId, input.templateId))).limit(1);
+    if (existing) {
+      await db.delete(siteTemplateFavorites).where(eq(siteTemplateFavorites.id, existing.id));
+      return { favourite: false as const };
+    }
+    await db.insert(siteTemplateFavorites).values({ userId: ctx.user.id, templateId: input.templateId }).onConflictDoNothing();
+    return { favourite: true as const };
+  }),
+
+  select: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    templateId: z.string().trim().min(2).max(160),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
+    const [template] = await db.select().from(siteTemplates).where(and(
+      eq(siteTemplates.id, input.templateId), eq(siteTemplates.status, "published"),
+    )).limit(1);
+    if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "This template is not published." });
+    const plan = await getBusinessPlan(db, input.businessId);
+    if ((planRank[plan.code] ?? 0) < (planRank[template.minPlan] ?? 0)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: `This template requires the ${template.minPlan} plan or above.` });
+    }
+    const [business] = await db.select({ name: (await import("../drizzle/schema")).businesses.name })
+      .from((await import("../drizzle/schema")).businesses)
+      .where(eq((await import("../drizzle/schema")).businesses.id, input.businessId)).limit(1);
+    const [settings] = await db.select().from(storefrontSettings)
+      .where(eq(storefrontSettings.businessId, input.businessId)).limit(1);
+    const current = settings?.draftConfig ?? defaultStorefrontConfig(business?.name ?? "Your business");
+    const next = { ...current, templateId: template.id };
+    await db.insert(storefrontSettings).values({
+      businessId: input.businessId, draftConfig: next, isPublished: false,
+    }).onConflictDoUpdate({
+      target: storefrontSettings.businessId,
+      set: { draftConfig: next, updatedAt: new Date() },
+    });
+    return { success: true as const, templateId: template.id };
+  }),
+
+  adminList: adminProcedure.input(z.object({
+    query: z.string().trim().max(160).optional(),
+    status: z.enum(["all","draft","published","archived"]).default("all"),
+    industryId: z.string().trim().max(80).optional(),
+    limit: z.number().int().min(1).max(200).default(100),
+    offset: z.number().int().min(0).max(10000).default(0),
+  }).default({})).query(async ({ input }) => {
+    const db = await database();
+    const rows = await db.select({ template: siteTemplates, industryName: industryDirectory.name })
+      .from(siteTemplates).innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
+      .orderBy(asc(siteTemplates.industrySlug), asc(siteTemplates.sortOrder), asc(siteTemplates.name));
+    const term = input.query?.toLowerCase() ?? "";
+    const filtered = rows.filter(row =>
+      (input.status === "all" || row.template.status === input.status)
+      && (!input.industryId || row.template.industrySlug === input.industryId)
+      && (!term || `${row.template.name} ${row.industryName} ${row.template.style}`.toLowerCase().includes(term))
+    );
+    return { items: filtered.slice(input.offset, input.offset + input.limit).map(row => ({ ...row.template, industryName: row.industryName })), total: filtered.length };
+  }),
+
+  create: adminProcedure.input(z.object({
+    id: z.string().trim().min(2).max(160).optional(),
+    industrySlug: z.string().trim().min(2).max(80),
+    ...templateFields,
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const { id: requestedId, industrySlug, ...fields } = input;
+    const [industry] = await db.select().from(industryDirectory).where(and(eq(industryDirectory.slug, industrySlug), eq(industryDirectory.active, true))).limit(1);
+    if (!industry) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active industry." });
+    const id = slugify(requestedId || `${industrySlug}-${fields.name}`);
+    const [created] = await db.insert(siteTemplates).values({
+      id, industrySlug, ...fields, designConfig: fields.designConfig as SiteTemplateDesignConfig,
+      status: "draft", version: 1,
+    }).returning();
+    await db.insert(siteTemplateVersions).values({ templateId: id, version: 1, snapshot: snapshotOf(created), createdByUserId: ctx.user.id });
+    return created;
+  }),
+
+  update: adminProcedure.input(z.object({
+    id: z.string().trim().min(2).max(160),
+    industrySlug: z.string().trim().min(2).max(80).optional(),
+    ...Object.fromEntries(Object.entries(templateFields).map(([key, schema]) => [key, schema.optional()])),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const { id, ...changes } = input;
+    if (changes.industrySlug) {
+      const [industry] = await db.select({ slug: industryDirectory.slug }).from(industryDirectory)
+        .where(and(eq(industryDirectory.slug, changes.industrySlug), eq(industryDirectory.active, true))).limit(1);
+      if (!industry) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active industry." });
+    }
+    const [current] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, id)).limit(1);
+    if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
+    const nextVersion = current.version + 1;
+    const [updated] = await db.update(siteTemplates).set({
+      ...changes, ...(changes.designConfig ? { designConfig: changes.designConfig as SiteTemplateDesignConfig } : {}),
+      version: nextVersion, updatedAt: new Date(),
+    }).where(eq(siteTemplates.id, id)).returning();
+    await db.insert(siteTemplateVersions).values({
+      templateId: id, version: nextVersion, snapshot: snapshotOf(updated), createdByUserId: ctx.user.id,
+    });
+    return updated;
+  }),
+
+  duplicate: adminProcedure.input(z.object({
+    id: z.string().trim().min(2).max(160),
+    name: z.string().trim().min(2).max(180).optional(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const [source] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, input.id)).limit(1);
+    if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
+    const id = `${slugify(input.name || source.name)}-${randomUUID().slice(0,8)}`;
+    const [copy] = await db.insert(siteTemplates).values({
+      ...snapshotOf(source), id, industrySlug: source.industrySlug,
+      name: input.name || `${source.name} Copy`, status: "draft", version: 1,
+      featured: false, publishedAt: null, createdAt: new Date(), updatedAt: new Date(),
+    }).returning();
+    await db.insert(siteTemplateVersions).values({ templateId: id, version: 1, snapshot: snapshotOf(copy), createdByUserId: ctx.user.id });
+    return copy;
+  }),
+
+  setStatus: adminProcedure.input(z.object({
+    id: z.string().trim().min(2).max(160),
+    action: z.enum(["publish","archive","restore"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const [current] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, input.id)).limit(1);
+    if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
+    const status = input.action === "archive" ? "archived" : input.action === "restore" ? "draft" : "published";
+    const [updated] = await db.update(siteTemplates).set({
+      status, publishedAt: status === "published" ? new Date() : null, updatedAt: new Date(),
+    }).where(eq(siteTemplates.id, input.id)).returning();
+    if (input.action === "publish") {
+      await db.insert(siteTemplateVersions).values({
+        templateId: input.id, version: updated.version, snapshot: snapshotOf(updated), createdByUserId: ctx.user.id,
+      }).onConflictDoNothing();
+    }
+    return updated;
+  }),
+
+  versions: adminProcedure.input(z.object({ id: z.string().trim().min(2).max(160) })).query(async ({ input }) => {
+    const db = await database();
+    return db.select().from(siteTemplateVersions).where(eq(siteTemplateVersions.templateId, input.id))
+      .orderBy(desc(siteTemplateVersions.version));
+  }),
+
+  restoreVersion: adminProcedure.input(z.object({
+    id: z.string().trim().min(2).max(160), version: z.number().int().positive(),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const [version] = await db.select().from(siteTemplateVersions).where(and(
+      eq(siteTemplateVersions.templateId, input.id), eq(siteTemplateVersions.version, input.version),
+    )).limit(1);
+    if (!version) throw new TRPCError({ code: "NOT_FOUND", message: "Template version not found." });
+    const snapshot = version.snapshot as Record<string, unknown>;
+    const [updated] = await db.update(siteTemplates).set({
+      ...(snapshot as Partial<typeof siteTemplates.$inferInsert>),
+      version: input.version + 1, status: "draft", publishedAt: null, updatedAt: new Date(),
+    }).where(eq(siteTemplates.id, input.id)).returning();
+    await db.insert(siteTemplateVersions).values({
+      templateId: input.id, version: updated.version, snapshot: snapshotOf(updated), createdByUserId: ctx.user.id,
+    });
+    return updated;
+  }),
+});
