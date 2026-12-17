@@ -31,7 +31,7 @@ Seeded businesses include SoleMate Footwear, Loom & Line Clothing and Nuru Skin.
 
 ## Honest boundaries
 
-External payment, delivery, WhatsApp, email, storage and custom-domain integrations must not be represented as live without credentials. Use explicit `SIMULATED` labels and document production credential seams. Estimated gross profit must be visually distinguished from actual recorded revenue. Demo checkout is internal test checkout, not real payment collection. The current demo persistence uses localStorage for immediate Preview usability; production database-backed records, authentication, tenant isolation, RBAC, audit logs and migrations remain required follow-up work.
+External payment, delivery, WhatsApp, email, storage and custom-domain integrations must not be represented as live without credentials. Use explicit `SIMULATED` labels and document production credential seams. Estimated gross profit must be visually distinguished from actual recorded revenue. Demo checkout is internal test checkout, not real payment collection. The public preview may use localStorage for isolated demo-only interactions. Authenticated merchant workspaces use PostgreSQL-backed records, verified account access, tenant isolation, RBAC, audit logs and ordered migrations. External integrations still require real provider credentials and staging verification.
 
 ## Acceptance bar for this milestone
 
@@ -39,4 +39,5 @@ External payment, delivery, WhatsApp, email, storage and custom-domain integrati
 - The merchant workspace is interactive: tabs work, plan upgrade changes visible entitlement state, AI assistant responds from demo records, website builder suggestions can be previewed/applied, a demo order can be created and the order appears in the workspace.
 - The storefront and template previews are useful on mobile and desktop.
 - No major navigation item is a fake button; unsupported areas explain their state and next step.
-- App passes TypeScript checks, applicable tests, HTTP health/routes checks and production build.
+- Phase 1 foundation: clean and upgrade PostgreSQL migrations; isolated environment configuration; business profile and service-location persistence; optional onboarding fields; account suspension/recovery; staff deactivation/reactivation; tenant-authorized private file downloads; workspace breadcrumbs and loading/empty/success/error states.
+- App passes TypeScript checks, Vitest tests, Playwright Phase 1 browser E2E, HTTP health/routes checks and production build.
