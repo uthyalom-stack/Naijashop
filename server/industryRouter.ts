@@ -76,7 +76,7 @@ export const industryDirectoryRouter = router({
       ...rest, ...(group ? { groupName: group } : {}), updatedAt: new Date(),
     }).where(eq(industryDirectory.slug, slug)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Industry category not found." });
-    await refreshTemplatesForIndustry(db, previous, updated);
+    if (input.name || input.group || input.modules) await refreshTemplatesForIndustry(db, previous, updated);
     return toIndustry(updated);
   }),
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { publishedVersionAfterAction, templateAccessIsConsistent, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { templatePresets } from "./templateSeeds";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -43,6 +44,12 @@ describe("template marketplace access rules", () => {
 });
 
 describe("Phase 2 template seed", () => {
+  it("has ten unique visual compositions ready for new industries", () => {
+    expect(templatePresets).toHaveLength(10);
+    expect(new Set(templatePresets.map(preset=>preset.composition)).size).toBe(10);
+    expect(new Set(templatePresets.map(preset=>preset.key)).size).toBe(10);
+  });
+
   const base = readFileSync(new URL("../drizzle/0028_industry_directory.sql", import.meta.url), "utf8");
   const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
