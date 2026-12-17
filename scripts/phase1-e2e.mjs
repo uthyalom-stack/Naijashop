@@ -294,6 +294,7 @@ try {
   await page.getByRole("button", { name: "Templates", exact: true }).click();
   await page.getByText("Manage the design library.").waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Create template/ }).click();
+  await page.getByText("New draft created.").waitFor({ timeout: 10000 });
   await page.getByLabel("Template name").fill("Phase Two Admin QA Template");
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
