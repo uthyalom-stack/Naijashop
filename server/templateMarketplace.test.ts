@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { publishedVersionAfterAction, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { publishedVersionAfterAction, templateAccessIsConsistent, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -19,6 +19,14 @@ describe("template marketplace access rules", () => {
   it("does not silently grant access for an unknown plan code", () => {
     expect(templatePlanAllows("UNKNOWN", "FREE")).toBe(false);
     expect(templatePlanAllows("BUSINESS", "UNKNOWN")).toBe(false);
+  });
+
+  it("keeps premium access aligned with its minimum plan", () => {
+    expect(templateAccessIsConsistent("Free", "FREE")).toBe(true);
+    expect(templateAccessIsConsistent("Free", "GROWTH")).toBe(false);
+    expect(templateAccessIsConsistent("Premium", "FREE")).toBe(false);
+    expect(templateAccessIsConsistent("Premium", "GROWTH")).toBe(true);
+    expect(templateAccessIsConsistent("Premium", "BUSINESS")).toBe(true);
   });
 
   it("keeps the last published version live while edits are staged", () => {

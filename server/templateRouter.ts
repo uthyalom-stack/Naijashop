@@ -18,6 +18,9 @@ export function templatePlanAllows(currentPlan: string, minimumPlan: string) {
 export function templateIndustryMatches(templateIndustry: string, businessIndustry: string) {
   return templateIndustry === businessIndustry;
 }
+export function templateAccessIsConsistent(access: "Free" | "Premium", minimumPlan: string) {
+  return access === "Free" ? minimumPlan === "FREE" : (planRank[minimumPlan] ?? -1) >= planRank.GROWTH;
+}
 export function publishedVersionAfterAction(currentPublishedVersion: number | null, currentVersion: number, action: "publish" | "archive" | "restore") {
   return action === "publish" ? currentVersion : currentPublishedVersion;
 }
@@ -235,6 +238,7 @@ export const templateRouter = createRouter({
     const { id: requestedId, industrySlug, ...fields } = input;
     const [industry] = await db.select().from(industryDirectory).where(and(eq(industryDirectory.slug, industrySlug), eq(industryDirectory.active, true))).limit(1);
     if (!industry) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active industry." });
+    if (!templateAccessIsConsistent(fields.access, fields.minPlan)) throw new TRPCError({ code: "BAD_REQUEST", message: "Free templates must use the FREE plan. Premium templates must require GROWTH or above." });
     const id = slugify(requestedId || `${industrySlug}-${fields.name}`);
     const [created] = await db.insert(siteTemplates).values({
       id, industrySlug, ...fields, designConfig: fields.designConfig as SiteTemplateDesignConfig,
@@ -258,6 +262,9 @@ export const templateRouter = createRouter({
     }
     const [current] = await db.select().from(siteTemplates).where(eq(siteTemplates.id, id)).limit(1);
     if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found." });
+    const nextAccess = changes.access || current.access;
+    const nextMinimumPlan = changes.minPlan || current.minPlan;
+    if (!templateAccessIsConsistent(nextAccess as "Free" | "Premium", nextMinimumPlan)) throw new TRPCError({ code: "BAD_REQUEST", message: "Free templates must use the FREE plan. Premium templates must require GROWTH or above." });
     const nextVersion = current.version + 1;
     const [updated] = await db.update(siteTemplates).set({
       ...changes, ...(changes.designConfig ? { designConfig: changes.designConfig as SiteTemplateDesignConfig } : {}),
