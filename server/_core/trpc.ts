@@ -16,6 +16,9 @@ const requireUser = t.middleware(async opts => {
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
+  if (ctx.user.accountStatus === "suspended") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This account is suspended. Use the account recovery request on the sign-in page to contact NaijaShop support." });
+  }
 
   return next({
     ctx: {
@@ -33,6 +36,9 @@ export const adminProcedure = t.procedure.use(
 
     if (!ctx.user || ctx.user.role !== 'admin') {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+    }
+    if (ctx.user.accountStatus === "suspended") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "This account is suspended." });
     }
 
     return next({

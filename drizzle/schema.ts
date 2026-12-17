@@ -8,6 +8,9 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
   emailVerifiedAt: timestamp("emailVerifiedAt", { withTimezone: true }),
+  accountStatus: varchar("accountStatus", { length: 24 }).default("active").notNull(),
+  suspendedAt: timestamp("suspendedAt", { withTimezone: true }),
+  suspensionReason: varchar("suspensionReason", { length: 500 }),
   sessionVersion: integer("sessionVersion").default(0).notNull(),
   mfaEnabled: boolean("mfaEnabled").default(false).notNull(),
   mfaSecretEncrypted: text("mfaSecretEncrypted"),
@@ -18,7 +21,7 @@ export const users = pgTable("users", {
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
   lastSignedIn: timestamp("lastSignedIn", { withTimezone: true }).defaultNow().notNull(),
-}, t => ({ emailUnique: uniqueIndex("users_email_unique").on(t.email) }));
+}, t => ({ emailUnique: uniqueIndex("users_email_unique").on(t.email), accountStatusIdx: index("users_account_status_idx").on(t.accountStatus) }));
 
 export const businesses = pgTable("businesses", {
   id: serial("id").primaryKey(),
@@ -32,6 +35,9 @@ export const businesses = pgTable("businesses", {
   address: varchar("address", { length: 255 }),
   city: varchar("city", { length: 120 }),
   state: varchar("state", { length: 120 }),
+  description: text("description"),
+  operatingInfo: jsonb("operatingInfo").$type<Record<string, unknown>>().default({}).notNull(),
+  serviceLocations: jsonb("serviceLocations").$type<Array<{ name: string; address: string; city?: string; state?: string; phone?: string; active: boolean }>>().default([]).notNull(),
   status: varchar("status", { length: 24 }).default("active").notNull(),
   currency: varchar("currency", { length: 3 }).default("NGN").notNull(),
   timezone: varchar("timezone", { length: 64 }).default("Africa/Lagos").notNull(),
@@ -155,6 +161,9 @@ export const onboardingRequests = pgTable("onboardingRequests", {
   address: varchar("address", { length: 255 }),
   city: varchar("city", { length: 120 }),
   state: varchar("state", { length: 120 }),
+  description: text("description"),
+  operatingInfo: jsonb("operatingInfo").$type<Record<string, unknown>>().default({}).notNull(),
+  serviceLocations: jsonb("serviceLocations").$type<Array<{ name: string; address: string; city?: string; state?: string; phone?: string; active: boolean }>>().default([]).notNull(),
   setupMode: varchar("setupMode", { length: 20 }).notNull(),
   status: varchar("status", { length: 20 }).default("new").notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -546,6 +555,9 @@ export const onboardingDrafts = pgTable("onboardingDrafts", {
   address: varchar("address", { length: 255 }),
   city: varchar("city", { length: 120 }),
   state: varchar("state", { length: 120 }),
+  description: text("description"),
+  operatingInfo: jsonb("operatingInfo").$type<Record<string, unknown>>().default({}).notNull(),
+  serviceLocations: jsonb("serviceLocations").$type<Array<{ name: string; address: string; city?: string; state?: string; phone?: string; active: boolean }>>().default([]).notNull(),
   setupMode: varchar("setupMode", { length: 24 }).default("self_service").notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 });

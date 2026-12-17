@@ -52,20 +52,21 @@ Database changes are tracked in `drizzle/` and applied in migration order. Tenan
 
 The Phase 1 platform foundation includes:
 
-- Server-backed onboarding drafts and persisted workspace completion.
-- Workspace switching and responsive merchant navigation.
-- Verified account recovery and optional TOTP MFA.
-- Session revocation after security-sensitive account changes.
+- Server-backed onboarding drafts, optional-step skipping and persisted workspace completion.
+- Business profiles with descriptions, operating information, primary addresses and multiple service locations.
+- Workspace switching, breadcrumb/page titles and explicit loading, empty, success and error feedback across merchant and admin views.
+- Verified account recovery, password reset, optional TOTP MFA, platform suspension/reinstatement and session revocation.
 - Owner, manager, staff and viewer access with module-level permissions.
-- Single-use, expiring team invitations and staff-seat enforcement.
-- Tenant-scoped global search, persistent notifications and media management.
-- PostgreSQL migrations, TypeScript checks, Vitest tests, production build and Playwright browser verification.
+- Single-use, expiring team invitations, staff deactivation/reactivation and staff-seat enforcement.
+- Tenant-scoped global search, persistent notifications, validated public image uploads and private PDF storage with authorized expiring download links.
+- Environment-specific development/test/production configuration and PostgreSQL migration tests for clean installs, repeat runs and upgrades from the previous release.
+- TypeScript checks, Vitest tests, production build and Playwright browser verification.
 
 Phase 1 is not considered complete until the pull request's required checks pass and the changes are merged into `main`.
 
 ## Environment and integrations
 
-Copy `.env.example` to `.env` for local configuration. Never commit credentials, API keys, database passwords or private certificates.
+Use `.env.development.example`, `.env.test.example` or `.env.example` as the starting point for the matching environment. See [ops/ENVIRONMENTS.md](ops/ENVIRONMENTS.md). Never commit credentials, API keys, database passwords or private certificates.
 
 - Resend requires a verified sender and valid API key for real email delivery.
 - Paystack requires a merchant secret key and a correctly configured webhook.

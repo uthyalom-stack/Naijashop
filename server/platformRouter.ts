@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
-import { storageDelete, storagePutPublic } from "./storage";
+import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { ensureFreeSubscription, getBusinessPlan } from "./subscriptions";
 import { adminProcedure, protectedProcedure, router } from "./_core/trpc";
@@ -68,6 +68,13 @@ export const businessRouter = router({
   create: protectedProcedure.input(z.object({
     name: z.string().trim().min(2).max(160), industryId: z.string().trim().min(2).max(80),
     businessType: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional().nullable(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     contactEmail: z.string().trim().email().max(320).optional(),
     phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
@@ -76,9 +83,11 @@ export const businessRouter = router({
     const slug = `${slugify(input.name) || "business"}-${ctx.user.id}-${Date.now().toString(36)}`;
     const inserted = await db.insert(businesses).values({
       ownerUserId: ctx.user.id, name: input.name, slug, industryId: input.industryId,
-      businessType: input.businessType ?? null, contactEmail: input.contactEmail ?? ctx.user.email ?? null,
+      businessType: input.businessType ?? null, description: input.description ?? null,
+      operatingInfo: input.operatingInfo ?? {}, serviceLocations: input.serviceLocations ?? [],
+      contactEmail: input.contactEmail ?? ctx.user.email ?? null,
       phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
-      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: new Date(),
+      currency: "NGN", timezone: "Africa/Lagos", onboardingCompletedAt: null,
     }).returning({ id: businesses.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Business could not be created." });
@@ -91,6 +100,13 @@ export const businessRouter = router({
     businessId: z.number().int().positive(),
     name: z.string().trim().min(2).max(160),
     businessType: z.string().trim().max(120).optional().nullable(),
+    description: z.string().trim().max(2000).optional().nullable(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     contactEmail: z.string().trim().email().max(320).optional().nullable(),
     phone: z.string().trim().max(32).optional().nullable(),
     address: z.string().trim().max(255).optional().nullable(),
@@ -104,6 +120,9 @@ export const businessRouter = router({
     catch { throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid IANA timezone." }); }
     const [updated] = await db.update(businesses).set({
       name: input.name, businessType: input.businessType?.trim() || null,
+      ...(input.description !== undefined ? { description: input.description?.trim() || null } : {}),
+      ...(input.operatingInfo !== undefined ? { operatingInfo: input.operatingInfo } : {}),
+      ...(input.serviceLocations !== undefined ? { serviceLocations: input.serviceLocations } : {}),
       contactEmail: input.contactEmail?.trim() || null, phone: input.phone?.trim() || null,
       address: input.address?.trim() || null, city: input.city?.trim() || null, state: input.state?.trim() || null,
       timezone: input.timezone, currency: input.currency, updatedAt: new Date(),
@@ -297,21 +316,6 @@ export const productRouter = router({
       ));
       return { success: true as const };
     });
-  }),
-
-  delete: protectedProcedure.input(z.object({
-    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
-  })).mutation(async ({ ctx, input }) => {
-    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
-    const [asset] = await db.select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey }).from(mediaAssets).where(and(
-      eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
-    )).limit(1);
-    if (!asset) throw new TRPCError({ code: "NOT_FOUND", message: "Media asset not found." });
-    try { await storageDelete(asset.objectKey); }
-    catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The stored image could not be deleted. Check R2 configuration and try again." }); }
-    await db.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId)));
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "media.deleted", entityType: "media_asset", entityId: String(asset.id) });
-    return { success: true as const };
   }),
 
   archive: protectedProcedure.input(z.object({
@@ -772,6 +776,13 @@ export const onboardingRouter = router({
     address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(),
     state: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     setupMode: z.enum(["self_service", "assisted"]).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -791,6 +802,13 @@ export const onboardingRouter = router({
     contactEmail: z.string().trim().email().max(320).optional(),
     phone: z.string().trim().max(32).optional(), address: z.string().trim().max(255).optional(),
     city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+    description: z.string().trim().max(2000).optional(),
+    operatingInfo: z.record(z.string(), z.unknown()).optional(),
+    serviceLocations: z.array(z.object({
+      name: z.string().trim().min(1).max(80), address: z.string().trim().min(3).max(255),
+      city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(),
+      phone: z.string().trim().max(32).optional(), active: z.boolean().default(true),
+    })).max(20).optional(),
     setupMode: z.enum(["self_service", "assisted"]),
   })).mutation(async ({ ctx, input }) => {
     const db = await database();
@@ -802,6 +820,9 @@ export const onboardingRouter = router({
         businessType: input.businessType ?? null,
         contactEmail: input.contactEmail ?? ctx.user.email ?? null,
         phone: input.phone ?? null, address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
+        description: input.description ?? null,
+        operatingInfo: input.operatingInfo ?? {},
+        serviceLocations: input.serviceLocations ?? [],
         setupMode: "assisted",
       }).returning({ id: onboardingRequests.id });
       const id = inserted[0]?.id;
@@ -816,6 +837,8 @@ export const onboardingRouter = router({
       slug,
       industryId: input.industryId,
       businessType: input.businessType ?? null,
+      description: input.description ?? null, operatingInfo: input.operatingInfo ?? {},
+      serviceLocations: input.serviceLocations ?? [],
       contactEmail: input.contactEmail ?? ctx.user.email ?? null, phone: input.phone ?? null,
       address: input.address ?? null, city: input.city ?? null, state: input.state ?? null,
       currency: "NGN",
@@ -886,6 +909,14 @@ export const platformAdminRouter = router({
       .innerJoin(businesses, eq(aiUsage.businessId, businesses.id))
       .orderBy(desc(aiUsage.createdAt))
       .limit(100);
+  }),
+  accounts: adminProcedure.query(async () => {
+    const db = await database();
+    return db.select({
+      id: users.id, name: users.name, email: users.email, role: users.role,
+      accountStatus: users.accountStatus, suspendedAt: users.suspendedAt,
+      suspensionReason: users.suspensionReason, createdAt: users.createdAt,
+    }).from(users).orderBy(desc(users.createdAt)).limit(500);
   }),
   businesses: adminProcedure.query(async () => {
     const db = await database();
@@ -1008,6 +1039,35 @@ export const platformAdminRouter = router({
         entityId: String(request.id), metadata: { status: input.status, planId: request.requestedPlanId },
       });
       return { success: true, status: input.status };
+    });
+  }),
+
+  updateAccountStatus: adminProcedure.input(z.object({
+    userId: z.number().int().positive(),
+    status: z.enum(["active", "suspended"]),
+    reason: z.string().trim().min(3).max(500),
+  })).mutation(async ({ ctx, input }) => {
+    if (input.userId === ctx.user.id && input.status === "suspended") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "You cannot suspend your own platform administrator account." });
+    }
+    const db = await database();
+    return db.transaction(async tx => {
+      const [before] = await tx.select({ id: users.id, accountStatus: users.accountStatus })
+        .from(users).where(eq(users.id, input.userId)).limit(1).for("update");
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+      const [updated] = await tx.update(users).set({
+        accountStatus: input.status,
+        suspendedAt: input.status === "suspended" ? new Date() : null,
+        suspensionReason: input.status === "suspended" ? input.reason : null,
+        sessionVersion: sql`${users.sessionVersion} + 1`,
+        updatedAt: new Date(),
+      }).where(eq(users.id, input.userId)).returning({ id: users.id, accountStatus: users.accountStatus, suspendedAt: users.suspendedAt });
+      await tx.insert(auditLogs).values({
+        actorUserId: ctx.user.id, action: input.status === "suspended" ? "account.suspended" : "account.reinstated",
+        entityType: "user", entityId: String(input.userId),
+        metadata: { from: before.accountStatus, to: input.status, reason: input.reason },
+      });
+      return updated;
     });
   }),
 
@@ -1284,11 +1344,50 @@ export const businessTeamRouter = router({
     )).limit(1);
     if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
     if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be removed from their own workspace." });
-    await db.delete(businessMembers).where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId)));
-    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_removed", entityType: "business_member", entityId: String(member.userId) });
+    await db.update(businessMembers).set({ status: "inactive" }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    ));
+    await db.insert(auditLogs).values({ businessId: input.businessId, actorUserId: ctx.user.id, action: "team.member_deactivated", entityType: "business_member", entityId: String(member.userId) });
     return { success: true as const };
   }),
 
+
+  setMemberStatus: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), memberId: z.number().int().positive(),
+    status: z.enum(["active", "inactive"]),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "team");
+    const [business] = await db.select({ ownerUserId: businesses.ownerUserId }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
+    const [actor] = await db.select({ role: businessMembers.role }).from(businessMembers).where(and(
+      eq(businessMembers.businessId, input.businessId), eq(businessMembers.userId, ctx.user.id), eq(businessMembers.status, "active"),
+    )).limit(1);
+    if (business?.ownerUserId !== ctx.user.id && !canManageBusinessTeam(actor?.role ?? "")) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner or an administrator can change team member status." });
+    }
+    const [member] = await db.select({ userId: businessMembers.userId, status: businessMembers.status }).from(businessMembers)
+      .where(and(eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId))).limit(1);
+    if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "Team member not found." });
+    if (member.userId === business?.ownerUserId) throw new TRPCError({ code: "FORBIDDEN", message: "The business owner cannot be deactivated." });
+    if (input.status === "active" && member.status !== "active") {
+      const plan = await getBusinessPlan(db, input.businessId);
+      const [activeCount] = await db.select({ value: count() }).from(businessMembers).where(and(
+        eq(businessMembers.businessId, input.businessId), eq(businessMembers.status, "active"),
+      ));
+      if ((activeCount?.value ?? 0) >= plan.staffLimit) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `The ${plan.name} plan allows ${plan.staffLimit} staff seat(s). Upgrade the plan before reactivating this member.` });
+      }
+    }
+    await db.update(businessMembers).set({ status: input.status }).where(and(
+      eq(businessMembers.id, input.memberId), eq(businessMembers.businessId, input.businessId),
+    ));
+    await db.insert(auditLogs).values({
+      businessId: input.businessId, actorUserId: ctx.user.id,
+      action: input.status === "active" ? "team.member_reactivated" : "team.member_deactivated",
+      entityType: "business_member", entityId: String(member.userId),
+    });
+    return { success: true as const, status: input.status };
+  }),
 
   updatePermissions: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
@@ -1340,9 +1439,10 @@ export const mediaRouter = router({
     purpose: z.enum(["logo", "hero", "website", "document"]).optional(),
   })).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
-    const assets = await db.select({
+    const rows = await db.select({
       id: mediaAssets.id, purpose: mediaAssets.purpose, fileName: mediaAssets.fileName,
-      url: mediaAssets.url, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
+      url: mediaAssets.url, objectKey: mediaAssets.objectKey,
+      contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes,
       createdAt: mediaAssets.createdAt,
     }).from(mediaAssets).where(and(
       eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active"),
@@ -1351,6 +1451,9 @@ export const mediaRouter = router({
     const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
       .from(mediaAssets).where(eq(mediaAssets.businessId, input.businessId));
     const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    const assets = rows.map(({ objectKey, ...asset }) => ({
+      ...asset, isPrivate: objectKey.startsWith("private/"),
+    }));
     return { assets, usageBytes: Number(usage?.bytes ?? 0), quotaBytes };
   }),
 
@@ -1397,6 +1500,66 @@ export const mediaRouter = router({
       throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
         ? "Media storage is not configured. Add the Cloudflare R2 credentials before uploading assets."
         : "The media asset could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  uploadPrivateDocument: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.literal("application/pdf"),
+    dataBase64: z.string().min(1).max(14_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "media");
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 10 * 1024 * 1024) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "PDF documents must be smaller than 10 MB." });
+    }
+    if (data.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file is not a valid PDF document." });
+    }
+    const [usage] = await db.select({ bytes: sql<number>`coalesce(sum(${mediaAssets.sizeBytes}), 0)` })
+      .from(mediaAssets).where(and(eq(mediaAssets.businessId, input.businessId), eq(mediaAssets.status, "active")));
+    const quotaBytes = Math.max(25 * 1024 * 1024, Number(process.env.BUSINESS_MEDIA_LIMIT_BYTES ?? 262144000));
+    if (Number(usage?.bytes ?? 0) + data.length > quotaBytes) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This business has reached its media storage limit." });
+    }
+    const safeName = input.fileName.replace(/[\/\x00-\x1f\\]/g, "_");
+    const key = `businesses/${input.businessId}/documents/${crypto.randomUUID()}.pdf`;
+    try {
+      const uploaded = await storagePutPrivate(key, data, "application/pdf");
+      const [asset] = await db.insert(mediaAssets).values({
+        businessId: input.businessId, uploadedByUserId: ctx.user.id, purpose: "document",
+        fileName: safeName, objectKey: uploaded.key, url: "", contentType: "application/pdf", sizeBytes: data.length,
+      }).returning({ id: mediaAssets.id, fileName: mediaAssets.fileName, contentType: mediaAssets.contentType, sizeBytes: mediaAssets.sizeBytes });
+      await db.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "media.private_document_uploaded",
+        entityType: "media_asset", entityId: String(asset.id), metadata: { sizeBytes: data.length },
+      });
+      return { ...asset, isPrivate: true };
+    } catch (error) {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error instanceof Error && error.message.includes("R2 is not configured")
+        ? "Private file storage is not configured. Add the Cloudflare R2 credentials before uploading documents."
+        : "The private document could not be stored. Check storage configuration and try again." });
+    }
+  }),
+
+  getPrivateDocumentUrl: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), assetId: z.number().int().positive(),
+  })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "media");
+    const [asset] = await db.select({ objectKey: mediaAssets.objectKey, contentType: mediaAssets.contentType })
+      .from(mediaAssets).where(and(
+        eq(mediaAssets.id, input.assetId), eq(mediaAssets.businessId, input.businessId),
+        eq(mediaAssets.purpose, "document"), eq(mediaAssets.status, "active"),
+      )).limit(1);
+    if (!asset || !asset.objectKey.startsWith("private/")) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Private document not found." });
+    }
+    try {
+      return { url: await storageGetSignedUrl(asset.objectKey, 300), expiresInSeconds: 300 };
+    } catch {
+      throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "The private document is temporarily unavailable." });
     }
   }),
 
