@@ -68,6 +68,7 @@ describe("Phase 2 template seed", () => {
 
   const base = readFileSync(new URL("../drizzle/0028_industry_directory.sql", import.meta.url), "utf8");
   const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
+  const industryHistory = readFileSync(new URL("../drizzle/0031_template_version_industry_history.sql", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
   const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
   const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
@@ -80,6 +81,11 @@ describe("Phase 2 template seed", () => {
 
   it("stores industry identity in seeded version snapshots", () => {
     expect(phase2).toContain("\u0027industrySlug\u0027,\u0022industrySlug\u0022");
+  });
+
+  it("recovers historical industry assignments from saved design snapshots", () => {
+    expect(industryHistory).toContain("{designConfig,industryName}");
+    expect(industryHistory).toContain("jsonb_set");
   });
 
   it("defines ten independent design compositions per industry", () => {
