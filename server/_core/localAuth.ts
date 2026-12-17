@@ -245,6 +245,44 @@ export function registerLocalAuthRoutes(app: Express) {
     res.json({ message: "If this account needs verification, a new email will be sent when delivery is available." });
   });
 
+  app.post("/api/auth/account-recovery/request", async (req: Request, res: Response) => {
+    if (!(await allowAttempt(req))) { res.status(429).json({ error: "Too many attempts. Try again later." }); return; }
+    const parsed = z.object({
+      email: emailSchema,
+      message: z.string().trim().min(10).max(1000),
+    }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "Enter a valid email and a message of at least 10 characters." }); return; }
+    try {
+      const user = await db.getUserByEmail(parsed.data.email.toLowerCase());
+      if (user?.accountStatus === "suspended") {
+        const database = await getDb();
+        if (database) {
+          await database.insert(auditLogs).values({
+            actorUserId: user.id,
+            action: "account.recovery_requested",
+            entityType: "user",
+            entityId: String(user.id),
+            metadata: { message: parsed.data.message.slice(0, 1000), email: user.email },
+          });
+        }
+        const apiKey = process.env.RESEND_API_KEY ?? "";
+        const from = process.env.RESEND_FROM_EMAIL ?? "";
+        const recipient = process.env.PLATFORM_OWNER_EMAIL ?? "";
+        if (apiKey && from && recipient) {
+          await fetch(process.env.RESEND_API_URL ?? "https://api.resend.com/emails", {
+            method: "POST",
+            headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              from, to: [recipient], subject: "NaijaShop account recovery request",
+              text: `Recovery request for ${user.email}.\n\n${parsed.data.message}`,
+            }),
+          }).catch(() => undefined);
+        }
+      }
+    } catch { /* Keep account existence and status private. */ }
+    res.json({ message: "If this account is suspended, the recovery request has been recorded for review." });
+  });
+
   app.post("/api/auth/password-reset/request", async (req: Request, res: Response) => {
     if (!(await allowAttempt(req))) { res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." }); return; }
     const parsed = z.object({ email: emailSchema }).safeParse(req.body);
@@ -402,6 +440,10 @@ export function registerLocalAuthRoutes(app: Express) {
       const user = await db.getUserByEmail(parsed.data.email.toLowerCase());
       if (!user?.passwordHash || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
         res.status(401).json({ error: "Email or password is incorrect." });
+        return;
+      }
+      if (user.accountStatus === "suspended") {
+        res.status(403).json({ error: "This account is suspended. Submit an account recovery request to contact NaijaShop support." });
         return;
       }
       if (!user.emailVerifiedAt) {
