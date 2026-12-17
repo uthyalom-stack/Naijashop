@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { industrySlugForVersion, nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
 import { templatePresets } from "./templateSeeds";
 
 describe("template marketplace access rules", () => {
@@ -40,6 +40,11 @@ describe("template marketplace access rules", () => {
   it("always creates a new version number when restoring an older snapshot", () => {
     expect(nextTemplateVersion(2)).toBe(3);
     expect(nextTemplateVersion(9)).toBe(10);
+  });
+
+  it("serves the published version industry while a new industry edit is staged", () => {
+    expect(industrySlugForVersion({ industrySlug: "fashion" }, "footwear")).toBe("fashion");
+    expect(industrySlugForVersion({}, "footwear")).toBe("footwear");
   });
 
   it("preserves industry assignment in every recoverable template version", () => {
