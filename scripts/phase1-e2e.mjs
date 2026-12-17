@@ -331,12 +331,12 @@ try {
   await merchantPage.getByLabel("Password").fill("NaijaShop-E2E-Updated-Password-2026");
   await merchantPage.getByRole("button", { name: /Log in/ }).click();
   const merchantMfaPrompt = merchantPage.getByLabel("Authenticator or recovery code");
-  if (await merchantMfaPrompt.count()) {
+  const loginState = await Promise.race([merchantPage.waitForURL("**/merchant", { timeout: 15000 }).then(() => "complete"), merchantMfaPrompt.waitFor({ state: "visible", timeout: 15000 }).then(() => "mfa")]).catch(async () => { throw new Error("Merchant login did not complete: " + (await merchantPage.locator("body").innerText()).slice(0, 1200)); });
+  if (loginState === "mfa") {
     await merchantMfaPrompt.fill(totp());
     await merchantPage.getByRole("button", { name: /Verify and log in/ }).click();
+    await merchantPage.waitForURL("**/merchant", { timeout: 15000 });
   }
-  try { await merchantPage.waitForURL("**/merchant", { timeout: 15000 }); }
-  catch { throw new Error("Merchant login did not complete: " + (await merchantPage.locator("body").innerText()).slice(0, 1200)); }
   await merchantPage.goto("http://127.0.0.1:3000/templates");
   await merchantPage.locator(".ns-market-controls select").first().selectOption("footwear");
   await merchantPage.getByText(/10 templates found/).waitFor({ timeout: 10000 });
