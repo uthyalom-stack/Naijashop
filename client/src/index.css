@@ -742,3 +742,7 @@ img { display: block; max-width: 100%; }
 .ns-site-hero-media>.ns-generated-art{min-height:300px;}
 .ns-sample-image>.ns-generated-art{min-height:150px;}
 .ns-masonry-item>.ns-generated-art{min-height:240px;}
+
+.ns-admin-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 10px;border-top:1px solid #e7e3dc;font-size:11px;color:#777;}
+.ns-admin-pagination button{border:1px solid #ded9d0;background:#fff;padding:6px 9px;border-radius:7px;font-size:11px;}
+.ns-admin-pagination button:disabled{opacity:.4;cursor:not-allowed;}
