@@ -558,3 +558,10 @@ img { display: block; max-width: 100%; }
 .workspace-invite-error{position:fixed;z-index:100;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 24px));padding:12px 16px;border:1px solid #e5b8a8;border-radius:9px;background:#fff7f3;color:#9a3f2d;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.1)}
 
 .rail-wrap:has(.rail-collapsed){flex-basis:76px}
+
+.workspace-breadcrumbs { color: var(--muted-foreground); font-size: 11px; line-height: 1.3; }
+.workspace-breadcrumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.workspace-breadcrumbs li + li::before { content: "/"; margin-right: 7px; opacity: .55; }
+.workspace-breadcrumbs [aria-current="page"] { color: var(--foreground); }
+.media-private-placeholder { display: flex; min-height: 130px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; background: var(--muted); color: var(--muted-foreground); }
+.media-private-placeholder span { font-size: 10px; letter-spacing: .12em; font-weight: 700; }
