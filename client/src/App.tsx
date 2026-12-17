@@ -11,6 +11,11 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/merchant" component={Home} />
+      <Route path="/login" component={Home} />
+      <Route path="/register" component={Home} />
+      <Route path="/forgot-password" component={Home} />
+      <Route path="/account-recovery" component={Home} />
+      <Route path="/reset-password" component={Home} />
       <Route path="/store/:slug" component={Home} />
       <Route path="/onboarding" component={Home} />
       <Route path="/admin" component={Home} />

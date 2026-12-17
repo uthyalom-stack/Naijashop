@@ -4,14 +4,22 @@ import { createServer } from "http";
 import path from "path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerLocalAuthRoutes } from "./localAuth";
 import { publicPlatformScript } from "./publicConfig";
+import { registerPaystackWebhook } from "../payments/paystackWebhook";
+import { registerWhatsAppWebhook } from "../communications/whatsappWebhook";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { validateRuntimeEnvironment } from "./env";
 
 async function startServer() {
+  validateRuntimeEnvironment();
   const app = express();
+  app.set("trust proxy", 1);
   const server = createServer(app);
+  registerPaystackWebhook(app);
+  registerWhatsAppWebhook(app);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -23,6 +31,7 @@ async function startServer() {
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
+  registerLocalAuthRoutes(app);
   registerOAuthRoutes(app);
   // tRPC API
   app.use(

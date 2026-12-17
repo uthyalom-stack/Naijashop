@@ -1,163 +1,159 @@
-// Preconfigured storage helpers for Manus WebDev templates (V2 dual-space: public/ vs private/)
-// Uploads via Forge Server presigned URL to S3 (PUT direct).
-// - Public assets: use storagePutPublic() -> stored under public/..., rendered via /manus-storage/public/...
-// - Private assets: use storagePutPrivate() -> stored under private/... (never exposed via /manus-storage/*);
-//   persist only the object key in DB and issue short-lived signed URLs via storageGetSignedUrl(key, 300)
-//   after authenticating & authorizing the end-user in your backend.
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { ENV } from "./_core/env";
+type UploadData = Buffer | Uint8Array | string;
 
-function getForgeConfig() {
-  const forgeUrl = ENV.forgeApiUrl;
-  const forgeKey = ENV.forgeApiKey;
+type R2Config = {
+  client: S3Client;
+  publicBucket: string;
+  privateBucket: string;
+  publicBaseUrl: string;
+};
 
-  if (!forgeUrl || !forgeKey) {
-    throw new Error(
-      "Storage config missing: set MANUS_API_URL and MANUS_API_KEY",
-    );
+let cachedConfig: R2Config | null = null;
+
+function getR2Config(): R2Config {
+  if (cachedConfig) return cachedConfig;
+  const accountId = process.env.R2_ACCOUNT_ID;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  const publicBucket = process.env.R2_PUBLIC_BUCKET;
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
+  const publicBaseUrl = process.env.R2_PUBLIC_BASE_URL?.replace(/\/+$/, "");
+
+  if (!accountId || !accessKeyId || !secretAccessKey || !publicBucket || !privateBucket) {
+    throw new Error("Cloudflare R2 is not configured. Set account credentials, R2_PUBLIC_BUCKET and R2_PRIVATE_BUCKET.");
   }
 
-  return { forgeUrl: forgeUrl.replace(/\/+$/, ""), forgeKey };
+  cachedConfig = {
+    client: new S3Client({
+      region: "auto",
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      forcePathStyle: true,
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+    publicBucket,
+    privateBucket,
+    publicBaseUrl: publicBaseUrl ?? "",
+  };
+  return cachedConfig;
 }
 
-function normalizeKey(relKey: string): string {
-  return relKey.replace(/^\/+/, "");
+function normalizeKey(value: string): string {
+  const key = value.replace(/\\/g, "/").replace(/^\/+/, "");
+  const segments = key.split("/");
+  if (!key || segments.some(segment => !segment || segment === "." || segment === "..")) {
+    throw new Error("Invalid object key.");
+  }
+  return key;
 }
 
-function ensureSpacePrefix(relKey: string, prefix: "public/" | "private/"): string {
-  const normalized = normalizeKey(relKey);
+function ensureSpacePrefix(key: string, prefix: "public/" | "private/"): string {
+  const normalized = normalizeKey(key);
   if (normalized.startsWith(prefix)) return normalized;
   if (normalized.startsWith("public/") || normalized.startsWith("private/")) {
-    throw new Error(`Storage key "${normalized}" conflicts with target space "${prefix}"`);
+    throw new Error(`Object key conflicts with target storage space "${prefix}".`);
   }
   return `${prefix}${normalized}`;
 }
 
-function appendHashSuffix(relKey: string): string {
-  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-  const lastDot = relKey.lastIndexOf(".");
-  if (lastDot === -1) return `${relKey}_${hash}`;
-  return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
+function appendHashSuffix(key: string): string {
+  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  const dot = key.lastIndexOf(".");
+  return dot < 0 ? `${key}-${hash}` : `${key.slice(0, dot)}-${hash}${key.slice(dot)}`;
 }
 
-/**
- * @deprecated Prefer `storagePutPublic()` for publicly deliverable assets or
- * `storagePutPrivate()` for access-controlled files. Bare keys without a
- * `public/` prefix return `404` on `/manus-storage/*` under `strict_public_only`
- * and remain publicly reachable under `legacy_all`.
- */
+function publicUrl(key: string, baseUrl: string): string {
+  if (!baseUrl) {
+    throw new Error("R2_PUBLIC_BASE_URL is required for public media. Configure a public R2 custom domain.");
+  }
+  return `${baseUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** Upload an asset to the public R2 namespace. */
 export async function storagePut(
   relKey: string,
-  data: Buffer | Uint8Array | string,
+  data: UploadData,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
-  const key = appendHashSuffix(normalizeKey(relKey));
-
-  // 1. Get presigned PUT URL from Forge
-  const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
-  presignUrl.searchParams.set("path", key);
-
-  const presignResp = await fetch(presignUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
-  });
-
-  if (!presignResp.ok) {
-    const msg = await presignResp.text().catch(() => presignResp.statusText);
-    throw new Error(`Storage presign failed (${presignResp.status}): ${msg}`);
-  }
-
-  const { url: s3Url } = (await presignResp.json()) as { url: string };
-  if (!s3Url) throw new Error("Forge returned empty presign URL");
-
-  // 2. PUT file directly to S3
-  const blob =
-    typeof data === "string"
-      ? new Blob([data], { type: contentType })
-      : new Blob([data as any], { type: contentType });
-
-  const uploadResp = await fetch(s3Url, {
-    method: "PUT",
-    headers: { "Content-Type": contentType },
-    body: blob,
-  });
-
-  if (!uploadResp.ok) {
-    throw new Error(`Storage upload to S3 failed (${uploadResp.status})`);
-  }
-
-  return { key, url: `/manus-storage/${key}` };
+  return storagePutPublic(relKey, data, contentType);
 }
 
-/**
- * Upload a publicly deliverable asset under `public/`.
- * Returns `{ key, url }` where `url` is `/manus-storage/public/...`.
- */
 export async function storagePutPublic(
   relKey: string,
-  data: Buffer | Uint8Array | string,
+  data: UploadData,
   contentType = "application/octet-stream",
 ): Promise<{ key: string; url: string }> {
-  return storagePut(ensureSpacePrefix(relKey, "public/"), data, contentType);
+  const config = getR2Config();
+  if (!config.publicBaseUrl) {
+    throw new Error("R2_PUBLIC_BASE_URL is required for public media. Configure a public R2 custom domain.");
+  }
+  const key = appendHashSuffix(ensureSpacePrefix(relKey, "public/"));
+  await config.client.send(new PutObjectCommand({
+    Bucket: config.publicBucket,
+    Key: key,
+    Body: data,
+    ContentType: contentType,
+    CacheControl: "public, max-age=31536000, immutable",
+  }));
+  return { key, url: publicUrl(key, config.publicBaseUrl) };
 }
 
-/**
- * Upload an access-controlled private file under `private/`.
- * Returns `{ key }` only — `/manus-storage/private/*` is permanently blocked (404).
- * Store `key` in your DB and issue short-lived URLs via `storageGetSignedUrl(key, 300)`
- * after authorizing the requesting user in your backend.
- */
+/** Upload a private object. Persist the key and authorize before issuing a signed URL. */
 export async function storagePutPrivate(
   relKey: string,
-  data: Buffer | Uint8Array | string,
+  data: UploadData,
   contentType = "application/octet-stream",
 ): Promise<{ key: string }> {
-  const { key } = await storagePut(ensureSpacePrefix(relKey, "private/"), data, contentType);
+  const config = getR2Config();
+  const key = appendHashSuffix(ensureSpacePrefix(relKey, "private/"));
+  await config.client.send(new PutObjectCommand({
+    Bucket: config.privateBucket,
+    Key: key,
+    Body: data,
+    ContentType: contentType,
+    CacheControl: "private, no-store",
+  }));
   return { key };
 }
 
-/**
- * @deprecated Prefer rendering `/manus-storage/public/...` returned by
- * `storagePutPublic()` for public assets, or issuing a short-lived URL via
- * `storageGetSignedUrl(key, 300)` after backend authorization for `private/` files.
- */
+/** Resolve a public key to the configured R2 custom domain. */
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
   const key = normalizeKey(relKey);
-  return { key, url: `/manus-storage/${key}` };
+  if (key.startsWith("private/")) {
+    return { key, url: await storageGetSignedUrl(key, 300) };
+  }
+  const config = getR2Config();
+  return { key, url: publicUrl(key, config.publicBaseUrl) };
 }
 
-/**
- * Issue a temporary signed CDN download URL via Forge.
- * `expiresSeconds` is clamped to Forge's valid range `[60, 3600]` seconds when provided.
- */
+/** Issue a short-lived signed URL for a private object after backend authorization. */
 export async function storageGetSignedUrl(
   relKey: string,
-  expiresSeconds?: number,
+  expiresSeconds = 300,
 ): Promise<string> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
+  const config = getR2Config();
   const key = normalizeKey(relKey);
-
-  const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
-  getUrl.searchParams.set("path", key);
-  if (
-    typeof expiresSeconds === "number" &&
-    Number.isFinite(expiresSeconds) &&
-    expiresSeconds > 0
-  ) {
-    const clamped = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
-    getUrl.searchParams.set("expires", String(clamped));
+  if (!key.startsWith("private/")) {
+    throw new Error("Signed URLs are reserved for private/ objects.");
   }
+  const expiresIn = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
+  return getSignedUrl(
+    config.client,
+    new GetObjectCommand({ Bucket: config.privateBucket, Key: key }),
+    { expiresIn },
+  );
+}
 
-  const resp = await fetch(getUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
-  });
-
-  if (!resp.ok) {
-    const msg = await resp.text().catch(() => resp.statusText);
-    throw new Error(`Storage signed URL failed (${resp.status}): ${msg}`);
-  }
-
-  const { url } = (await resp.json()) as { url: string };
-  if (!url) throw new Error("Storage did not return a download URL");
-  return url;
+export async function storageDelete(relKey: string): Promise<void> {
+  const config = getR2Config();
+  const key = normalizeKey(relKey);
+  const bucket = key.startsWith("public/") ? config.publicBucket : key.startsWith("private/") ? config.privateBucket : null;
+  if (!bucket) throw new Error("Object key must start with public/ or private/.");
+  await config.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
