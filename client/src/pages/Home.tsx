@@ -361,6 +361,22 @@ function IndustryToolsView() {
 function MerchantWorkspace() {
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
+  const [inviteHandled, setInviteHandled] = useState(false);
+  const inviteToken = new URLSearchParams(window.location.search).get("invite");
+  const utils = trpc.useUtils();
+  const acceptInvite = trpc.team.accept.useMutation({
+    onSuccess: async () => {
+      await utils.businesses.list.invalidate();
+      window.history.replaceState(null, "", "/merchant");
+      setActive("Team");
+    },
+  });
+  useEffect(() => {
+    if (inviteToken && !inviteHandled) {
+      setInviteHandled(true);
+      acceptInvite.mutate({ token: inviteToken });
+    }
+  }, [inviteToken, inviteHandled]);
   const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryToolsView />, Overview: <OverviewView onChange={setActive} />, Storefront: <BuilderView />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Team: <TeamView />, Billing: <BillingView />, Settings: <SettingsView />, Account: <AccountView /> };
   return <div className="workspace-shell"><div id="merchant-navigation" className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} aria-label="Close workspace navigation" /> }<div className="workspace-main"><WorkspaceTopbar title={active} mobileOpen={mobileRail} onMobileMenu={() => setMobileRail(value => !value)} /><main className="workspace-content">{views[active]}</main><nav className="mobile-shortcuts" aria-label="Quick workspace navigation"><button className={active === "Overview" ? "active" : ""} onClick={() => setActive("Overview")}><LayoutDashboard size={15} />Home</button><button className={active === "Orders" ? "active" : ""} onClick={() => setActive("Orders")}><ReceiptText size={15} />Orders</button><button className={active === "Storefront" ? "active" : ""} onClick={() => setActive("Storefront")}><Store size={15} />Store</button><button className={active === "AI assistant" ? "active" : ""} onClick={() => setActive("AI assistant")}><Bot size={15} />AI</button><button onClick={() => setMobileRail(true)}><MoreHorizontal size={15} />More</button></nav></div></div>;
 }
