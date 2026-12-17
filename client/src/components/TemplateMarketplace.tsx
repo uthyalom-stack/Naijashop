@@ -113,7 +113,8 @@ export function TemplateMarketplace() {
     industryId:industry==="all"?undefined:industry,businessType:businessType==="all"?undefined:businessType,group:group==="all"?undefined:group,
     style:style==="all"?undefined:style,layout:layout==="all"?undefined:layout,
     feature:feature==="all"?undefined:feature,access:access==="all"?undefined:access,
-    search:search.trim()||undefined,sort,limit:onlyFavourites?100:48,offset:onlyFavourites?0:page*48,
+    templateIds:onlyFavourites?favourites:undefined,
+    search:search.trim()||undefined,sort,limit:onlyFavourites?1500:48,offset:onlyFavourites?0:page*48,
   });
   const toggleFavourite = trpc.templates.toggleFavourite.useMutation({onSuccess:()=>utils.templates.favourites.invalidate()});
   const selectTemplate = trpc.templates.select.useMutation({onSuccess:()=>setLocation("/merchant"),onError:error=>setSelectionError(error.message)});
