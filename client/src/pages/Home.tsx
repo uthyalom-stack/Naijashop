@@ -435,11 +435,11 @@ function Onboarding() {
   const draftQuery = trpc.onboarding.getDraft.useQuery();
   const currentUserQuery = trpc.auth.me.useQuery();
   const saveDraft = trpc.onboarding.saveDraft.useMutation();
+  const clearDraft = trpc.onboarding.clearDraft.useMutation();
   const createWorkspace = trpc.onboarding.submit.useMutation({
-    onSuccess: () => { void trpcUtils.onboarding.clearDraft.mutate(); setSubmitted(true); },
+    onSuccess: () => { clearDraft.mutate(); setSubmitted(true); },
     onError: error => setError(error.message),
   });
-  const trpcUtils = trpc.useUtils();
   const [setupMode, setSetupMode] = useState<"self_service" | "assisted">("self_service");
   const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
@@ -468,7 +468,7 @@ function Onboarding() {
     setCity(draft.city || "");
     setState(draft.state || "");
     setDescription(draft.description || "");
-    setSetupMode(draft.setupMode || "self_service");
+    setSetupMode(draft.setupMode === "assisted" ? "assisted" : "self_service");
     if (draft.industryId) saveIndustry(draft.industryId);
     if (draft.businessType) setBusinessType(draft.businessType);
     setRestored(true);
