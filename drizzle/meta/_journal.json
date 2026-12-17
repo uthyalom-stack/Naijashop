@@ -204,6 +204,13 @@
       "when": 1797373000000,
       "tag": "0028_industry_directory",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797374000000,
+      "tag": "0029_phase2_template_marketplace",
+      "breakpoints": true
     }
   ]
 }
