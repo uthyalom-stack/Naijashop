@@ -326,8 +326,21 @@ try {
         getComputedStyle(element).gridTemplateColumns.split(" ").length
       );
       assert.equal(heroColumns, 1, `Mobile hero did not collapse to one column for ${templateName}`);
-      const mobileOverflow = await renderedSite.evaluate(element => element.scrollWidth > element.clientWidth + 2);
-      assert.equal(mobileOverflow, false, `Mobile storefront has horizontal overflow: ${templateName}`);
+      const overflowDetails = await renderedSite.evaluate(root => ({
+        root: { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth },
+        offenders: [root, ...root.querySelectorAll("*")]
+          .filter(element => element.scrollWidth > element.clientWidth + 2)
+          .slice(0, 10)
+          .map(element => ({
+            tag: element.tagName.toLowerCase(),
+            className: typeof element.className === "string" ? element.className : "",
+            text: (element.textContent || "").trim().slice(0, 70),
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          })),
+      }));
+      assert.ok(overflowDetails.root.scrollWidth <= overflowDetails.root.clientWidth + 2,
+        `Mobile storefront has horizontal overflow: ${templateName} ${JSON.stringify(overflowDetails)}`);
 
       // Every mobile navigation control must open and close.
       const menuToggle = renderedSite.getByRole("button", { name: "Toggle website navigation" });
