@@ -75,6 +75,7 @@ describe("Phase 2 template seed", () => {
   const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
   const industryHistory = readFileSync(new URL("../drizzle/0031_template_version_industry_history.sql", import.meta.url), "utf8");
   const expandedLibrary = readFileSync(new URL("../drizzle/0032_expanded_template_library.sql", import.meta.url), "utf8");
+  const storefrontRenderer = readFileSync(new URL("../client/src/components/TemplateMarketplace.tsx", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
   const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
   const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
@@ -101,6 +102,15 @@ describe("Phase 2 template seed", () => {
     expect(phase2).toContain('CROSS JOIN design_catalog');
     expect(expandedLibrary).toContain('CROSS JOIN presets');
     expect(expandedLibrary).toContain('ON CONFLICT ("templateId","version") DO NOTHING');
+  });
+
+  it("maps every seeded industry to an industry-aware storefront experience", () => {
+    const industryRows = [...base.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]).concat([...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]));
+    const uniqueSlugs = [...new Set(industryRows)];
+    expect(uniqueSlugs).toHaveLength(106);
+    for (const slug of uniqueSlugs) {
+      expect(storefrontRenderer.includes(`case "${slug}"`) || storefrontRenderer.includes(`"${slug}":{title:`), `Missing storefront experience for ${slug}`).toBe(true);
+    }
   });
 
   it("creates a 2,000-plus industry-specific template catalogue", () => {
