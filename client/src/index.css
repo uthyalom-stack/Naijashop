@@ -1055,3 +1055,6 @@ img { display: block; max-width: 100%; }
 .ns-preview-site.device-mobile .alt-quote-table button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
 .ns-preview-site.device-mobile .alt-case-grid,
 .ns-preview-site.device-mobile .alt-local-panels{grid-template-columns:minmax(0,1fr)}
+
+/* Decorative generated-art rings must stay inside the simulated phone canvas. */
+.ns-preview-site.device-mobile .ns-generated-art::after{right:0}
