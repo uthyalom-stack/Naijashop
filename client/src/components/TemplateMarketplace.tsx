@@ -74,7 +74,7 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
     "digital-agency":{title:"Digital work built around outcomes.",subtitle:"Explore capabilities, selected projects and a practical way to start your brief.",action:"Explore capabilities",eyebrow:"DIGITAL STUDIO / BUILT TO PERFORM"},
     "professional-services":{title:"Clear expertise. Practical outcomes.",subtitle:"Explore specialist services, relevant experience and a straightforward way to start a conversation.",action:"Explore services",eyebrow:"EXPERTISE / HERE TO HELP"}
   };
-  const industryHero = industryBlueprint[template.industrySlug] || null;
+  const industryHero = industryBlueprint[template.industrySlug] || {title:`${industryName} with a clearer point of view.`,subtitle:business?.description || `Explore ${industryName.toLowerCase()} products, services and useful details in one place.`,action:config.composition==="booking"?"Explore services":config.composition==="trade"?"Request a quote":"Explore the business",eyebrow:`${industryName.toUpperCase()} / MADE FOR YOUR BUSINESS`};
 
   const addToCart = (productId?: number) => { setCart(value => value + 1); if (live && productId) setCartItems(current => ({ ...current, [productId]: (current[productId] || 0) + 1 })); setPanel("cart"); setSubmitted(false); setOrderError(""); };
   const openLead = () => { setPanel(config.composition === "booking" ? "booking" : config.composition === "trade" ? "quote" : "enquiry"); setSubmitted(false); };
