@@ -22,7 +22,7 @@ const designStyles = ["Editorial luxury","Search-led commerce","Bold contemporar
 const designLayouts = ["Full-bleed editorial story","Search and category storefront","Asymmetric campaign grid","Whitespace-led collection grid","Horizontal editorial rail","Service menu and booking funnel","Masonry project gallery","Trust-led local landing page","Bulk catalogue and quote workspace","Filterable listing cards"];
 const groups = ["Commerce","Food & hospitality","Services","Property & mobility","Creative & professional"];
 const designDirectionOptions: Array<{key:string;label:string;composition:DesignConfig["composition"];style:string;layout:string}> = [
-  {key:"custom-concept",label:"Custom concept",composition:"editorial"},
+  {key:"custom-concept",label:"Custom concept",composition:"editorial",style:"Custom design",layout:"Custom composition"},
   {key:"editorial-luxe",label:"Editorial Luxe",composition:"editorial",style:"Editorial luxury",layout:"Full-bleed editorial story"},
   {key:"catalogue-first",label:"Catalogue First",composition:"catalogue",style:"Search-led commerce",layout:"Search and category storefront"},
   {key:"street-culture",label:"Street Culture / Bento",composition:"bento",style:"Bold contemporary",layout:"Asymmetric campaign grid"},
