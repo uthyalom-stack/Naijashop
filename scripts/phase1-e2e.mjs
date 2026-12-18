@@ -293,7 +293,8 @@ try {
       const designKeys = new Set();
       const results = [];
 
-      for (const card of cards) {
+      for (let index = 0; index < cards.length; index++) {
+        const card = document.querySelectorAll(".ns-template-card")[index];
         const templateId = card.getAttribute("data-template-id");
         const industry = card.getAttribute("data-industry-slug");
         const designKey = card.getAttribute("data-design-key");
@@ -326,6 +327,8 @@ try {
           || !site.querySelector(".ns-preview-footer") || !site.querySelector(".ns-site-hero-copy h2")) {
           throw new Error(`Template ${name} is missing core storefront structure`);
         }
+        const imagesWithoutSource = [...site.querySelectorAll("img")].filter(image => !image.getAttribute("src")?.trim());
+        if (imagesWithoutSource.length) throw new Error(`Template ${name} contains images without a source`);
         if (site.getBoundingClientRect().width <= 500) throw new Error(`Template ${name} desktop preview did not render at desktop width`);
 
         const mobileButton = document.querySelector('button[aria-label="390 by 844 mobile preview"]');
