@@ -51,12 +51,12 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
-      - name: Install browser for Phase 1 end-to-end tests
+      - name: Install browser for full browser end-to-end tests
         run: |
           mkdir -p /tmp/naijashop-e2e
           npm install --prefix /tmp/naijashop-e2e playwright@1.55.0
           /tmp/naijashop-e2e/node_modules/.bin/playwright install --with-deps chromium
-      - name: Run Phase 1 browser end-to-end tests
+      - name: Run full Phase 1 and Phase 2 template browser end-to-end tests
         run: node scripts/phase1-e2e.mjs
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
