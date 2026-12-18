@@ -54,7 +54,7 @@ SELECT
     'industrySlug',template."industrySlug",'name',template."name",'description',template."description",
     'style',template."style",'layout',template."layout",'designKey',template."designKey",
     'designConfig',template."designConfig",'supportedFeatures',template."supportedFeatures",
-    'access',template."access",'minPlan',template."minPlan",'featured',template."featured',
+    'access',template."access",'minPlan',template."minPlan",'featured',template."featured",
     'previewImage',template."previewImage",'sortOrder',template."sortOrder",'status',template."status"
   ),
   NULL
