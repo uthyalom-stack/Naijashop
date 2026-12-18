@@ -983,3 +983,5 @@ img { display: block; max-width: 100%; }
 .ns-admin-palette label{display:flex;flex-direction:column;gap:6px;font-size:9px;color:var(--ink-soft)}
 .ns-admin-palette input[type=color]{width:100%;height:38px;padding:3px;border:1px solid var(--line);background:var(--paper);border-radius:8px;cursor:pointer}
 @media(max-width:600px){.ns-admin-palette{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.ns-admin-palette-field>span{display:block;font-size:10px;font-weight:700;color:var(--ink);margin-bottom:8px}
