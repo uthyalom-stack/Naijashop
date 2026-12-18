@@ -968,6 +968,14 @@ img { display: block; max-width: 100%; }
  .alt-campaign-products{grid-template-columns:1fr 1fr;gap:8px}
  .alt-order-list article{align-items:flex-start;flex-direction:column}
  .alt-package-grid,.alt-team-grid{grid-template-columns:1fr 1fr;gap:8px}
+ .alt-package-grid,.alt-team-grid,.alt-case-grid,.alt-campaign-products,.alt-availability-grid,.alt-local-panels{grid-template-columns:minmax(0,1fr)}
+ .alt-package-grid article,.alt-team-grid article,.alt-case-grid article,.alt-campaign-products>*{min-width:0}
+ .alt-package-grid .ns-preview-action{max-width:100%;white-space:normal;text-align:left}
+ .alt-index-layout aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .alt-index-layout aside button{min-width:0;overflow-wrap:anywhere}
+ .alt-quote-table>div{grid-template-columns:22px minmax(0,1fr);gap:7px}
+ .alt-quote-table button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
+
  .alt-package-grid article,.alt-team-grid article{padding:15px}
  .alt-property-search{grid-template-columns:1fr}
  .alt-property-search button{min-height:40px}
