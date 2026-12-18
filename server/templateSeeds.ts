@@ -69,8 +69,8 @@ export async function seedTemplatesForIndustry(db: Database, industry: Industry)
       industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,
     } satisfies SiteTemplateDesignConfig,
     supportedFeatures:featuresFor(industry),
-    access:index>=6?"Premium":"Free",
-    minPlan:index>=6?"GROWTH":"FREE",
+    access:(index>=6 && index<10) || index>=15?"Premium":"Free",
+    minPlan:(index>=6 && index<10) || index>=15?"GROWTH":"FREE",
     featured:index<=1,status:"published",version:1,publishedVersion:1,
     previewImage:previewFor(industry),sortOrder:index+1,
   }));
