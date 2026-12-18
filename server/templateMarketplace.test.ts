@@ -104,6 +104,15 @@ describe("Phase 2 template seed", () => {
     expect(expandedLibrary).toContain('ON CONFLICT ("templateId","version") DO NOTHING');
   });
 
+  it("renders a dedicated section architecture for each additional template direction", () => {
+    const additional = templatePresets.filter(preset=>preset.key.startsWith("alt-"));
+    expect(additional).toHaveLength(10);
+    for (const preset of additional) {
+      expect(storefrontRenderer).toContain(`case "${preset.key}"`);
+      expect(storefrontRenderer).toContain("ns-alternate-experience");
+    }
+  });
+
   it("maps every seeded industry to an industry-aware storefront experience", () => {
     const industryRows = [...base.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]).concat([...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]));
     const uniqueSlugs = [...new Set(industryRows)];
