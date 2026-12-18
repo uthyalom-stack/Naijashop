@@ -919,3 +919,61 @@ img { display: block; max-width: 100%; }
  .industry-discovery .ns-property-search{flex-direction:column}
  .industry-discovery .ns-property-search button{min-height:40px;justify-content:center}
 }
+
+/* Ten additional template compositions: distinct section architecture, not colour-only variants. */
+.ns-alternate-experience{padding:58px 6%;background:var(--ns-paper);color:var(--ns-ink)}
+.alt-index-layout{display:grid;grid-template-columns:230px 1fr;gap:26px;max-width:1100px;margin:auto}
+.alt-index-layout aside{display:flex;flex-direction:column;border-top:1px solid color-mix(in srgb,var(--ns-ink),transparent 80%)}
+.alt-index-layout aside button{display:flex;align-items:center;gap:10px;padding:15px 8px;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%);text-align:left;font-size:10px}
+.alt-index-layout aside button span{color:var(--ns-accent);font-size:8px}.alt-index-layout aside button svg{margin-left:auto}
+.alt-index-layout aside button.active{background:var(--ns-soft)}
+.alt-campaign-cover{min-height:300px;padding:clamp(30px,7vw,80px);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:var(--ns-ink);color:var(--ns-paper)}
+.alt-campaign-cover>span,.alt-team-grid article>span,.alt-case-grid article>span{font-size:8px;letter-spacing:.16em;font-weight:800;color:var(--ns-accent)}
+.alt-campaign-cover h3{max-width:600px;margin:15px 0;font:400 clamp(36px,7vw,76px)/.98 Georgia,serif;letter-spacing:-.05em}
+.alt-campaign-cover p{max-width:430px;color:#ffffffa8;font-size:11px;line-height:1.7}
+.alt-campaign-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:1100px;margin:24px auto}
+.alt-order-list{max-width:900px;margin:auto;border-top:1px solid color-mix(in srgb,var(--ns-ink),transparent 82%)}
+.alt-order-list article{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+.alt-order-list article>div{display:flex;flex-direction:column;gap:5px}.alt-order-list small{font-size:8px;color:var(--ns-accent)}.alt-order-list strong{font:400 19px Georgia,serif}.alt-order-list span{font-size:9px;color:color-mix(in srgb,var(--ns-ink),transparent 35%)}
+.alt-package-grid,.alt-team-grid,.alt-case-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1100px;margin:auto}
+.alt-package-grid article,.alt-team-grid article,.alt-case-grid article{padding:22px;background:var(--ns-soft)}
+.alt-package-grid article>span{font-size:8px;color:var(--ns-accent);font-weight:800;letter-spacing:.12em}
+.alt-package-grid h4,.alt-team-grid strong,.alt-case-grid h4{display:block;margin:15px 0 9px;font:400 21px Georgia,serif}
+.alt-package-grid p,.alt-team-grid p,.alt-case-grid p{min-height:54px;color:color-mix(in srgb,var(--ns-ink),transparent 38%);font-size:9px;line-height:1.7}
+.alt-team-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.alt-team-monogram{display:grid;place-items:center;width:62px;height:62px;margin-bottom:18px;border-radius:50%;background:var(--ns-ink);color:var(--ns-paper);font:400 28px Georgia,serif}
+.alt-property-search{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;max-width:950px;margin:20px auto}
+.alt-property-search input,.alt-property-search select{min-width:0;padding:13px;background:var(--ns-soft);border:1px solid color-mix(in srgb,var(--ns-ink),transparent 85%);font-size:10px}
+.alt-property-search button{padding:0 18px;background:var(--ns-ink);color:var(--ns-paper);font-size:9px}
+.alt-availability-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:900px;margin:auto}
+.alt-availability-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:20px;background:var(--ns-soft);text-align:left}
+.alt-availability-grid span{font-size:10px}.alt-availability-grid strong{font:400 22px Georgia,serif}.alt-availability-grid small{font-size:8px;color:var(--ns-accent)}
+.alt-quote-table{max-width:950px;margin:auto;border-top:1px solid color-mix(in srgb,var(--ns-ink),transparent 80%)}
+.alt-quote-table>div{display:grid;grid-template-columns:42px 1fr 180px auto;align-items:center;gap:12px;padding:16px 5px;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+.alt-quote-table>div>span{color:var(--ns-accent);font-size:9px}.alt-quote-table strong{font-size:11px}.alt-quote-table small{font-size:9px;color:#777}
+.alt-quote-table button{padding:9px 12px;background:var(--ns-ink);color:var(--ns-paper);font-size:9px}
+.alt-case-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.alt-case-grid article{min-height:210px;display:flex;flex-direction:column;align-items:flex-start}
+.alt-case-grid article .ns-preview-action{margin-top:auto}
+.alt-local-panels{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:900px;margin:auto}
+.alt-local-panels>div{padding:26px;background:var(--ns-soft);display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.alt-local-panels>div>span{font-size:8px;letter-spacing:.15em;color:var(--ns-accent);font-weight:800}
+.alt-local-panels strong{font-size:11px}.alt-local-panels h4{font:400 24px Georgia,serif;margin:0}.alt-local-panels p{font-size:10px;line-height:1.7;color:#777}
+@media(max-width:680px){
+ .ns-alternate-experience{padding:34px 5%}
+ .alt-index-layout{grid-template-columns:1fr;gap:14px}
+ .alt-index-layout aside{display:grid;grid-template-columns:1fr 1fr}
+ .alt-index-layout aside button{padding:10px 5px}
+ .alt-campaign-cover{min-height:240px;padding:28px 20px}
+ .alt-campaign-products{grid-template-columns:1fr 1fr;gap:8px}
+ .alt-order-list article{align-items:flex-start;flex-direction:column}
+ .alt-package-grid,.alt-team-grid{grid-template-columns:1fr 1fr;gap:8px}
+ .alt-package-grid article,.alt-team-grid article{padding:15px}
+ .alt-property-search{grid-template-columns:1fr}
+ .alt-property-search button{min-height:40px}
+ .alt-availability-grid{grid-template-columns:1fr 1fr}
+ .alt-quote-table>div{grid-template-columns:24px 1fr auto;gap:7px}
+ .alt-quote-table small{display:none}
+ .alt-quote-table button{padding:8px;font-size:8px}
+ .alt-case-grid,.alt-local-panels{grid-template-columns:1fr}
+}
