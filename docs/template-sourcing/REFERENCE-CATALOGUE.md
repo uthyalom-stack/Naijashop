@@ -68,6 +68,29 @@ Webflow's free-template licence expressly prohibits redistributing or reselling 
 | Webflow marketplace templates | Free licence forbids third-party marketplace redistribution/resale; paid templates are not assumed reusable. |
 | Wix / Shopify / Framer / Ecwid marketplace templates | No permission to copy/repackage is assumed; reference-only unless explicit rights are confirmed. |
 
+
+## Research batch 1 — additional discoveries
+
+| Industry | Reference / source | Live preview | What is worth studying | Code-use status |
+|---|---|---|---|---|
+| Beauty, hair & cosmetics | [Haar Salon — letsopencals/template-haar](https://github.com/letsopencals/template-haar) | [Live preview](https://template-haar.vercel.app) | Next.js salon storefront, services, staff, gallery, multi-location booking and customer account flow. | Open-source MIT is stated by the publisher; verify the repository LICENSE and SDK terms. It depends on Opencals' booking SDK, so do not copy the SDK or rely on hosted services without checking terms. |
+| Beauty, hair & cosmetics | [The Beauty — zacthuku/beauty-shop](https://github.com/zacthuku/beauty-shop) | [Live demo](https://beauty-shop-opal.vercel.app) | Multi-user beauty product shop, catalogue, search, cart, authentication and order history. | MIT identified by GitHub. Review backend architecture and all bundled assets/dependencies. |
+| Beauty, hair & cosmetics | [Scentora — jaameyaw/scentora-ecommerce-website](https://github.com/jaameyaw/scentora-ecommerce-website) | [Live demo](https://scentora-ecommerce.netlify.app) | Perfume catalogue, category filters, product pages, cart drawer and Paystack checkout pattern. | MIT stated in README; verify repository licence and replace demo assets. Paystack integration is only a test-mode reference, not production-ready for NaijaShop. |
+| Beauty, hair & cosmetics | [OpenSalon — clawnify/OpenSalon](https://github.com/clawnify/OpenSalon) | [Repository](https://github.com/clawnify/OpenSalon) | Appointment scheduling for salons, spas, barbers, tattoo studios and other appointment-based services. | MIT identified by GitHub. This is booking software rather than a ready-made storefront; assess components selectively. |
+| Education & training | [Course-in-a-Box — P2PU](https://github.com/p2pu/course-in-a-box) | [Documentation/demo](https://course-in-a-box.p2pu.org) | Course landing pages, lesson layouts and open course publishing. | MIT for software; course content/modules are CC BY-SA 4.0 and must be handled separately. |
+| Education & training | [CourseLit — codelitdev/courselit](https://github.com/codelitdev/courselit) | [Product site](https://courselit.app) | Course authoring, student management, sales pages, website builder and analytics patterns. | Open-source project; exact licence and dependency terms need repository-level verification before reuse. |
+| Education & training | [SchoolHub — tiagohs/school-hub](https://github.com/tiagohs/school-hub) | [Demo link in repository](https://github.com/tiagohs/school-hub) | Responsive school, college, workshop and training landing page with parallax sections. | Apache-2.0 stated in README; check font/image licences and retain notices. |
+| Automotive | [Car Dealer — bottles9/Car-Dealer](https://github.com/bottles9/Car-Dealer) | [Preview link in repository](https://github.com/bottles9/Car-Dealer) | Vehicle dealer landing page, lead forms and vehicle catalogue presentation. | Licence file is present; verify exact terms and asset rights before reuse. |
+| Professional services | [HooBank business template — itsDaiton](https://github.com/itsDaiton/business-website-template) | [Live demo](https://business-website-template.onrender.com) | High-contrast business hero, feature storytelling, product/service sections, testimonials and client strip. | MIT identified by GitHub. Review original Figma attribution and bundled assets. |
+| Ecommerce cross-industry | [Tailwind Ecommerce — bbulakh](https://github.com/bbulakh/tailwind-ecommerce) | [Live demo](https://tailwind-ecommerce-demo.vercel.app) | Reusable product listing, catalogue, product overview, account and wishlist layout patterns. | MIT stated in repository. Use as a component/layout reference after dependency and asset review. |
+| Ecommerce cross-industry | [Commerce Layer Demo Store](https://github.com/commercelayer/demo-store) | [Live demo](https://commercelayer.github.io/demo-store-core) | Static storefront with SSR option and complete commerce journey. | MIT identified by GitHub; repository uses a submodule and Commerce Layer integration. Review the submodule and external service terms separately. |
+
+## Search gaps and source-quality notes
+
+- **Logistics & delivery:** this batch did not produce a sufficiently strong, clearly licensed courier/delivery company website template. Do not substitute a generic ecommerce storefront and call it a logistics template. Continue searching for tracking, service-area, quote, shipment booking and proof-of-delivery layouts.
+- **Real estate:** Haven is currently the strongest direct source found in this batch; continue searching for materially different property listing, luxury brokerage, rental and property-management layouts.
+- **Industry coverage:** one or two useful candidates per industry is not enough. The 10-reference-per-industry target remains open.
+
 ## Next research tasks
 
 1. Reach at least 10 distinct visual references per each of the 14 industries (140+ references).
