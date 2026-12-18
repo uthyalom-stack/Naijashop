@@ -303,7 +303,7 @@ try {
       assert.equal(await renderedSite.getAttribute("data-design-key"), designKey,
         `Preview rendered a different design key for ${templateName}`);
       const renderedClasses = (await renderedSite.getAttribute("class")) || "";
-      assert.ok(renderedClasses.split(/\\s+/).includes(`composition-${composition}`),
+      assert.ok(renderedClasses.split(/\s+/).includes(`composition-${composition}`),
         `Template ${templateName} did not render its configured ${composition} composition`);
       await renderedSite.locator(".ns-site-nav").waitFor({ timeout: 5000 });
       await renderedSite.locator(".ns-site-hero").waitFor({ timeout: 5000 });
