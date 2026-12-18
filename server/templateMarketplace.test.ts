@@ -65,20 +65,23 @@ describe("template marketplace access rules", () => {
 });
 
 describe("Phase 2 template seed", () => {
-  it("has ten unique visual compositions ready for new industries", () => {
-    expect(templatePresets).toHaveLength(10);
+  it("has twenty storefront directions with ten core compositions and ten additional structures", () => {
+    expect(templatePresets).toHaveLength(20);
     expect(new Set(templatePresets.map(preset=>preset.composition)).size).toBe(10);
-    expect(new Set(templatePresets.map(preset=>preset.key)).size).toBe(10);
+    expect(new Set(templatePresets.map(preset=>preset.key)).size).toBe(20);
   });
 
   const base = readFileSync(new URL("../drizzle/0028_industry_directory.sql", import.meta.url), "utf8");
   const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
   const industryHistory = readFileSync(new URL("../drizzle/0031_template_version_industry_history.sql", import.meta.url), "utf8");
+  const expandedLibrary = readFileSync(new URL("../drizzle/0032_expanded_template_library.sql", import.meta.url), "utf8");
+  const storefrontRenderer = readFileSync(new URL("../client/src/components/TemplateMarketplace.tsx", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
   const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
   const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
   const designSection = phase2.split("WITH design_catalog")[1]?.split(")\nINSERT INTO")[0] || "";
   const designRows = [...designSection.matchAll(/^\('([^']+)','/gm)].length;
+  const expandedRows = [...expandedLibrary.matchAll(/^\(\d+,'alt-/gm)].length;
 
   it("seeds more than one hundred browsable industries", () => {
     expect(baseIndustryRows + addedIndustryRows).toBeGreaterThanOrEqual(100);
@@ -93,13 +96,41 @@ describe("Phase 2 template seed", () => {
     expect(industryHistory).toContain("jsonb_set");
   });
 
-  it("defines ten independent design compositions per industry", () => {
+  it("defines twenty independently selectable template directions per industry", () => {
     expect(designRows).toBe(10);
+    expect(expandedRows).toBe(10);
     expect(phase2).toContain('CROSS JOIN design_catalog');
-    expect(phase2).toContain('ON CONFLICT ("id") DO NOTHING');
+    expect(expandedLibrary).toContain('CROSS JOIN presets');
+    expect(expandedLibrary).toContain('ON CONFLICT ("templateId","version") DO NOTHING');
   });
 
-  it("creates a 1,000-plus industry-specific template catalogue", () => {
-    expect((baseIndustryRows + addedIndustryRows) * designRows).toBeGreaterThanOrEqual(1000);
+  it("keeps the admin design selector aligned with all twenty library directions", () => {
+    const directionKeys = [...storefrontRenderer.matchAll(/\{key:"([^"]+)",label:/g)].map(match=>match[1]);
+    expect(directionKeys.filter(key=>key!=="custom-concept")).toHaveLength(20);
+    expect(new Set(directionKeys).size).toBe(21);
+    const caseKeys = [...storefrontRenderer.matchAll(/case "([^"]+)"/g)].map(match=>match[1]);
+    expect(new Set(caseKeys).size).toBe(caseKeys.length);
+  });
+
+  it("renders a dedicated section architecture for each additional template direction", () => {
+    const additional = templatePresets.filter(preset=>preset.key.startsWith("alt-"));
+    expect(additional).toHaveLength(10);
+    for (const preset of additional) {
+      expect(storefrontRenderer).toContain(`case "${preset.key}"`);
+      expect(storefrontRenderer).toContain("ns-alternate-experience");
+    }
+  });
+
+  it("maps every seeded industry to an industry-aware storefront experience", () => {
+    const industryRows = [...base.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]).concat([...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]));
+    const uniqueSlugs = [...new Set(industryRows)];
+    expect(uniqueSlugs).toHaveLength(106);
+    for (const slug of uniqueSlugs) {
+      expect(storefrontRenderer.includes(`case "${slug}"`) || storefrontRenderer.includes(`"${slug}":{title:`), `Missing storefront experience for ${slug}`).toBe(true);
+    }
+  });
+
+  it("creates a 2,000-plus industry-specific template catalogue", () => {
+    expect((baseIndustryRows + addedIndustryRows) * (designRows + expandedRows)).toBeGreaterThanOrEqual(2000);
   });
 });
