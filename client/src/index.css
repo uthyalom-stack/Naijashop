@@ -1058,3 +1058,10 @@ img { display: block; max-width: 100%; }
 
 /* Decorative generated-art rings must stay inside the simulated phone canvas. */
 .ns-preview-site.device-mobile .ns-generated-art::after{right:0}
+
+/* Long industry kickers must wrap inside the fixed-width phone preview. */
+.ns-preview-site.device-mobile .ns-site-hero-copy{width:100%;max-width:100%;min-width:0}
+.ns-preview-site.device-mobile .ns-site-kicker{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.ns-preview-site.device-mobile .ns-site-hero-copy h2,
+.ns-preview-site.device-mobile .ns-site-hero-copy p{max-width:100%;overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .ns-site-hero-media{width:100%;max-width:100%;min-width:0}
