@@ -885,3 +885,37 @@ img { display: block; max-width: 100%; }
  .industry-photography .ns-masonry{grid-template-columns:1fr 1fr}
  .industry-photography .ns-masonry .ns-sample-image{height:130px}
 }
+
+
+/* Extended industry archetypes */
+.industry-commerce .ns-industry-heading{text-align:left;margin-left:0}
+.industry-commerce .ns-industry-category{background:var(--ns-soft);border-color:transparent}
+.industry-commerce .ns-product-grid{padding-top:12px;border-top:1px solid color-mix(in srgb,var(--ns-ink),transparent 86%)}
+.industry-services{background:#f1eee8}
+.industry-services .ns-industry-heading{text-align:left;margin-left:0}
+.industry-services .ns-service-list{max-width:900px;margin:25px auto}
+.industry-services .ns-service-list>div{display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:14px;padding:20px 0;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 82%)}
+.industry-services .ns-service-list>div>span{font-family:Georgia,serif;font-size:20px;color:var(--ns-accent)}
+.industry-services .ns-service-list>div>div{display:flex;flex-direction:column;gap:5px}
+.industry-services .ns-service-list strong{font-size:12px}
+.industry-services .ns-service-list small{font-size:9px;color:color-mix(in srgb,var(--ns-ink),transparent 42%)}
+.industry-services .ns-service-list button{display:flex;align-items:center;gap:6px;background:var(--ns-ink);color:var(--ns-paper);padding:10px 13px;font-size:9px}
+.industry-services .ns-industry-feature{max-width:900px;margin:28px auto;background:var(--ns-ink);color:var(--ns-paper)}
+.industry-services .ns-industry-feature p{color:#ffffffa6}
+.industry-studio{background:#f7f5f1}
+.industry-studio .ns-industry-heading{text-align:left;margin-left:0}
+.industry-studio .ns-masonry{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.industry-studio .ns-masonry .ns-sample-card:nth-child(2){transform:translateY(24px)}
+.industry-studio .ns-industry-feature{margin-top:48px;background:var(--ns-soft)}
+.industry-discovery{background:#edf1f3}
+.industry-discovery .ns-industry-heading{text-align:left;margin-left:0}
+.industry-discovery .ns-property-search{display:flex;max-width:900px;margin:24px auto}
+.industry-discovery .ns-listing-grid{max-width:1000px;margin:auto}
+@media(max-width:680px){
+ .industry-services .ns-service-list>div{grid-template-columns:28px 1fr;gap:8px;padding:15px 0}
+ .industry-services .ns-service-list button{grid-column:2;justify-self:start}
+ .industry-studio .ns-masonry{grid-template-columns:1fr 1fr;gap:8px}
+ .industry-studio .ns-masonry .ns-sample-card:nth-child(2){transform:none}
+ .industry-discovery .ns-property-search{flex-direction:column}
+ .industry-discovery .ns-property-search button{min-height:40px;justify-content:center}
+}
