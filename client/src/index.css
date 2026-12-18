@@ -968,6 +968,14 @@ img { display: block; max-width: 100%; }
  .alt-campaign-products{grid-template-columns:1fr 1fr;gap:8px}
  .alt-order-list article{align-items:flex-start;flex-direction:column}
  .alt-package-grid,.alt-team-grid{grid-template-columns:1fr 1fr;gap:8px}
+ .alt-package-grid,.alt-team-grid,.alt-case-grid,.alt-campaign-products,.alt-availability-grid,.alt-local-panels{grid-template-columns:minmax(0,1fr)}
+ .alt-package-grid article,.alt-team-grid article,.alt-case-grid article,.alt-campaign-products>*{min-width:0}
+ .alt-package-grid .ns-preview-action{max-width:100%;white-space:normal;text-align:left}
+ .alt-index-layout aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .alt-index-layout aside button{min-width:0;overflow-wrap:anywhere}
+ .alt-quote-table>div{grid-template-columns:22px minmax(0,1fr);gap:7px}
+ .alt-quote-table button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
+
  .alt-package-grid article,.alt-team-grid article{padding:15px}
  .alt-property-search{grid-template-columns:1fr}
  .alt-property-search button{min-height:40px}
@@ -985,3 +993,75 @@ img { display: block; max-width: 100%; }
 @media(max-width:600px){.ns-admin-palette{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .ns-admin-palette-field>span{display:block;font-size:10px;font-weight:700;color:var(--ink);margin-bottom:8px}
+
+
+/* The device switcher renders a fixed 390px canvas inside a desktop viewport.
+   Scope mobile rules to the preview device itself, not only the outer browser width. */
+.ns-preview-site.device-mobile .ns-industry-experience{padding:32px 5%}
+.ns-preview-site.device-mobile .ns-industry-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ns-preview-site.device-mobile .ns-industry-category{min-width:0;min-height:56px;padding:9px}
+.ns-preview-site.device-mobile .ns-industry-category strong{min-width:0;overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .ns-industry-feature{grid-template-columns:minmax(0,1fr);min-height:0}
+.ns-preview-site.device-mobile .ns-industry-feature-art{min-height:150px;min-width:0}
+.ns-preview-site.device-mobile .ns-industry-feature-art>span{max-width:100%;overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .ns-industry-info-strip{grid-template-columns:minmax(0,1fr)}
+.ns-preview-site.device-mobile .ns-industry-info-strip>div{padding:12px 4px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+.ns-preview-site.device-mobile .ns-menu-board article{grid-template-columns:64px minmax(0,1fr) auto;gap:9px}
+.ns-preview-site.device-mobile .ns-menu-item-art{width:64px;height:64px}
+.ns-preview-site.device-mobile .ns-menu-board p{display:none}
+.ns-preview-site.device-mobile .ns-menu-board strong{font-size:13px;min-width:0}
+.ns-preview-site.device-mobile .ns-menu-board article>button{padding:8px;font-size:0}
+.ns-preview-site.device-mobile .ns-menu-board article>button svg{width:15px;height:15px}
+.ns-preview-site.device-mobile .ns-property-search,
+.ns-preview-site.device-mobile .ns-tracking-card,
+.ns-preview-site.device-mobile .ns-tracking-card form{display:flex;flex-direction:column;min-width:0}
+.ns-preview-site.device-mobile .ns-property-search button,
+.ns-preview-site.device-mobile .ns-tracking-card button{min-height:40px;justify-content:center}
+.ns-preview-site.device-mobile .ns-tracking-card{padding:16px}
+.ns-preview-site.device-mobile .industry-education .ns-course-grid{grid-template-columns:minmax(0,1fr)}
+.ns-preview-site.device-mobile .industry-photography .ns-masonry{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ns-preview-site.device-mobile .industry-photography .ns-masonry .ns-sample-image{height:130px}
+.ns-preview-site.device-mobile .industry-services .ns-service-list>div{grid-template-columns:28px minmax(0,1fr);gap:8px;padding:15px 0}
+.ns-preview-site.device-mobile .industry-services .ns-service-list button{grid-column:2;justify-self:start}
+.ns-preview-site.device-mobile .industry-studio .ns-masonry{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ns-preview-site.device-mobile .industry-studio .ns-masonry .ns-sample-card:nth-child(2){transform:none}
+.ns-preview-site.device-mobile .industry-discovery .ns-property-search{flex-direction:column}
+.ns-preview-site.device-mobile .industry-discovery .ns-property-search button{min-height:40px;justify-content:center}
+.ns-preview-site.device-mobile .ns-alternate-experience{padding:34px 5%}
+.ns-preview-site.device-mobile .alt-index-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+.ns-preview-site.device-mobile .alt-index-layout aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ns-preview-site.device-mobile .alt-index-layout aside button{min-width:0;padding:10px 5px;overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .alt-campaign-cover{min-height:240px;padding:28px 20px}
+.ns-preview-site.device-mobile .alt-campaign-products,
+.ns-preview-site.device-mobile .alt-package-grid,
+.ns-preview-site.device-mobile .alt-team-grid,
+.ns-preview-site.device-mobile .alt-case-grid,
+.ns-preview-site.device-mobile .alt-availability-grid,
+.ns-preview-site.device-mobile .alt-local-panels{grid-template-columns:minmax(0,1fr)}
+.ns-preview-site.device-mobile .alt-campaign-products>*,
+.ns-preview-site.device-mobile .alt-package-grid article,
+.ns-preview-site.device-mobile .alt-team-grid article,
+.ns-preview-site.device-mobile .alt-case-grid article{min-width:0}
+.ns-preview-site.device-mobile .alt-order-list article{align-items:flex-start;flex-direction:column}
+.ns-preview-site.device-mobile .alt-package-grid h4,
+.ns-preview-site.device-mobile .alt-package-grid p,
+.ns-preview-site.device-mobile .alt-team-grid strong,
+.ns-preview-site.device-mobile .alt-team-grid p{overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .alt-package-grid .ns-preview-action{max-width:100%;min-width:0;white-space:normal;text-align:left}
+.ns-preview-site.device-mobile .alt-property-search{grid-template-columns:minmax(0,1fr)}
+.ns-preview-site.device-mobile .alt-property-search button{min-height:40px}
+.ns-preview-site.device-mobile .alt-quote-table>div{grid-template-columns:22px minmax(0,1fr);gap:7px}
+.ns-preview-site.device-mobile .alt-quote-table small{display:none}
+.ns-preview-site.device-mobile .alt-quote-table button{grid-column:2;justify-self:start;max-width:100%;white-space:normal}
+.ns-preview-site.device-mobile .alt-case-grid,
+.ns-preview-site.device-mobile .alt-local-panels{grid-template-columns:minmax(0,1fr)}
+
+/* Decorative generated-art rings must stay inside the simulated phone canvas. */
+.ns-preview-site.device-mobile .ns-generated-art::after{right:0}
+
+/* Long industry kickers must wrap inside the fixed-width phone preview. */
+.ns-preview-site.device-mobile .ns-site-hero-copy{width:100%;max-width:100%;min-width:0}
+.ns-preview-site.device-mobile .ns-site-kicker{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.ns-preview-site.device-mobile .ns-site-hero-copy h2,
+.ns-preview-site.device-mobile .ns-site-hero-copy p{max-width:100%;overflow-wrap:anywhere}
+.ns-preview-site.device-mobile .ns-site-hero-media{width:100%;max-width:100%;min-width:0}

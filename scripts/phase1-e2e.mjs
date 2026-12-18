@@ -93,6 +93,10 @@ try {
   await page.goto("http://127.0.0.1:3000/onboarding");
   await page.getByLabel("What should we call your business?").fill("Second Workspace");
   await page.getByLabel("Your business email address").fill("second-workspace@example.test");
+  await page.getByLabel("Business phone number").fill("+2348012345679");
+  await page.getByLabel("Business street address").fill("14 Second Test Street");
+  await page.getByLabel("City").fill("Ikeja");
+  await page.getByLabel("State").fill("Lagos");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Open my workspace/ }).click();
@@ -255,12 +259,117 @@ try {
     await page.getByRole("button", { name: "Close preview" }).click();
   }
 
-  for (const industryId of ["restaurant", "beauty", "real-estate", "footwear"]) {
-    await page.locator(".ns-market-controls select").first().selectOption(industryId);
-    await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
-    assert.equal(await page.locator(".ns-template-card").count(), 20, `Industry ${industryId} does not expose twenty templates`);
-  }
+  // Exhaustively open every published template in every active industry.
+  // Batch browser-side interactions per industry to keep the full 2,120-template
+  // audit practical in CI while still opening each template's actual preview.
+  const industrySelect = page.locator(".ns-market-controls select").first();
+  const industryIds = await industrySelect.locator("option").evaluateAll(options =>
+    options.map(option => option.value).filter(value => value && value !== "all")
+  );
+  assert.equal(industryIds.length, 106, `Expected 106 active industries, found ${industryIds.length}`);
+  const auditedTemplateIds = new Set();
+  for (const industryId of industryIds) {
+    await industrySelect.selectOption(industryId);
+    await page.waitForFunction(id => {
+      const select = document.querySelector(".ns-market-controls select");
+      const result = document.querySelector(".ns-market-results span");
+      return select?.value === id && result?.textContent?.trim() === "20 templates found"
+        && document.querySelectorAll(".ns-template-card").length === 20;
+    }, industryId, { timeout: 15000 });
 
+    const industryTemplates = await page.evaluate(async (expectedIndustry) => {
+      const waitUntil = async (predicate, label) => {
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline) {
+          if (predicate()) return;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        throw new Error(label);
+      };
+      const cards = [...document.querySelectorAll(".ns-template-card")];
+      if (cards.length !== 20) throw new Error(`Industry ${expectedIndustry} rendered ${cards.length} cards instead of 20`);
+      const ids = new Set();
+      const names = new Set();
+      const designKeys = new Set();
+      const results = [];
+
+      for (let index = 0; index < cards.length; index++) {
+        const card = document.querySelectorAll(".ns-template-card")[index];
+        const templateId = card.getAttribute("data-template-id");
+        const industry = card.getAttribute("data-industry-slug");
+        const designKey = card.getAttribute("data-design-key");
+        const composition = card.getAttribute("data-composition");
+        const name = card.querySelector("h3")?.textContent?.trim() || "unnamed";
+        if (!templateId || !designKey || !composition) throw new Error(`Template ${name} is missing stable identity or design configuration`);
+        if (industry !== expectedIndustry) throw new Error(`Template ${name} is listed under ${industry}, expected ${expectedIndustry}`);
+        if (ids.has(templateId)) throw new Error(`Duplicate template ID ${templateId} in ${expectedIndustry}`);
+        ids.add(templateId);
+        names.add(name);
+        designKeys.add(designKey);
+
+        const previewButton = card.querySelector(".ns-art-preview");
+        if (!previewButton) throw new Error(`Template ${name} has no preview action`);
+        previewButton.click();
+        await waitUntil(
+          () => document.querySelector(".ns-preview-site")?.getAttribute("data-template-id") === templateId,
+          `Preview did not open the selected template ${name}`
+        );
+        const site = document.querySelector(".ns-preview-site");
+        const classes = site?.getAttribute("class") || "";
+        if (!classes.split(/\s+/).includes(`composition-${composition}`)) {
+          throw new Error(`Template ${name} rendered the wrong composition: ${classes}`);
+        }
+        if (site.getAttribute("data-industry-slug") !== expectedIndustry
+          || site.getAttribute("data-design-key") !== designKey) {
+          throw new Error(`Template ${name} preview identity/configuration does not match its card`);
+        }
+        if (!site.querySelector(".ns-site-nav") || !site.querySelector(".ns-site-hero")
+          || !site.querySelector(".ns-preview-footer") || !site.querySelector(".ns-site-hero-copy h2")) {
+          throw new Error(`Template ${name} is missing core storefront structure`);
+        }
+        const imagesWithoutSource = [...site.querySelectorAll("img")].filter(image => !image.getAttribute("src")?.trim());
+        if (imagesWithoutSource.length) throw new Error(`Template ${name} contains images without a source`);
+        if (site.getBoundingClientRect().width <= 500) throw new Error(`Template ${name} desktop preview did not render at desktop width`);
+
+        const mobileButton = document.querySelector('button[aria-label="390 by 844 mobile preview"]');
+        if (!mobileButton) throw new Error("Mobile preview control is missing");
+        mobileButton.click();
+        await waitUntil(() => site.classList.contains("device-mobile"), `Mobile mode did not activate for ${name}`);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const mobileRect = site.getBoundingClientRect();
+        if (Math.abs(mobileRect.width - 390) > 1 || Math.abs(mobileRect.height - 844) > 1) {
+          throw new Error(`390×844 mobile preview dimensions failed for ${name}: ${mobileRect.width}×${mobileRect.height}`);
+        }
+        if (site.scrollWidth > site.clientWidth + 2) {
+          const offenders = [site, ...site.querySelectorAll("*")]
+            .filter(element => element.scrollWidth > element.clientWidth + 2)
+            .slice(0, 6)
+            .map(element => ({
+              className: typeof element.className === "string" ? element.className : "",
+              scrollWidth: element.scrollWidth,
+              clientWidth: element.clientWidth,
+              text: (element.textContent || "").trim().slice(0, 60),
+            }));
+          throw new Error(`Mobile horizontal overflow in ${name}: ${JSON.stringify(offenders)}`);
+        }
+
+        const closeButton = document.querySelector('button[aria-label="Close preview"]');
+        if (!closeButton) throw new Error(`Close preview control is missing for ${name}`);
+        closeButton.click();
+        await waitUntil(() => !document.querySelector(".ns-preview-site"), `Preview did not close for ${name}`);
+        results.push({ id: templateId, name, designKey, composition });
+      }
+      if (names.size !== 20) throw new Error(`Industry ${expectedIndustry} has duplicate template names`);
+      if (designKeys.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${designKeys.size} distinct design keys; expected 20`);
+      return results;
+    }, industryId);
+
+    for (const template of industryTemplates) {
+      assert.ok(!auditedTemplateIds.has(template.id), `Duplicate published template ID ${template.id}`);
+      auditedTemplateIds.add(template.id);
+    }
+  }
+  assert.equal(auditedTemplateIds.size, 2120, `Expected to audit 2,120 templates, audited ${auditedTemplateIds.size}`);
   // Favourites must work across industries, not just the currently loaded page.
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
@@ -366,7 +475,7 @@ try {
   assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
   await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
 
-  console.log("Browser E2E passed: Phase 1 account/workspace flows, all ten template compositions at desktop/tablet/390px mobile, interactive previews, four industry libraries, template version/industry restoration, admin lifecycle and merchant template selection.");
+  console.log(`Browser E2E passed: Phase 1 account/workspace flows; all 2,120 templates across 106 industries opened individually; desktop/tablet/390×844 mobile previews, responsive navigation, hero interactions, distinct design directions, template version/industry restoration, admin lifecycle and merchant template selection.`);
 
 } finally {
   if (browser) await browser.close();
