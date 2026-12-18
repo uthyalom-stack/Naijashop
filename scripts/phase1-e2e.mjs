@@ -93,6 +93,10 @@ try {
   await page.goto("http://127.0.0.1:3000/onboarding");
   await page.getByLabel("What should we call your business?").fill("Second Workspace");
   await page.getByLabel("Your business email address").fill("second-workspace@example.test");
+  await page.getByLabel("Business phone number").fill("+2348012345679");
+  await page.getByLabel("Business street address").fill("14 Second Test Street");
+  await page.getByLabel("City").fill("Ikeja");
+  await page.getByLabel("State").fill("Lagos");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Open my workspace/ }).click();
