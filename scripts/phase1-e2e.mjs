@@ -315,7 +315,7 @@ try {
         );
         const site = document.querySelector(".ns-preview-site");
         const classes = site?.getAttribute("class") || "";
-        if (!classes.split(/\\s+/).includes(`composition-${composition}`)) {
+        if (!classes.split(/\s+/).includes(`composition-${composition}`)) {
           throw new Error(`Template ${name} rendered the wrong composition: ${classes}`);
         }
         if (site.getAttribute("data-industry-slug") !== expectedIndustry
