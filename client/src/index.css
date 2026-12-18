@@ -797,3 +797,91 @@ img { display: block; max-width: 100%; }
 .ns-preview-site.device-tablet .ns-lookbook-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ns-preview-site.device-tablet .ns-masonry{gap:9px}
 .ns-preview-site.device-tablet .ns-preview-footer{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+
+/* Industry-specific storefront systems: each industry gets its own merchandising and conversion pattern. */
+.ns-industry-experience{padding:54px 6%;background:var(--ns-paper);color:var(--ns-ink)}
+.ns-industry-heading{max-width:620px;margin:0 auto 28px;text-align:center}
+.ns-industry-heading>span,.ns-industry-feature>div>span,.ns-tracking-card>div>span{display:block;color:var(--ns-accent);font-size:9px;font-weight:800;letter-spacing:.17em;text-transform:uppercase}
+.ns-industry-heading h3{margin:10px 0;font-family:Georgia,serif;font-size:clamp(27px,4vw,44px);font-weight:400;letter-spacing:-.04em;line-height:1.08}
+.ns-industry-heading p{margin:0 auto;max-width:440px;color:color-mix(in srgb,var(--ns-ink),transparent 35%);font-size:11px;line-height:1.8}
+.ns-industry-category-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:24px 0}
+.ns-industry-category{display:flex;align-items:center;gap:9px;min-height:64px;padding:12px;border:1px solid color-mix(in srgb,var(--ns-ink),transparent 86%);background:transparent;text-align:left;color:var(--ns-ink);transition:background .2s,transform .2s}
+.ns-industry-category:hover{background:var(--ns-soft);transform:translateY(-2px)}
+.ns-industry-category span{color:var(--ns-accent);font-size:8px;font-weight:800}
+.ns-industry-category strong{flex:1;font-size:10px}
+.ns-industry-category svg{opacity:.6}
+.ns-industry-feature{display:grid;grid-template-columns:1fr 1fr;min-height:250px;margin:30px 0;background:var(--ns-soft)}
+.ns-industry-feature>div:first-child{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(20px,4vw,48px)}
+.ns-industry-feature h3{max-width:400px;margin:12px 0;font-family:Georgia,serif;font-size:clamp(24px,3.5vw,38px);font-weight:400;line-height:1.1}
+.ns-industry-feature p{max-width:390px;margin:0 0 18px;color:color-mix(in srgb,var(--ns-ink),transparent 30%);font-size:10px;line-height:1.8}
+.ns-industry-feature-art{position:relative;display:flex;align-items:flex-end;justify-content:flex-start;min-height:220px;padding:22px;color:var(--ns-ink);overflow:hidden}
+.ns-industry-feature-art:after{content:"";position:absolute;width:60%;aspect-ratio:1;right:-10%;top:-25%;border:1px solid #ffffff70;border-radius:50%;box-shadow:0 0 0 24px #ffffff16,0 0 0 48px #ffffff12}
+.ns-industry-feature-art>span{position:relative;z-index:1;font-size:9px;font-weight:800;letter-spacing:.15em}
+.ns-industry-info-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:28px 0 0;border-top:1px solid color-mix(in srgb,var(--ns-ink),transparent 84%);border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 84%)}
+.ns-industry-info-strip>div{display:flex;flex-direction:column;gap:6px;padding:17px 15px;border-right:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+.ns-industry-info-strip>div:last-child{border:0}
+.ns-industry-info-strip strong{font-size:10px}.ns-industry-info-strip span{color:color-mix(in srgb,var(--ns-ink),transparent 40%);font-size:9px;line-height:1.5}
+.industry-fashion .ns-industry-heading{text-align:left;margin-left:0}
+.industry-fashion .ns-industry-feature{background:var(--ns-ink);color:var(--ns-paper)}
+.industry-fashion .ns-industry-feature p{color:#ffffffa6}
+.industry-footwear .ns-industry-category{border-radius:2px;background:var(--ns-soft)}
+.industry-beauty .ns-industry-feature{grid-template-columns:1fr;background:var(--ns-soft)}
+.industry-restaurant{background:var(--ns-soft)}
+.industry-restaurant .ns-industry-heading{text-align:left;margin-left:0}
+.ns-menu-tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.ns-menu-tabs .ns-industry-category{min-width:150px;background:var(--ns-paper)}
+.ns-menu-board{max-width:900px;margin:25px auto}
+.ns-menu-board article{display:grid;grid-template-columns:88px 1fr auto;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 86%)}
+.ns-menu-item-art{display:grid;place-items:center;width:88px;height:78px;color:var(--ns-paper)}
+.ns-menu-item-art span{font-family:Georgia,serif;font-size:23px}
+.ns-menu-board article>div:nth-child(2){display:flex;flex-direction:column;gap:4px}
+.ns-menu-board small{color:var(--ns-accent);font-size:8px;text-transform:uppercase}
+.ns-menu-board strong{font-family:Georgia,serif;font-size:16px;font-weight:400}
+.ns-menu-board p{margin:0;color:color-mix(in srgb,var(--ns-ink),transparent 40%);font-size:9px}
+.ns-menu-board b{font-size:10px}
+.ns-menu-board article>button,.ns-course-grid button{display:inline-flex;align-items:center;gap:7px;padding:9px 11px;background:var(--ns-ink);color:var(--ns-paper);font-size:9px;font-weight:700}
+.industry-property .ns-property-search{display:flex;gap:8px;max-width:680px;margin:22px auto}
+.ns-property-search input,.ns-tracking-card input{flex:1;min-width:0;padding:13px;border:1px solid color-mix(in srgb,var(--ns-ink),transparent 82%);background:var(--ns-paper);color:var(--ns-ink);font-size:10px}
+.ns-property-search button,.ns-tracking-card button{display:inline-flex;align-items:center;gap:7px;padding:0 15px;background:var(--ns-ink);color:var(--ns-paper);font-size:9px;font-weight:700}
+.industry-logistics{background:var(--ns-ink);color:var(--ns-paper)}
+.industry-logistics .ns-industry-heading p{color:#ffffffa6}
+.industry-logistics .ns-industry-category{border-color:#ffffff30;color:var(--ns-paper)}
+.ns-tracking-card{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center;max-width:850px;margin:25px auto;padding:24px;background:var(--ns-paper);color:var(--ns-ink)}
+.ns-tracking-card strong{display:block;margin:8px 0;font-family:Georgia,serif;font-size:20px;font-weight:400}
+.ns-tracking-card p{margin:0;color:#777;font-size:9px;line-height:1.6}
+.ns-tracking-card form{display:flex;gap:6px;min-width:0}
+.industry-education .ns-course-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ns-course-grid article{padding:20px;background:var(--ns-soft)}
+.ns-course-grid article>span{font-size:8px;color:var(--ns-accent);font-weight:800;letter-spacing:.12em}
+.ns-course-grid h4{margin:13px 0 8px;font-family:Georgia,serif;font-size:20px;font-weight:400}
+.ns-course-grid p{min-height:48px;color:color-mix(in srgb,var(--ns-ink),transparent 38%);font-size:9px;line-height:1.7}
+.industry-professional .ns-service-list{max-width:850px;margin:auto}
+.industry-professional .ns-industry-feature{max-width:850px;margin:30px auto}
+.industry-photography .ns-masonry{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.industry-photography .ns-masonry .ns-sample-card{min-width:0}
+.industry-photography .ns-masonry .ns-sample-image{height:220px}
+.industry-electronics .ns-sample-card{border:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%);padding:8px}
+.industry-furniture .ns-industry-feature{background:var(--ns-soft)}
+.industry-hospitality .ns-industry-feature{background:var(--ns-soft)}
+@media(max-width:680px){
+ .ns-industry-experience{padding:32px 5%}
+ .ns-industry-category-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .ns-industry-category{min-height:56px;padding:9px}
+ .ns-industry-feature{grid-template-columns:1fr;min-height:0}
+ .ns-industry-feature-art{min-height:150px}
+ .ns-industry-info-strip{grid-template-columns:1fr}
+ .ns-industry-info-strip>div{padding:12px 4px;border-right:0;border-bottom:1px solid color-mix(in srgb,var(--ns-ink),transparent 88%)}
+ .ns-menu-board article{grid-template-columns:64px 1fr auto;gap:9px}
+ .ns-menu-item-art{width:64px;height:64px}
+ .ns-menu-board p{display:none}
+ .ns-menu-board strong{font-size:13px}
+ .ns-menu-board article>button{padding:8px;font-size:0}
+ .ns-menu-board article>button svg{width:15px;height:15px}
+ .ns-property-search,.ns-tracking-card,.ns-tracking-card form{display:flex;flex-direction:column}
+ .ns-property-search button,.ns-tracking-card button{min-height:40px;justify-content:center}
+ .ns-tracking-card{padding:16px}
+ .industry-education .ns-course-grid{grid-template-columns:1fr}
+ .industry-photography .ns-masonry{grid-template-columns:1fr 1fr}
+ .industry-photography .ns-masonry .ns-sample-image{height:130px}
+}
