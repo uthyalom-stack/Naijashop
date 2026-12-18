@@ -104,6 +104,14 @@ describe("Phase 2 template seed", () => {
     expect(expandedLibrary).toContain('ON CONFLICT ("templateId","version") DO NOTHING');
   });
 
+  it("keeps the admin design selector aligned with all twenty library directions", () => {
+    const directionKeys = [...storefrontRenderer.matchAll(/\{key:"([^"]+)",label:/g)].map(match=>match[1]);
+    expect(directionKeys.filter(key=>key!=="custom-concept")).toHaveLength(20);
+    expect(new Set(directionKeys).size).toBe(21);
+    const caseKeys = [...storefrontRenderer.matchAll(/case "([^"]+)"/g)].map(match=>match[1]);
+    expect(new Set(caseKeys).size).toBe(caseKeys.length);
+  });
+
   it("renders a dedicated section architecture for each additional template direction", () => {
     const additional = templatePresets.filter(preset=>preset.key.startsWith("alt-"));
     expect(additional).toHaveLength(10);
