@@ -258,7 +258,7 @@ export function TemplateAdmin() {
   const [page,setPage]=useState(0);
   const listQuery=trpc.templates.adminList.useQuery({query:query||undefined,status,limit:48,offset:page*48});
   const [selectedId,setSelectedId]=useState("");
-  const selected=(listQuery.data?.items||[]).find(item=>item.id===selectedId)||listQuery.data?.items?.[0];
+  const selected=(listQuery.data?.items||[]).find(item=>item.id===selectedId)||(!selectedId?listQuery.data?.items?.[0]:undefined);
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
   const [industrySlug,setIndustrySlug]=useState("");
