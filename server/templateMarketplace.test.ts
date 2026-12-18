@@ -65,20 +65,22 @@ describe("template marketplace access rules", () => {
 });
 
 describe("Phase 2 template seed", () => {
-  it("has ten unique visual compositions ready for new industries", () => {
-    expect(templatePresets).toHaveLength(10);
+  it("has twenty storefront directions with ten core compositions and ten additional structures", () => {
+    expect(templatePresets).toHaveLength(20);
     expect(new Set(templatePresets.map(preset=>preset.composition)).size).toBe(10);
-    expect(new Set(templatePresets.map(preset=>preset.key)).size).toBe(10);
+    expect(new Set(templatePresets.map(preset=>preset.key)).size).toBe(20);
   });
 
   const base = readFileSync(new URL("../drizzle/0028_industry_directory.sql", import.meta.url), "utf8");
   const phase2 = readFileSync(new URL("../drizzle/0029_phase2_template_marketplace.sql", import.meta.url), "utf8");
   const industryHistory = readFileSync(new URL("../drizzle/0031_template_version_industry_history.sql", import.meta.url), "utf8");
+  const expandedLibrary = readFileSync(new URL("../drizzle/0032_expanded_template_library.sql", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
   const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
   const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
   const designSection = phase2.split("WITH design_catalog")[1]?.split(")\nINSERT INTO")[0] || "";
   const designRows = [...designSection.matchAll(/^\('([^']+)','/gm)].length;
+  const expandedRows = [...expandedLibrary.matchAll(/^\(\d+,'alt-/gm)].length;
 
   it("seeds more than one hundred browsable industries", () => {
     expect(baseIndustryRows + addedIndustryRows).toBeGreaterThanOrEqual(100);
@@ -93,13 +95,15 @@ describe("Phase 2 template seed", () => {
     expect(industryHistory).toContain("jsonb_set");
   });
 
-  it("defines ten independent design compositions per industry", () => {
+  it("defines twenty independently selectable template directions per industry", () => {
     expect(designRows).toBe(10);
+    expect(expandedRows).toBe(10);
     expect(phase2).toContain('CROSS JOIN design_catalog');
-    expect(phase2).toContain('ON CONFLICT ("id") DO NOTHING');
+    expect(expandedLibrary).toContain('CROSS JOIN presets');
+    expect(expandedLibrary).toContain('ON CONFLICT ("templateId","version") DO NOTHING');
   });
 
-  it("creates a 1,000-plus industry-specific template catalogue", () => {
-    expect((baseIndustryRows + addedIndustryRows) * designRows).toBeGreaterThanOrEqual(1000);
+  it("creates a 2,000-plus industry-specific template catalogue", () => {
+    expect((baseIndustryRows + addedIndustryRows) * (designRows + expandedRows)).toBeGreaterThanOrEqual(2000);
   });
 });
