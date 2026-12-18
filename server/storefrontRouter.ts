@@ -176,6 +176,8 @@ export const storefrontRouter = router({
     const [business] = await db.select({
       id: businesses.id, name: businesses.name, slug: businesses.slug,
       industryId: businesses.industryId, businessType: businesses.businessType,
+      description: businesses.description, phone: businesses.phone, contactEmail: businesses.contactEmail,
+      address: businesses.address, city: businesses.city, state: businesses.state,
       currency: businesses.currency,
     }).from(businesses).where(and(eq(businesses.slug, input.slug), eq(businesses.status, "active"))).limit(1);
     if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "This storefront could not be found." });

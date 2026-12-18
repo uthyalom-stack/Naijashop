@@ -29,6 +29,7 @@ const app = spawn(process.execPath, ["dist/index.js"], {
     RESEND_API_KEY: "e2e-resend-key",
     RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
     RESEND_API_URL: "http://127.0.0.1:4010/emails",
+    SUPER_ADMIN_EMAIL: "admin@test.invalid",
   },
   stdio: "inherit",
 });
@@ -91,6 +92,7 @@ try {
 
   await page.goto("http://127.0.0.1:3000/onboarding");
   await page.getByLabel("What should we call your business?").fill("Second Workspace");
+  await page.getByLabel("Your business email address").fill("second-workspace@example.test");
   await page.getByRole("button", { name: /Create my workspace/ }).click();
   await page.getByText(/business profile has been saved/i).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: /Open my workspace/ }).click();
@@ -197,7 +199,175 @@ try {
   await page.getByRole("button", { name: /Verify and log in/ }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
 
-  console.log("Phase 1 browser E2E passed: registration, email verification, login, cross-refresh onboarding draft, workspace creation, TOTP MFA, email change, password reset and MFA login.");
+  await page.goto("http://127.0.0.1:3000/templates");
+  await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
+  await page.getByText(/Browse 2,120 published designs across 106 business industries/).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /Preview design/ }).first().click();
+  await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
+  await page.getByText("390 × 844").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Close preview" }).click();
+  await page.locator(".ns-market-controls select").first().selectOption("fashion");
+  await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+
+  // Exercise all ten actual template compositions at the required device sizes.
+  const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
+  const expectedContentClasses = ["ns-editorial", "ns-catalogue", "ns-bento", "ns-minimal", "ns-lookbook", "ns-booking", "ns-portfolio", "ns-local", "ns-trade", "ns-listing"];
+  for (let index = 0; index < expectedCompositions.length; index++) {
+    await page.locator(".ns-template-card").nth(index).getByRole("button", { name: /Preview design/ }).click();
+    const renderedSite = page.locator(".ns-preview-site");
+    await renderedSite.waitFor({ timeout: 10000 });
+    const compositionClass = await renderedSite.getAttribute("class");
+    const templateCardName = (await page.locator(".ns-template-card").nth(index).locator("h3").textContent())?.trim();
+    assert.ok(compositionClass?.split(/\s+/).includes(`composition-${expectedCompositions[index]}`), `Template ${index + 1} (${templateCardName || "unknown"}) did not render ${expectedCompositions[index]}; rendered classes: ${compositionClass || "none"}`);
+    await renderedSite.locator(`.${expectedContentClasses[index]}`).waitFor({ timeout: 5000 });
+
+    await page.getByRole("button", { name: "Desktop preview" }).click();
+    assert.ok(await renderedSite.boundingBox(), "Desktop preview did not render");
+    await page.getByRole("button", { name: "Tablet preview" }).click();
+    const tabletBox = await renderedSite.boundingBox();
+    assert.ok(tabletBox && Math.abs(tabletBox.width - 768) <= 1, "Tablet preview is not 768px wide");
+    await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
+    const mobileBox = await renderedSite.boundingBox();
+    assert.ok(mobileBox && Math.abs(mobileBox.width - 390) <= 1, "Mobile preview is not exactly 390px wide");
+    assert.ok(mobileBox && Math.abs(mobileBox.height - 844) <= 1, "Mobile preview is not exactly 844px high");
+    const mobileMenuDisplay = await page.locator(".ns-menu-toggle").evaluate(element => getComputedStyle(element).display);
+    assert.notEqual(mobileMenuDisplay, "none", "Mobile device preview retained desktop navigation styling");
+    const mobileHeroColumns = await page.locator(".ns-site-hero").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+    assert.equal(mobileHeroColumns, 1, "Mobile device preview did not switch the hero to a single-column layout");
+
+    await page.locator(".ns-site-hero-copy .ns-preview-action").click();
+    await page.getByText("PREVIEW INTERACTION").waitFor({ timeout: 5000 });
+    if (expectedCompositions[index] === "catalogue") {
+      await page.locator(".ns-panel-close").click();
+      await page.locator(".ns-sample-card .ns-preview-action").first().click();
+      await page.getByText(/Your bag/).waitFor({ timeout: 5000 });
+      await page.getByRole("button", { name: /Continue to sample checkout/ }).click();
+      await page.getByText("Request received").waitFor({ timeout: 5000 });
+    } else if (["booking", "local", "trade", "listing"].includes(expectedCompositions[index])) {
+      await page.locator(".ns-preview-panel input[placeholder='Your name']").fill("Phase Two Booking Tester");
+      await page.locator(".ns-preview-panel input[placeholder='Email address']").fill("booking-preview@example.test");
+      await page.getByRole("button", { name: /Send sample request/ }).click();
+      await page.getByText("Request received").waitFor({ timeout: 5000 });
+    }
+    await page.locator(".ns-panel-close").click();
+    await page.getByRole("button", { name: "Toggle website navigation" }).click();
+    await page.locator(".ns-site-nav nav.nav-open").waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: "Close preview" }).click();
+  }
+
+  for (const industryId of ["restaurant", "beauty", "real-estate", "footwear"]) {
+    await page.locator(".ns-market-controls select").first().selectOption(industryId);
+    await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+    assert.equal(await page.locator(".ns-template-card").count(), 20, `Industry ${industryId} does not expose twenty templates`);
+  }
+
+  // Favourites must work across industries, not just the currently loaded page.
+  await page.locator(".ns-market-controls select").first().selectOption("fashion");
+  await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Add favourite"]').click();
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
+  await page.locator(".ns-market-controls select").first().selectOption("restaurant");
+  await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Add favourite"]').click();
+  await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
+  await page.locator(".ns-market-controls select").first().selectOption("all");
+  await page.getByRole("button", { name: /Favourites/ }).click();
+  await page.locator(".ns-template-card").nth(1).waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".ns-template-card").count(), 2, "Favourites did not return saved templates from multiple industries");
+
+  await page.goto("http://127.0.0.1:3000/register");
+  await page.getByLabel("Your name").fill("Phase Two Platform Admin");
+  await page.getByLabel("Email address").fill("admin@test.invalid");
+  await page.getByLabel("Password").fill("NaijaShop-Admin-Strong-Password-2026");
+  await page.getByRole("button", { name: /Create account/ }).click();
+  await page.getByText(/account has been created/i).waitFor({ timeout: 15000 });
+  email = messages.at(-1)?.text ?? "";
+  const adminVerifyUrl = email.match(/http:\/\/127\.0\.0\.1:3000\/api\/auth\/verify-email\?token=[a-f0-9]{64}/)?.[0];
+  assert.ok(adminVerifyUrl, "Platform admin verification email was not captured");
+  await page.goto(adminVerifyUrl);
+  await page.goto("http://127.0.0.1:3000/login");
+  await page.getByLabel("Email address").fill("admin@test.invalid");
+  await page.getByLabel("Password").fill("NaijaShop-Admin-Strong-Password-2026");
+  await page.getByRole("button", { name: /Log in/ }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.goto("http://127.0.0.1:3000/admin");
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
+  await page.getByText("Manage the design library.").waitFor({ timeout: 15000 });
+  const createTemplateButton = page.getByRole("button", { name: /Create template/ });
+  await page.waitForFunction(() => { const button = [...document.querySelectorAll("button")].find(item => item.textContent?.includes("Create template")); return !!button && !button.disabled; }, null, { timeout: 15000 });
+  await createTemplateButton.click();
+  await page.getByText("New draft created.").waitFor({ timeout: 15000 });
+  await page.getByLabel("Template name").fill("Phase Two Admin QA Template");
+  await page.getByRole("button", { name: /Save new version/ }).click();
+  await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
+  const originalIndustry = await page.getByLabel("Industry").inputValue();
+  await page.getByLabel("Industry").selectOption(originalIndustry === "footwear" ? "fashion" : "footwear");
+  await page.getByRole("button", { name: /Save new version/ }).click();
+  await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
+  await page.getByText(/Version 3 ·/).waitFor({ timeout: 10000 });
+  const editedVersionRow = page.locator(".ns-admin-version-history > div").filter({ hasText: /Version 2 ·/ });
+  await editedVersionRow.getByRole("button", { name: "Restore" }).click();
+  await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
+  await page.getByText(/Version 4 ·/).waitFor({ timeout: 10000 });
+  assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Preview changes/ }).click();
+  await page.locator(".ns-preview-site").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Close preview" }).click();
+  await page.getByRole("button", { name: "Duplicate", exact: true }).click();
+  await page.getByText("Duplicate created as a draft.").waitFor({ timeout: 10000 });
+  const copyRow = page.locator(".ns-admin-template-list").getByText("Phase Two Admin QA Template Copy", { exact: true });
+  await copyRow.waitFor({ timeout: 10000 });
+  await copyRow.click();
+  await page.getByRole("heading", { name: "Phase Two Admin QA Template Copy" }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByText("Template archived.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-archived").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Restore", exact: true }).first().click();
+  await page.getByText("Template draft.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-draft").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByText("Template published.").waitFor({ timeout: 10000 });
+  await page.locator(".ns-template-status.status-published").waitFor({ timeout: 10000 });
+
+  // Verify a real merchant can apply an industry-matched template to their workspace.
+  // Use the already-authenticated super-admin to exercise a brand-new merchant onboarding journey.
+  await page.goto("http://127.0.0.1:3000/templates");
+  await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
+  await page.locator(".ns-market-controls select").first().selectOption("footwear");
+  await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  const chosenTemplateName = (await page.locator(".ns-template-card h3").first().textContent())?.trim();
+  await page.locator(".ns-template-card").first().getByRole("button", { name: /Use template/ }).click();
+  await page.waitForURL("**/onboarding", { timeout: 15000 });
+  await page.getByPlaceholder("e.g. SoleMate").fill("SoleMate Phase Two Test");
+  await page.getByPlaceholder("you@yourbusiness.ng").fill("owner@solemate.ng");
+  await page.getByPlaceholder("+234...").fill("+2348012345678");
+  await page.getByPlaceholder("Street address").fill("12 Test Street");
+  await page.getByPlaceholder("e.g. Ikeja").fill("Ikeja");
+  await page.getByPlaceholder("e.g. Lagos").fill("Lagos");
+  await page.getByPlaceholder("What do you sell or provide?").fill("Handcrafted footwear for everyday use.");
+  await page.getByRole("button", { name: "Create my workspace" }).click();
+  await page.getByText("Your workspace", { exact: false }).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Open my workspace" }).click();
+  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.getByRole("button", { name: "Storefront", exact: true }).click();
+  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  await page.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
+  assert.ok(await page.locator(".ns-preview-site").count(), "Selected template was not applied during merchant onboarding");
+  const selectedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
+  await page.getByRole("button", { name: /^Publish$/ }).click();
+  await page.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
+  const storefrontPath = await page.locator(".preview-open").getAttribute("href");
+  assert.ok(storefrontPath, "Published storefront did not provide a public path");
+  await page.goto(`http://127.0.0.1:3000${storefrontPath}`);
+  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
+  const publishedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
+  assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
+  await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
+
+  console.log("Browser E2E passed: Phase 1 account/workspace flows, all ten template compositions at desktop/tablet/390px mobile, interactive previews, four industry libraries, template version/industry restoration, admin lifecycle and merchant template selection.");
+
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");

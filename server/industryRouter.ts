@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { industryDirectory } from "../drizzle/schema";
+import { refreshTemplatesForIndustry, seedTemplatesForIndustry } from "./templateSeeds";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 
@@ -49,6 +50,12 @@ export const industryDirectoryRouter = router({
       slug, name: input.name, groupName: input.group, subcategories: [...new Set(input.subcategories)],
       modules: [...new Set(input.modules)], sortOrder: 1000, isSystem: false,
     }).returning();
+    try {
+      await seedTemplatesForIndustry(db, created);
+    } catch (error) {
+      await db.delete(industryDirectory).where(eq(industryDirectory.slug, created.slug));
+      throw error;
+    }
     return toIndustry(created);
   }),
   update: adminProcedure.input(z.object({
@@ -63,10 +70,13 @@ export const industryDirectoryRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Industry directory is temporarily unavailable." });
     const { slug, group, ...rest } = input;
+    const [previous] = await db.select().from(industryDirectory).where(eq(industryDirectory.slug, slug)).limit(1);
+    if (!previous) throw new TRPCError({ code: "NOT_FOUND", message: "Industry category not found." });
     const [updated] = await db.update(industryDirectory).set({
       ...rest, ...(group ? { groupName: group } : {}), updatedAt: new Date(),
     }).where(eq(industryDirectory.slug, slug)).returning();
     if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Industry category not found." });
+    if (input.name || input.group || input.modules) await refreshTemplatesForIndustry(db, previous, updated);
     return toIndustry(updated);
   }),
 });

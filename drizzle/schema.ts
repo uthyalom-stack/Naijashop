@@ -39,6 +39,65 @@ export const industryDirectory = pgTable("industryDirectory", {
   activeSortIdx: index("industry_directory_active_sort_idx").on(t.active, t.sortOrder, t.name),
 }));
 
+export type SiteTemplateDesignConfig = {
+  composition: "editorial" | "catalogue" | "bento" | "minimal" | "lookbook" | "booking" | "portfolio" | "local" | "trade" | "listing";
+  hero: "image" | "split" | "banner" | "center" | "editorial";
+  font: "serif" | "sans" | "display";
+  density: "airy" | "balanced" | "dense";
+  palette: string[];
+  sections: string[];
+  navigation: string;
+  cardStyle: string;
+  industryName: string;
+  industryGroup: string;
+  modules: string[];
+};
+
+export const siteTemplates = pgTable("siteTemplates", {
+  id: varchar("id", { length: 160 }).primaryKey(),
+  industrySlug: varchar("industrySlug", { length: 80 }).notNull().references(() => industryDirectory.slug, { onDelete: "cascade" }),
+  name: varchar("name", { length: 180 }).notNull(),
+  description: text("description").notNull(),
+  style: varchar("style", { length: 80 }).notNull(),
+  layout: varchar("layout", { length: 120 }).notNull(),
+  designKey: varchar("designKey", { length: 80 }).notNull(),
+  designConfig: jsonb("designConfig").$type<SiteTemplateDesignConfig>().default({ composition: "editorial", hero: "image", font: "serif", density: "airy", palette: [], sections: [], navigation: "minimal", cardStyle: "editorial", industryName: "", industryGroup: "", modules: [] }).notNull(),
+  supportedFeatures: jsonb("supportedFeatures").$type<string[]>().default([]).notNull(),
+  access: varchar("access", { length: 16 }).default("Free").notNull(),
+  minPlan: varchar("minPlan", { length: 16 }).default("FREE").notNull(),
+  featured: boolean("featured").default(false).notNull(),
+  status: varchar("status", { length: 16 }).default("draft").notNull(),
+  version: integer("version").default(1).notNull(),
+  publishedVersion: integer("publishedVersion"),
+  previewImage: varchar("previewImage", { length: 2048 }),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  publishedAt: timestamp("publishedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  industryStatusIdx: index("site_templates_industry_status_idx").on(t.industrySlug, t.status, t.sortOrder),
+  featuredIdx: index("site_templates_featured_idx").on(t.status, t.featured, t.sortOrder),
+}));
+
+export const siteTemplateVersions = pgTable("siteTemplateVersions", {
+  id: serial("id").primaryKey(),
+  templateId: varchar("templateId", { length: 160 }).notNull().references(() => siteTemplates.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  createdByUserId: integer("createdByUserId").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({ versionUnique: uniqueIndex("site_template_versions_unique").on(t.templateId, t.version) }));
+
+export const siteTemplateFavorites = pgTable("siteTemplateFavorites", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  templateId: varchar("templateId", { length: 160 }).notNull().references(() => siteTemplates.id, { onDelete: "cascade" }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  favoriteUnique: uniqueIndex("site_template_favorites_unique").on(t.userId, t.templateId),
+  userIdx: index("site_template_favorites_user_idx").on(t.userId),
+}));
+
 export const businesses = pgTable("businesses", {
   id: serial("id").primaryKey(),
   ownerUserId: integer("ownerUserId").notNull().references(() => users.id, { onDelete: "restrict" }),

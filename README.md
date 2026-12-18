@@ -6,7 +6,7 @@ NaijaShop is a multi-industry SaaS for Nigerian merchants and service businesses
 
 The GitHub repository is the source of truth for the application. The older Manus preview is a design/prototype reference only; its demo credentials, localStorage state and integration labels must not be treated as production application behavior.
 
-The template catalog is maintained in `client/src/lib/templateCatalog.ts`. It contains industry categories and reusable design directions; the number of catalog entries should not be described as the same number of individually hand-authored, unique templates.
+The template marketplace is database-backed. Its current seed covers 106 business industries with 10 industry-specific template records each (1,060 records total), built from 10 distinct responsive design compositions. Each record carries its own industry assignment, modules, supported features, access tier, sections and preview configuration. These are configurable industry-specific storefront templates, not 1,060 separately hand-coded renderer implementations. PostgreSQL `industryDirectory` and `siteTemplates` are the source of truth; `server/templateSeeds.ts` defines the reusable design compositions.
 
 ## Core experiences
 
