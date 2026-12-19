@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useLocation } from "wouter";
+import { getIndustryAccent } from "../../../shared/templateArtDirection";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Heart, LayoutGrid, Monitor, Package, Phone, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tablet, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { formatNaira, readFavourites, saveFavourites, saveIndustry } from "@/lib/demoData";
@@ -59,7 +60,7 @@ function PreviewAction({ children, onClick, kind = "dark" }: { children: ReactNo
 
 export function TemplateSiteRenderer({ template, subcategories = [], device, business, products, live = false }: { template: MarketplaceTemplate; subcategories?: string[]; device: "desktop" | "tablet" | "mobile"; business?: { name: string; slug?: string; description?: string | null; phone?: string | null; contactEmail?: string | null }; products?: Array<{ id: number; name: string; category: string | null; price: string | number; images: string[]; description?: string | null }>; live?: boolean }) {
   const config = template.designConfig || defaultDesign;
-  const palette = config.palette?.length === 4 ? config.palette : defaultDesign.palette;
+  const palette = config.palette?.length === 4 ? [config.palette[0],config.palette[1],getIndustryAccent(template.industrySlug,config.industryGroup,config.palette[2]),config.palette[3]] : defaultDesign.palette;
   const industryName = business?.name || template.industryName || config.industryName || "Your business";
   const categories = subcategories.length ? subcategories : (config.modules?.length ? config.modules : ["Featured","New arrivals","Popular"]);
   const [menuOpen,setMenuOpen] = useState(false);
