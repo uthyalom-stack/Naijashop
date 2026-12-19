@@ -149,8 +149,10 @@ export async function refreshTemplatesForIndustry(db: Database, previous: Indust
       ...template,
       name:`${updated.name}${suffix}`,
       description:template.description.replace(previous.name,updated.name),
+      description:`${template.description.replace(previous.name,updated.name).split(" Designed for ")[0]} Designed for ${updated.name.toLowerCase()} businesses, with ${industryContext(updated)}.`,
       designConfig:{
-        ...template.designConfig,industryName:updated.name,industryGroup:updated.groupName,modules:updated.modules,
+        ...template.designConfig,industryName:updated.name,industryGroup:updated.groupName,
+        modules:updated.modules,palette:paletteForIndustry(updated,template.designConfig.palette),
       },
       supportedFeatures:featuresFor(updated),
       previewImage:previewFor(updated),
