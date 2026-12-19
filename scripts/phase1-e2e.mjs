@@ -217,7 +217,7 @@ try {
   await page.getByText("1 templates found").waitFor({ timeout: 10000 });
   await marketSelects.nth(3).selectOption("all");
   await marketSelects.nth(4).selectOption("Booking-focused");
-  await page.getByText(/templates found/).waitFor({ timeout: 10000 });
+  await page.getByText("2 templates found").waitFor({ timeout: 10000 });
   await marketSelects.nth(4).selectOption("all");
   await marketSelects.nth(7).selectOption("popular");
   assert.equal(await marketSelects.nth(7).inputValue(), "popular", "Popularity sorting option did not apply");
