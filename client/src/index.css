@@ -1179,4 +1179,4 @@ img { display: block; max-width: 100%; }
 
 
 /* Every art direction must respect the fixed phone viewport's one-column hero. */
-.ns-preview-site.device-mobile .ns-site-hero{grid-template-columns:minmax(0,1fr)!important}
+.ns-preview-site.device-mobile .ns-site-hero{grid-template-columns:1fr!important}
