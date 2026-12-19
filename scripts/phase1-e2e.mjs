@@ -212,6 +212,18 @@ try {
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  const marketSelects = page.locator(".ns-market-controls select");
+  await marketSelects.nth(3).selectOption("Luxury");
+  await page.getByText("1 templates found").waitFor({ timeout: 10000 });
+  await marketSelects.nth(3).selectOption("all");
+  await marketSelects.nth(4).selectOption("Booking-focused");
+  await page.getByText("2 templates found").waitFor({ timeout: 10000 });
+  await marketSelects.nth(4).selectOption("all");
+  await marketSelects.nth(7).selectOption("popular");
+  assert.equal(await marketSelects.nth(7).inputValue(), "popular", "Popularity sorting option did not apply");
+  await marketSelects.nth(7).selectOption("relevance");
+  assert.equal(await marketSelects.nth(7).inputValue(), "relevance", "Relevance sorting option did not apply");
+  await marketSelects.nth(7).selectOption("featured");
 
   // Exercise all ten actual template compositions at the required device sizes.
   const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
@@ -292,6 +304,7 @@ try {
       const names = new Set();
       const designKeys = new Set();
       const results = [];
+      const visualSignatures = new Set();
 
       for (let index = 0; index < cards.length; index++) {
         const card = document.querySelectorAll(".ns-template-card")[index];
@@ -319,6 +332,20 @@ try {
         if (!classes.split(/\s+/).includes(`composition-${composition}`)) {
           throw new Error(`Template ${name} rendered the wrong composition: ${classes}`);
         }
+        if (!classes.split(/\s+/).includes(`design-${designKey}`)) {
+          throw new Error(`Template ${name} is missing its dedicated design identity class: ${designKey}`);
+        }
+        const navStyle = getComputedStyle(site.querySelector(".ns-site-nav"));
+        const heroStyle = getComputedStyle(site.querySelector(".ns-site-hero"));
+        const headingStyle = getComputedStyle(site.querySelector(".ns-site-hero-copy h2"));
+        const mediaElement = site.querySelector(".ns-site-hero-media");
+        const mediaStyle = mediaElement ? getComputedStyle(mediaElement) : null;
+        visualSignatures.add([
+          navStyle.paddingTop, navStyle.paddingBottom, navStyle.borderBottomWidth,
+          navStyle.backgroundColor, heroStyle.minHeight, heroStyle.display,
+          heroStyle.gridTemplateColumns, headingStyle.fontFamily,
+          headingStyle.fontSize, mediaStyle?.height || "none"
+        ].join("|"));
         if (site.getAttribute("data-industry-slug") !== expectedIndustry
           || site.getAttribute("data-design-key") !== designKey) {
           throw new Error(`Template ${name} preview identity/configuration does not match its card`);
@@ -361,6 +388,7 @@ try {
       }
       if (names.size !== 20) throw new Error(`Industry ${expectedIndustry} has duplicate template names`);
       if (designKeys.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${designKeys.size} distinct design keys; expected 20`);
+      if (visualSignatures.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${visualSignatures.size}/20 visually distinct rendered art directions`);
       return results;
     }, industryId);
 
