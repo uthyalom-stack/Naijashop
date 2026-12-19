@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -127,7 +127,7 @@ export const templateRouter = createRouter({
     search: z.string().trim().max(160).optional(),
     featuredOnly: z.boolean().default(false),
     templateIds: z.array(z.string().trim().min(2).max(160)).max(1500).optional(),
-    sort: z.enum(["featured","newest","name"]).default("featured"),
+    sort: z.enum(["featured","newest","name","popular","relevance"]).default("featured"),
     limit: z.number().int().min(1).max(1500).default(48),
     offset: z.number().int().min(0).max(10000).default(0),
   }).default({ featuredOnly: false, sort: "featured", limit: 48, offset: 0 })).query(async ({ input }) => {
@@ -157,6 +157,26 @@ export const templateRouter = createRouter({
     });
     if (input.sort === "newest") filtered.sort((a,b) => b.template.updatedAt.getTime() - a.template.updatedAt.getTime());
     if (input.sort === "name") filtered.sort((a,b) => a.template.name.localeCompare(b.template.name));
+    if (input.sort === "popular") {
+      const counts = await db.select({ templateId: siteTemplateFavorites.templateId, total: count() })
+        .from(siteTemplateFavorites).groupBy(siteTemplateFavorites.templateId);
+      const popularity = new Map(counts.map(row => [row.templateId, Number(row.total)]));
+      filtered.sort((a,b) => (popularity.get(b.template.id) || 0) - (popularity.get(a.template.id) || 0)
+        || Number(b.template.featured) - Number(a.template.featured)
+        || a.template.sortOrder - b.template.sortOrder);
+    }
+    if (input.sort === "relevance") {
+      filtered.sort((a,b) => {
+        const score = (name:string, description:string) => !term ? 0
+          : name.toLowerCase() === term ? 4
+          : name.toLowerCase().startsWith(term) ? 3
+          : name.toLowerCase().includes(term) ? 2
+          : description.toLowerCase().includes(term) ? 1 : 0;
+        return score(b.template.name,b.template.description) - score(a.template.name,a.template.description)
+          || Number(b.template.featured) - Number(a.template.featured)
+          || a.template.sortOrder - b.template.sortOrder;
+      });
+    }
     return {
       items: filtered.slice(input.offset, input.offset + input.limit).map(row => ({
         ...row.template, industryName: row.industryName, industryGroup: row.industryGroup,
