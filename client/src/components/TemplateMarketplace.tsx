@@ -282,7 +282,7 @@ export function TemplateAdmin() {
   const industriesQuery=trpc.industryDirectory.adminList.useQuery();
   const [industryEditorSlug,setIndustryEditorSlug]=useState("");
   const [industryName,setIndustryName]=useState("");
-  const [industryGroup,setIndustryGroup]=useState<"Commerce"|"Food & hospitality"|"Services"|"Property & mobility"|"Creative & professional">("Commerce");
+  const [industryGroup,setIndustryGroup]=useState<string>("Commerce");
   const [industrySubcategories,setIndustrySubcategories]=useState("");
   const [industryModules,setIndustryModules]=useState("");
   const [industryActive,setIndustryActive]=useState(true);
@@ -292,7 +292,7 @@ export function TemplateAdmin() {
   useEffect(()=>{if(!selectedIndustry)return;setIndustryName(selectedIndustry.name);setIndustryGroup(selectedIndustry.group);setIndustrySubcategories(selectedIndustry.subcategories.join("\n"));setIndustryModules(selectedIndustry.modules.join(", "));setIndustryActive(selectedIndustry.active);},[industryEditorSlug,selectedIndustry?.name]);
   const createIndustry=trpc.industryDirectory.create.useMutation({onSuccess:async item=>{setIndustryEditorSlug(item.id);setIndustryNotice("Industry created and its starter templates generated.");await utils.industryDirectory.adminList.invalidate();await utils.industryDirectory.list.invalidate();}});
   const updateIndustry=trpc.industryDirectory.update.useMutation({onSuccess:async()=>{setIndustryNotice("Industry settings saved.");await utils.industryDirectory.adminList.invalidate();await utils.industryDirectory.list.invalidate();}});
-  const saveIndustry=()=>{const subcategories=industrySubcategories.split(/[\n,]/).map(value=>value.trim()).filter(Boolean);const modules=industryModules.split(",").map(value=>value.trim()).filter(Boolean);if(!industryName.trim()||subcategories.length===0){setIndustryNotice("Enter an industry name and at least one business type.");return;}if(industryEditorSlug){updateIndustry.mutate({slug:industryEditorSlug,name:industryName,group:industryGroup,subcategories,modules,active:industryActive});}else{createIndustry.mutate({name:industryName,group:industryGroup,subcategories,modules});}};
+  const saveIndustry=()=>{const subcategories=industrySubcategories.split(/[\n,]/).map(value=>value.trim()).filter(Boolean);const modules=industryModules.split(",").map(value=>value.trim()).filter(Boolean);if(!industryName.trim()||subcategories.length===0){setIndustryNotice("Enter an industry name and at least one business type.");return;}if(industryEditorSlug){updateIndustry.mutate({slug:industryEditorSlug,name:industryName,group:industryGroup as typeof industryGroups[number],subcategories,modules,active:industryActive});}else{createIndustry.mutate({name:industryName,group:industryGroup as typeof industryGroups[number],subcategories,modules});}};
   const [query,setQuery]=useState("");
   const [status,setStatus]=useState<"all"|"draft"|"published"|"archived">("all");
   const [page,setPage]=useState(0);
