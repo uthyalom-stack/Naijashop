@@ -338,12 +338,13 @@ try {
         const navStyle = getComputedStyle(site.querySelector(".ns-site-nav"));
         const heroStyle = getComputedStyle(site.querySelector(".ns-site-hero"));
         const headingStyle = getComputedStyle(site.querySelector(".ns-site-hero-copy h2"));
-        const mediaStyle = getComputedStyle(site.querySelector(".ns-site-hero-media"));
+        const mediaElement = site.querySelector(".ns-site-hero-media");
+        const mediaStyle = mediaElement ? getComputedStyle(mediaElement) : null;
         visualSignatures.add([
           navStyle.paddingTop, navStyle.paddingBottom, navStyle.borderBottomWidth,
           navStyle.backgroundColor, heroStyle.minHeight, heroStyle.display,
           heroStyle.gridTemplateColumns, headingStyle.fontFamily,
-          headingStyle.fontSize, mediaStyle.height
+          headingStyle.fontSize, mediaStyle?.height || "none"
         ].join("|"));
         if (site.getAttribute("data-industry-slug") !== expectedIndustry
           || site.getAttribute("data-design-key") !== designKey) {
