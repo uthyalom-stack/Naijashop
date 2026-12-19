@@ -18,31 +18,31 @@ export type MarketplaceTemplate = {
   version: number; previewImage: string | null; sortOrder: number;
 };
 
-const designStyles = ["Editorial luxury","Search-led commerce","Bold contemporary","Minimal boutique","Image-led lookbook","Booking-first service","Creative portfolio","Community-first local","B2B wholesale","Listings and discovery"];
-const designLayouts = ["Full-bleed editorial story","Search and category storefront","Asymmetric campaign grid","Whitespace-led collection grid","Horizontal editorial rail","Service menu and booking funnel","Masonry project gallery","Trust-led local landing page","Bulk catalogue and quote workspace","Filterable listing cards"];
+const designStyles = ["Minimalist","Luxury","Editorial","Modern","Corporate","Creative","Bold","Colourful","Dark","Clean","Traditional","African-inspired","Professional","Playful"];
+const designLayouts = ["Catalogue-first","Image-led","Editorial","Grid-based","Single-page","Multi-page","Booking-focused","Service-focused","Product-focused","Content-focused"];
 const groups = ["Commerce","Food & hospitality","Services","Property & mobility","Creative & professional"];
 const designDirectionOptions: Array<{key:string;label:string;composition:DesignConfig["composition"];style:string;layout:string}> = [
   {key:"custom-concept",label:"Custom concept",composition:"editorial",style:"Custom design",layout:"Custom composition"},
-  {key:"editorial-luxe",label:"Editorial Luxe",composition:"editorial",style:"Editorial luxury",layout:"Full-bleed editorial story"},
-  {key:"catalogue-first",label:"Catalogue First",composition:"catalogue",style:"Search-led commerce",layout:"Search and category storefront"},
-  {key:"street-culture",label:"Street Culture / Bento",composition:"bento",style:"Bold contemporary",layout:"Asymmetric campaign grid"},
-  {key:"minimal-boutique",label:"Minimal Boutique",composition:"minimal",style:"Minimal boutique",layout:"Whitespace-led collection grid"},
-  {key:"lookbook",label:"Visual Lookbook",composition:"lookbook",style:"Image-led lookbook",layout:"Horizontal editorial rail"},
-  {key:"booking-studio",label:"Booking Studio",composition:"booking",style:"Booking-first service",layout:"Service menu and booking funnel"},
-  {key:"portfolio-masonry",label:"Portfolio Masonry",composition:"portfolio",style:"Creative portfolio",layout:"Masonry project gallery"},
-  {key:"local-trust",label:"Neighbourhood",composition:"local",style:"Community-first local",layout:"Trust-led local landing page"},
-  {key:"b2b-trade",label:"Trade Desk",composition:"trade",style:"B2B wholesale",layout:"Bulk catalogue and quote workspace"},
-  {key:"structured-listings",label:"Structured Listings",composition:"listing",style:"Listings and discovery",layout:"Filterable listing cards"},
-  {key:"alt-category-index",label:"Category Index",composition:"catalogue",style:"Navigation-led commerce",layout:"Split category index and product shelf"},
-  {key:"alt-drop-campaign",label:"Drop Campaign",composition:"bento",style:"Campaign-led retail",layout:"Full-width launch campaign and product rail"},
-  {key:"alt-quick-order",label:"Quick Order Desk",composition:"trade",style:"Fast reorder commerce",layout:"Compact order list with quantity controls"},
-  {key:"alt-service-menu",label:"Service Menu",composition:"booking",style:"Service menu editorial",layout:"Priced service menu and appointment path"},
-  {key:"alt-team-practice",label:"Team & Practice",composition:"portfolio",style:"People-led professional",layout:"Team profiles and expertise grid"},
-  {key:"alt-property-finder",label:"Property Finder",composition:"listing",style:"Search-led listings",layout:"Search filters with featured property cards"},
-  {key:"alt-availability",label:"Availability Board",composition:"booking",style:"Availability-led booking",layout:"Availability board and booking cards"},
-  {key:"alt-wholesale-quote",label:"Wholesale Quote",composition:"trade",style:"Trade catalogue",layout:"Specification table and quote workspace"},
-  {key:"alt-case-study",label:"Case Study Journal",composition:"portfolio",style:"Project storytelling",layout:"Editorial case study and outcome cards"},
-  {key:"alt-local-guide",label:"Local Guide",composition:"local",style:"Neighbourhood discovery",layout:"Local guide with trust and location panels"},
+  {key:"editorial-luxe",label:"Editorial Luxe",composition:"editorial",style:"Luxury",layout:"Editorial"},
+  {key:"catalogue-first",label:"Catalogue First",composition:"catalogue",style:"Clean",layout:"Catalogue-first"},
+  {key:"street-culture",label:"Street Culture / Bento",composition:"bento",style:"Bold",layout:"Image-led"},
+  {key:"minimal-boutique",label:"Minimal Boutique",composition:"minimal",style:"Minimalist",layout:"Grid-based"},
+  {key:"lookbook",label:"Visual Lookbook",composition:"lookbook",style:"Editorial",layout:"Editorial"},
+  {key:"booking-studio",label:"Booking Studio",composition:"booking",style:"Professional",layout:"Booking-focused"},
+  {key:"portfolio-masonry",label:"Portfolio Masonry",composition:"portfolio",style:"Creative",layout:"Content-focused"},
+  {key:"local-trust",label:"Neighbourhood",composition:"local",style:"Traditional",layout:"Single-page"},
+  {key:"b2b-trade",label:"Trade Desk",composition:"trade",style:"Corporate",layout:"Product-focused"},
+  {key:"structured-listings",label:"Structured Listings",composition:"listing",style:"Modern",layout:"Multi-page"},
+  {key:"alt-category-index",label:"Category Index",composition:"catalogue",style:"Clean",layout:"Catalogue-first"},
+  {key:"alt-drop-campaign",label:"Drop Campaign",composition:"bento",style:"Colourful",layout:"Image-led"},
+  {key:"alt-quick-order",label:"Quick Order Desk",composition:"trade",style:"Modern",layout:"Product-focused"},
+  {key:"alt-service-menu",label:"Service Menu",composition:"booking",style:"Minimalist",layout:"Service-focused"},
+  {key:"alt-team-practice",label:"Team & Practice",composition:"portfolio",style:"Professional",layout:"Content-focused"},
+  {key:"alt-property-finder",label:"Property Finder",composition:"listing",style:"Modern",layout:"Multi-page"},
+  {key:"alt-availability",label:"Availability Board",composition:"booking",style:"Playful",layout:"Booking-focused"},
+  {key:"alt-wholesale-quote",label:"Wholesale Quote",composition:"trade",style:"Corporate",layout:"Product-focused"},
+  {key:"alt-case-study",label:"Case Study Journal",composition:"portfolio",style:"Editorial",layout:"Content-focused"},
+  {key:"alt-local-guide",label:"Local Guide",composition:"local",style:"African-inspired",layout:"Single-page"},
 ];
 
 const sampleProducts = ["The Signature Edit","Everyday Essential","The Weekend Selection"];
