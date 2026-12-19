@@ -1180,3 +1180,13 @@ img { display: block; max-width: 100%; }
 
 /* Every art direction must respect the fixed phone viewport's one-column hero. */
 .ns-preview-site.device-mobile .ns-site-hero{grid-template-columns:1fr!important}
+
+
+/* Keep the immersive image-led art directions inside the 390px phone canvas. */
+.ns-preview-site.device-mobile.design-lookbook .ns-site-hero-copy,
+.ns-preview-site.device-mobile.design-alt-drop-campaign .ns-site-hero-copy{left:6%;right:6%;width:auto;max-width:none}
+.ns-preview-site.device-mobile.design-lookbook .ns-lookbook-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:100%;overflow:hidden}
+.ns-preview-site.device-mobile.design-lookbook .ns-lookbook-card{width:100%;min-width:0}
+.ns-preview-site.device-mobile .ns-industry-feature-art{width:100%;max-width:100%;min-width:0}
+.ns-preview-site.device-mobile .ns-site-hero-copy,
+.ns-preview-site.device-mobile .ns-site-hero-media{min-width:0;max-width:100%}
