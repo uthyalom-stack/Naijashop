@@ -148,7 +148,6 @@ export async function refreshTemplatesForIndustry(db: Database, previous: Indust
     const next = {
       ...template,
       name:`${updated.name}${suffix}`,
-      description:template.description.replace(previous.name,updated.name),
       description:`${template.description.replace(/ (?:Adapted for|Designed for) .*$/,"").replace(previous.name,updated.name)} Designed for ${updated.name.toLowerCase()} businesses, with ${industryContext(updated)}.`,
       designConfig:{
         ...template.designConfig,industryName:updated.name,industryGroup:updated.groupName,
