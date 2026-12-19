@@ -292,6 +292,7 @@ try {
       const names = new Set();
       const designKeys = new Set();
       const results = [];
+      const visualSignatures = new Set();
 
       for (let index = 0; index < cards.length; index++) {
         const card = document.querySelectorAll(".ns-template-card")[index];
@@ -319,6 +320,19 @@ try {
         if (!classes.split(/\s+/).includes(`composition-${composition}`)) {
           throw new Error(`Template ${name} rendered the wrong composition: ${classes}`);
         }
+        if (!classes.split(/\s+/).includes(`design-${designKey}`)) {
+          throw new Error(`Template ${name} is missing its dedicated design identity class: ${designKey}`);
+        }
+        const navStyle = getComputedStyle(site.querySelector(".ns-site-nav"));
+        const heroStyle = getComputedStyle(site.querySelector(".ns-site-hero"));
+        const headingStyle = getComputedStyle(site.querySelector(".ns-site-hero-copy h2"));
+        const mediaStyle = getComputedStyle(site.querySelector(".ns-site-hero-media"));
+        visualSignatures.add([
+          navStyle.paddingTop, navStyle.paddingBottom, navStyle.borderBottomWidth,
+          navStyle.backgroundColor, heroStyle.minHeight, heroStyle.display,
+          heroStyle.gridTemplateColumns, headingStyle.fontFamily,
+          headingStyle.fontSize, mediaStyle.height
+        ].join("|"));
         if (site.getAttribute("data-industry-slug") !== expectedIndustry
           || site.getAttribute("data-design-key") !== designKey) {
           throw new Error(`Template ${name} preview identity/configuration does not match its card`);
@@ -361,6 +375,7 @@ try {
       }
       if (names.size !== 20) throw new Error(`Industry ${expectedIndustry} has duplicate template names`);
       if (designKeys.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${designKeys.size} distinct design keys; expected 20`);
+      if (visualSignatures.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${visualSignatures.size}/20 visually distinct rendered art directions`);
       return results;
     }, industryId);
 
