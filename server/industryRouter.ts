@@ -7,7 +7,7 @@ import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 
 const groups = ["Commerce", "Food & hospitality", "Services", "Property & mobility", "Creative & professional"] as const;
-const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+const slugify = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 function toIndustry(row: typeof industryDirectory.$inferSelect) {
   return { id: row.slug, name: row.name, group: row.groupName, subcategories: row.subcategories, modules: row.modules, sortOrder: row.sortOrder, active: row.active, isSystem: row.isSystem };
