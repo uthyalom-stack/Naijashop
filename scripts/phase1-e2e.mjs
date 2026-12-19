@@ -212,6 +212,18 @@ try {
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  const marketSelects = page.locator(".ns-market-controls select");
+  await marketSelects.nth(3).selectOption("Luxury");
+  await page.getByText("1 templates found").waitFor({ timeout: 10000 });
+  await marketSelects.nth(3).selectOption("all");
+  await marketSelects.nth(4).selectOption("Booking-focused");
+  await page.getByText(/templates found/).waitFor({ timeout: 10000 });
+  await marketSelects.nth(4).selectOption("all");
+  await marketSelects.nth(7).selectOption("popular");
+  assert.equal(await marketSelects.nth(7).inputValue(), "popular", "Popularity sorting option did not apply");
+  await marketSelects.nth(7).selectOption("relevance");
+  assert.equal(await marketSelects.nth(7).inputValue(), "relevance", "Relevance sorting option did not apply");
+  await marketSelects.nth(7).selectOption("featured");
 
   // Exercise all ten actual template compositions at the required device sizes.
   const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
