@@ -69,6 +69,35 @@ export const snapshotOf = (template: typeof siteTemplates.$inferSelect) => ({
   access: template.access, minPlan: template.minPlan, featured: template.featured,
   previewImage: template.previewImage, sortOrder: template.sortOrder,
 });
+const styleFilterAliases: Record<string,string[]> = {
+  "Minimalist":["Minimal boutique","Service menu editorial"],
+  "Luxury":["Editorial luxury"],
+  "Editorial":["Image-led lookbook","Project storytelling"],
+  "Modern":["Listings and discovery","Fast reorder commerce","Search-led listings"],
+  "Corporate":["B2B wholesale","Trade catalogue"],
+  "Creative":["Creative portfolio"],
+  "Bold":["Bold contemporary"],
+  "Colourful":["Campaign-led retail"],
+  "Dark":["Bold contemporary"],
+  "Clean":["Search-led commerce","Navigation-led commerce"],
+  "Traditional":["Community-first local"],
+  "African-inspired":["Neighbourhood discovery"],
+  "Professional":["Booking-first service","People-led professional"],
+  "Playful":["Availability-led booking"],
+};
+const layoutFilterAliases: Record<string,string[]> = {
+  "Catalogue-first":["Search and category storefront","Split category index and product shelf"],
+  "Image-led":["Asymmetric campaign grid","Full-width launch campaign and product rail"],
+  "Editorial":["Full-bleed editorial story","Horizontal editorial rail","Editorial case study and outcome cards"],
+  "Grid-based":["Whitespace-led collection grid"],
+  "Single-page":["Trust-led local landing page","Local guide with trust and location panels"],
+  "Multi-page":["Filterable listing cards","Search filters with featured property cards"],
+  "Booking-focused":["Service menu and booking funnel","Availability board and booking cards"],
+  "Service-focused":["Priced service menu and appointment path"],
+  "Product-focused":["Bulk catalogue and quote workspace","Compact order list with quantity controls","Specification table and quote workspace"],
+  "Content-focused":["Masonry project gallery","Team profiles and expertise grid","Editorial case study and outcome cards"],
+};
+
 const defaultStorefrontConfig = (name: string): StorefrontConfig => ({
   templateId: null, fontFamily: "sans", heroLayout: "split", showAnnouncement: true, showProducts: true,
   showAbout: true, showContact: true, ctaLabel: "Explore products",
@@ -118,8 +147,8 @@ export const templateRouter = createRouter({
       return (!input.industryId || template.industrySlug === input.industryId)
         && (!input.businessType || row.industrySubcategories.includes(input.businessType))
         && (!input.group || row.industryGroup === input.group)
-        && (!input.style || template.style === input.style)
-        && (!input.layout || template.layout === input.layout)
+        && (!input.style || [input.style, ...(styleFilterAliases[input.style] || [])].includes(template.style))
+        && (!input.layout || [input.layout, ...(layoutFilterAliases[input.layout] || [])].includes(template.layout))
         && (!input.feature || template.supportedFeatures.includes(input.feature))
         && (!input.access || template.access === input.access)
         && (!input.featuredOnly || template.featured)
