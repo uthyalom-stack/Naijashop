@@ -49,6 +49,63 @@ function featuresFor(industry: Industry) {
   ])];
 }
 
+const industryAccent: Record<string,string> = {
+  fashion:"#A87959","bags-accessories":"#96745C",bridal:"#B68A86","modest-fashion":"#8D746B","fashion-rental":"#9C816C",
+  footwear:"#6F806F","jewelry":"#B18A43","jewellery":"#B18A43","watches":"#66717E",
+  beauty:"#C47D83","hair-wigs":"#8E5C69",makeup:"#B96E68",salon:"#A77C79","nail-studio":"#C17F91","spa-wellness":"#8A9A83",
+  restaurant:"#B65D3E",restaurants:"#B65D3E",food:"#B65D3E",bakery:"#C58B58",catering:"#9A694C",grocery:"#6C8A56",supermarket:"#6C8A56",drinks:"#648B8A",
+  electronics:"#527FA5","phones-computers":"#527FA5",gadgets:"#527FA5","home-appliances":"#6C8795",furniture:"#9A785F","home-decor":"#A58A6B",
+  "real-estate":"#607D9A",property:"#607D9A",hotel:"#B08B55",hotels:"#B08B55",hospitality:"#B08B55",
+  logistics:"#64818B",delivery:"#64818B",courier:"#64818B",automotive:"#6B7885",cars:"#6B7885",
+  photography:"#8978A7","creative-services":"#8978A7",education:"#587D9B",training:"#587D9B",
+  consulting:"#607D80",legal:"#596C83",accounting:"#627B83","digital-agency":"#8173A5",
+  agriculture:"#6F8954",livestock:"#8B754F",wholesale:"#6C8184",florists:"#78936A",gifts:"#B17A68",
+  fitness:"#6C8C70",sports:"#6687A0",cleaning:"#5F9A9A",laundry:"#6F9BA7",construction:"#A17B53",
+  printing:"#6F7596",interior:"#9B806B",nonprofit:"#6C8A78",religious:"#8B795E",pharmacy:"#5D927D",
+};
+const groupAccent: Record<string,string> = {
+  "Commerce":"#668B7C","Food & hospitality":"#B87554","Services":"#668A86",
+  "Property & mobility":"#71869A","Creative & professional":"#8878A2",
+};
+function paletteForIndustry(industry: Industry, presetPalette: string[]) {
+  const accent = industryAccent[industry.slug] || groupAccent[industry.groupName] || "#71877A";
+  return [presetPalette[0],presetPalette[1],accent,presetPalette[3]];
+}
+function industryContext(industry: Industry) {
+  const contexts: Record<string,string> = {
+    fashion:"collections, size and colour choices, and campaign-led product discovery",
+    footwear:"shoe styles, size guidance, fit notes and product variations",
+    restaurant:"menu categories, food ordering and reservation enquiries",
+    bakery:"cake ranges, custom orders, serving sizes and celebration enquiries",
+    grocery:"aisle-based shopping, everyday essentials and delivery or pickup",
+    salon:"service menus, stylist information and appointment requests",
+    "hair-wigs":"wig styles, lengths, textures, care guidance and enquiries",
+    beauty:"product routines, treatment information and personalised enquiries",
+    "real-estate":"property search, listing facts, viewing requests and agent enquiries",
+    hotel:"room types, amenities, stay details and availability enquiries",
+    automotive:"vehicle listings, specifications, inspection requests and trade-in enquiries",
+    photography:"portfolio galleries, packages, project stories and booking enquiries",
+    education:"programmes, course details, admissions information and enquiries",
+    construction:"project portfolios, service scopes, quotation requests and credentials",
+    logistics:"delivery coverage, service options, shipment support and quote requests",
+    furniture:"room collections, dimensions, materials and delivery information",
+    electronics:"product specifications, warranty information and purchase guidance",
+    agriculture:"produce categories, seasonal availability, bulk orders and delivery",
+    "event-centres":"venue facilities, event packages, capacity and date enquiries",
+    "car-rentals":"vehicle options, rental terms, availability and booking enquiries",
+    "interior-design":"project galleries, design services, process and consultation requests",
+  };
+  return contexts[industry.slug] || (industry.groupName==="Food & hospitality"
+    ? "menus or packages, availability details and direct customer enquiries"
+    : industry.groupName==="Services"
+      ? "service descriptions, team or provider information and appointment enquiries"
+      : industry.groupName==="Property & mobility"
+        ? "available listings, key specifications and viewing or booking enquiries"
+        : industry.groupName==="Creative & professional"
+          ? "selected work, specialist capabilities and project enquiries"
+          : "industry-relevant categories, useful product or service details and direct enquiries");
+}
+
 function previewFor(industry: Industry): string | null {
   if (["fashion","bags-accessories","bridal","modest-fashion","fashion-rental"].includes(industry.slug)) return "/assets/loom-editorial.jpg";
   if (industry.slug === "footwear") return "/assets/solemate-sneaker.webp";
@@ -61,11 +118,11 @@ export async function seedTemplatesForIndustry(db: Database, industry: Industry)
     id:`${industry.slug}-${preset.key}`,
     industrySlug:industry.slug,
     name:`${industry.name} — ${preset.name}`,
-    description:`${preset.description} Adapted for ${industry.name.toLowerCase()} businesses.`,
+    description:`${preset.description} Designed for ${industry.name.toLowerCase()} businesses, with ${industryContext(industry)}.`,
     style:preset.style,layout:preset.layout,designKey:preset.key,
     designConfig:{
       composition:preset.composition,hero:preset.hero,font:preset.font,density:preset.density,
-      palette:preset.palette,sections:preset.sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
+      palette:paletteForIndustry(industry,preset.palette),sections:preset.sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
       industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,
     } satisfies SiteTemplateDesignConfig,
     supportedFeatures:featuresFor(industry),
