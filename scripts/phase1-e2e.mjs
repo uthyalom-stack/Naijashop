@@ -206,12 +206,14 @@ try {
   await page.goto("http://127.0.0.1:3000/templates");
   await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
   await page.getByText(/Browse 2,120 published designs across 106 business industries/).waitFor({ timeout: 15000 });
+  await page.getByText("RECENTLY ADDED", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Preview design/ }).first().click();
   await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
   await page.getByText("390 × 844").first().waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  await page.getByText("RELATED CATEGORIES", { exact: true }).waitFor({ timeout: 10000 });
   const marketSelects = page.locator(".ns-market-controls select");
   await marketSelects.nth(3).selectOption("Luxury");
   await page.getByText("1 templates found").waitFor({ timeout: 10000 });
