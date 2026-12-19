@@ -50,6 +50,11 @@ function featuresFor(industry: Industry) {
   ])];
 }
 
+function paletteForIndustry(industry: Industry, presetPalette: string[]) {
+  const accent = getIndustryAccent(industry.slug,industry.groupName,presetPalette[2]);
+  return [presetPalette[0],presetPalette[1],accent,presetPalette[3]];
+}
+
 function industryContext(industry: Industry) {
   const contexts: Record<string,string> = {
     fashion:"collections, size and colour choices, and campaign-led product discovery",
