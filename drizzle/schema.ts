@@ -55,6 +55,7 @@ export type SiteTemplateDesignConfig = {
   industryName: string;
   industryGroup: string;
   modules: string[];
+  recipe?: string;
 };
 
 export const siteTemplates = pgTable("siteTemplates", {
@@ -422,6 +423,9 @@ export type StorefrontConfig = {
   templateSnapshot?: TemplateSnapshot | null;
   pages?: string[];
   sections?: string[];
+  hiddenSections?: string[];
+  sectionStyles?: Record<string, string>;
+  designRecipe?: string | null;
   fontFamily?: "serif" | "sans" | "display";
   heroLayout?: "split" | "center" | "image";
   showAnnouncement?: boolean;

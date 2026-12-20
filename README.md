@@ -6,7 +6,7 @@ NaijaShop is a multi-industry SaaS for Nigerian merchants and service businesses
 
 The GitHub repository is the source of truth for the application. The older Manus preview is a design/prototype reference only; its demo credentials, localStorage state and integration labels must not be treated as production application behavior.
 
-The template marketplace is database-backed. Its verified seed covers 106 business industries with 20 industry-specific template records each (2,120 published records total), built from 10 core compositions and 10 additional section structures. Each record carries its own industry assignment, subcategories, supported pages, modules, features, access tier, sample content, preview configuration and recoverable versions. These are configurable industry-specific storefront templates, not 2,120 separately hand-coded renderer implementations. PostgreSQL `industryDirectory` and `siteTemplates` are the source of truth; `server/templateSeeds.ts` defines the reusable design directions.
+The template marketplace is database-backed. Its verified seed covers 106 business industries with 20 industry-specific template records each (2,120 published records total). Each record carries its own industry assignment, subcategories, supported pages, modules, features, access tier, sample content, preview configuration and recoverable versions. The 20 design recipes vary navigation, hero, content, story, typography, surface and motion; `shared/templateDesign.ts` resolves the recipe against the industry group so the same template key renders an industry-appropriate structure. These are configurable industry-specific storefront templates, not 2,120 separately hand-coded renderer implementations. PostgreSQL `industryDirectory` and `siteTemplates` are the source of truth; `server/templateSeeds.ts` assigns the recipe to each preset.
 
 ## Core experiences
 
@@ -75,8 +75,7 @@ Phase 2 adds the complete merchant template journey:
 - Backend subscription gating for premium templates, with required-plan explanations in the interface.
 - Template administration for publishing, archiving, restoring, duplicating, version history and sample/preview configuration.
 - A structured builder handoff that transfers the selected published template version, pages, sections, styling, modules, features and sample content. Existing merchant websites keep their published snapshot until the merchant publishes again.
-
-The deferred visual-differentiation programme is intentionally not part of this phase. Existing template identities remain intact.
+- A personal design direction in the storefront builder: merchants can edit hero copy, choose a font family, hero layout and announcement bar, and hide or reorder sections before publishing.
 
 ## Environment and integrations
 

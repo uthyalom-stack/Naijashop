@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { industrySlugForVersion, nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows, templateSelectable } from "./templateRouter";
 import { templatePresets } from "./templateSeeds";
 import { normalizeTemplatePages, previewConfigForTemplate, sampleContentForTemplate, supportedPagesForComposition } from "../shared/templateMetadata";
+import { DESIGN_RECIPE_KEYS, DESIGN_RECIPES, designRecipeSignature, heroCopyFor, resolveIndustryRecipe } from "../shared/templateDesign";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -84,6 +85,7 @@ describe("Phase 2 template seed", () => {
   const industryHistory = readFileSync(new URL("../drizzle/0031_template_version_industry_history.sql", import.meta.url), "utf8");
   const expandedLibrary = readFileSync(new URL("../drizzle/0032_expanded_template_library.sql", import.meta.url), "utf8");
   const storefrontRenderer = readFileSync(new URL("../client/src/components/TemplateMarketplace.tsx", import.meta.url), "utf8");
+  const templateRenderer = readFileSync(new URL("../client/src/components/template/TemplateSiteRenderer.tsx", import.meta.url), "utf8");
   const baseIndustryRows = [...base.matchAll(/^\('([^']+)','/gm)].length;
   const addedIndustrySection = phase2.split('ON CONFLICT ("slug") DO NOTHING;')[0];
   const addedIndustryRows = [...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].length;
@@ -120,21 +122,61 @@ describe("Phase 2 template seed", () => {
     expect(new Set(caseKeys).size).toBe(caseKeys.length);
   });
 
-  it("renders a dedicated section architecture for each additional template direction", () => {
-    const additional = templatePresets.filter(preset=>preset.key.startsWith("alt-"));
-    expect(additional).toHaveLength(10);
-    for (const preset of additional) {
-      expect(storefrontRenderer).toContain(`case "${preset.key}"`);
-      expect(storefrontRenderer).toContain("ns-alternate-experience");
+  it("defines twenty genuinely distinct recipes and keeps them distinct for every industry group", () => {
+    expect(DESIGN_RECIPE_KEYS).toHaveLength(20);
+    expect(new Set(DESIGN_RECIPE_KEYS.map(key => designRecipeSignature(DESIGN_RECIPES[key]))).size).toBe(20);
+    for (const group of ["Commerce","Food & hospitality","Services","Property & mobility","Creative & professional"]) {
+      const signatures = new Set(DESIGN_RECIPE_KEYS.map(key => designRecipeSignature(resolveIndustryRecipe(key, group))));
+      expect(signatures.size, `Recipe collision in ${group}`).toBe(20);
     }
   });
 
-  it("maps every seeded industry to an industry-aware storefront experience", () => {
-    const industryRows = [...base.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]).concat([...addedIndustrySection.matchAll(/^\('([^']+)','/gm)].map(match=>match[1]));
-    const uniqueSlugs = [...new Set(industryRows)];
-    expect(uniqueSlugs).toHaveLength(106);
-    for (const slug of uniqueSlugs) {
-      expect(storefrontRenderer.includes(`case "${slug}"`) || storefrontRenderer.includes(`"${slug}":{title:`), `Missing storefront experience for ${slug}`).toBe(true);
+  it("drives navigation, hero, content, story, type, surface and motion from the recipe", () => {
+    for (const key of DESIGN_RECIPE_KEYS) {
+      const recipe = DESIGN_RECIPES[key];
+      expect(recipe.nav).toBeTruthy();
+      expect(recipe.hero).toBeTruthy();
+      expect(recipe.content).toBeTruthy();
+      expect(recipe.story).toBeTruthy();
+      expect(recipe.footer).toBeTruthy();
+      expect(recipe.type).toBeTruthy();
+      expect(recipe.surface).toBeTruthy();
+      expect(recipe.sections.length).toBeGreaterThanOrEqual(4);
+    }
+    expect(templateRenderer).toContain("resolveIndustryRecipe");
+    expect(templateRenderer).toContain("recipeSectionVariants");
+    expect(templateRenderer).toContain("heroCopyFor");
+    expect(templateRenderer).toContain("data-recipe");
+    expect(templateRenderer).toContain("data-nav");
+    expect(templateRenderer).toContain("data-content");
+  });
+
+  it("assigns industry-appropriate hero and content directions without hardcoding every industry", () => {
+    const food = resolveIndustryRecipe("editorial-luxe", "Food & hospitality");
+    expect(food.hero).toBe("menu");
+    expect(food.content).toBe("menu-list");
+    const services = resolveIndustryRecipe("minimal-boutique", "Services");
+    expect(services.hero).toBe("booking");
+    expect(services.content).toBe("service-list");
+    const property = resolveIndustryRecipe("catalogue-first", "Property & mobility");
+    expect(property.hero).toBe("search");
+    expect(property.content).toBe("property-grid");
+    const creative = resolveIndustryRecipe("lookbook", "Creative & professional");
+    expect(creative.hero).toBe("lookbook");
+    expect(creative.content).toBe("case-grid");
+    expect(templateRenderer).not.toMatch(/case "(fashion|restaurant|logistics|real-estate)"/);
+  });
+
+  it("maps every seeded industry to an industry-aware hero and recipe", () => {
+    const industryRows = [...base.matchAll(/^\('([^']+)','[^']*','([^']+)'/gm)].map(match=>[match[1],match[2]]).concat([...addedIndustrySection.matchAll(/^\('([^']+)','[^']*','([^']+)'/gm)].map(match=>[match[1],match[2]]));
+    const unique = new Map(industryRows);
+    expect(unique.size).toBe(106);
+    for (const [slug, group] of unique) {
+      const copy = heroCopyFor(slug, group);
+      expect(copy.title.length, `Missing hero copy for ${slug}`).toBeGreaterThan(5);
+      expect(copy.subtitle.length, `Missing hero subtitle for ${slug}`).toBeGreaterThan(10);
+      const recipes = DESIGN_RECIPE_KEYS.map(key => resolveIndustryRecipe(key, group));
+      expect(recipes.every(recipe => recipe.hero && recipe.content && recipe.story)).toBe(true);
     }
   });
 
@@ -157,7 +199,8 @@ describe("Phase 2 template seed", () => {
     expect(supportedPagesForComposition("portfolio")).toContain("Work");
     expect(supportedPagesForComposition("editorial")).toEqual(["Home", "Shop", "About", "Contact"]);
     const sample = sampleContentForTemplate({ name: "Fashion Editorial", industryName: "Fashion", composition: "editorial", sections: ["Hero", "Collection"] });
-    expect(sample.heroTitle).toContain("Fashion Editorial");
+    expect(sample.heroTitle).toContain("fashion");
+    expect(sample.heroTitle).not.toContain("Fashion Editorial");
     expect(sample.sections).toHaveLength(2);
     expect(normalizeTemplatePages(["Home", "Home", "Contact"], "editorial")).toEqual(["Home", "Contact"]);
   });

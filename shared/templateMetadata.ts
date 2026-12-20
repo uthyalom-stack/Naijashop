@@ -120,7 +120,9 @@ export function sampleContentForTemplate(input: {
           ? `Work with a point of view.`
           : input.composition === "trade"
             ? `A clearer way to source.`
-            : `${input.name}, made for ${input.industryName.toLowerCase()}.`,
+            : input.composition === "local"
+              ? `Good service, close to home.`
+              : `A considered home for ${input.industryName.toLowerCase()}.`,
     heroSubtitle: `A complete starting point for ${input.industryName.toLowerCase()} businesses. Replace the sample content with your own.`,
     ctaLabel:
       input.composition === "booking"
