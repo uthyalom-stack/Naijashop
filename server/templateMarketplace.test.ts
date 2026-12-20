@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { industrySlugForVersion, nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows } from "./templateRouter";
+import { industrySlugForVersion, nextTemplateVersion, publishedVersionAfterAction, snapshotOf, templateAccessIsConsistent, templateIdMatchesFilter, templateIndustryMatches, templatePlanAllows, templateSelectable } from "./templateRouter";
 import { templatePresets } from "./templateSeeds";
+import { normalizeTemplatePages, previewConfigForTemplate, sampleContentForTemplate, supportedPagesForComposition } from "../shared/templateMetadata";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -20,6 +21,13 @@ describe("template marketplace access rules", () => {
   it("does not silently grant access for an unknown plan code", () => {
     expect(templatePlanAllows("UNKNOWN", "FREE")).toBe(false);
     expect(templatePlanAllows("BUSINESS", "UNKNOWN")).toBe(false);
+  });
+
+  it("only allows published templates in active industries to be selected", () => {
+    expect(templateSelectable("published", true)).toBe(true);
+    expect(templateSelectable("archived", true)).toBe(false);
+    expect(templateSelectable("draft", true)).toBe(false);
+    expect(templateSelectable("published", false)).toBe(false);
   });
 
   it("keeps premium access aligned with its minimum plan", () => {
@@ -132,5 +140,33 @@ describe("Phase 2 template seed", () => {
 
   it("creates a 2,000-plus industry-specific template catalogue", () => {
     expect((baseIndustryRows + addedIndustryRows) * (designRows + expandedRows)).toBeGreaterThanOrEqual(2000);
+  });
+
+  it("adds builder metadata, preview configuration and search indexes to every template", () => {
+    const completion = readFileSync(new URL("../drizzle/0033_phase2_marketplace_completion.sql", import.meta.url), "utf8");
+    expect(completion).toContain('ADD COLUMN IF NOT EXISTS "supportedPages"');
+    expect(completion).toContain('ADD COLUMN IF NOT EXISTS "sampleContent"');
+    expect(completion).toContain('ADD COLUMN IF NOT EXISTS "previewConfig"');
+    expect(completion).toContain("site_templates_name_lower_idx");
+    expect(completion).toContain("site_templates_features_gin_idx");
+    expect(completion).toContain("ON UPDATE CASCADE");
+  });
+
+  it("provides page and sample-content configuration for the builder handoff", () => {
+    expect(supportedPagesForComposition("booking")).toContain("Bookings");
+    expect(supportedPagesForComposition("portfolio")).toContain("Work");
+    expect(supportedPagesForComposition("editorial")).toEqual(["Home", "Shop", "About", "Contact"]);
+    const sample = sampleContentForTemplate({ name: "Fashion Editorial", industryName: "Fashion", composition: "editorial", sections: ["Hero", "Collection"] });
+    expect(sample.heroTitle).toContain("Fashion Editorial");
+    expect(sample.sections).toHaveLength(2);
+    expect(normalizeTemplatePages(["Home", "Home", "Contact"], "editorial")).toEqual(["Home", "Contact"]);
+  });
+
+  it("defines the exact 390 by 844 mobile preview contract", () => {
+    const preview = previewConfigForTemplate();
+    expect(preview.mobile).toEqual({ width: 390, height: 844 });
+    expect(preview.tablet).toEqual({ width: 768, height: 1024 });
+    expect(preview.demoMode).toBe(true);
+    expect(preview.viewports).toEqual(["desktop", "tablet", "mobile"]);
   });
 });

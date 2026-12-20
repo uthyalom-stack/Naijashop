@@ -206,12 +206,25 @@ try {
   await page.goto("http://127.0.0.1:3000/templates");
   await page.getByRole("button", { name: "Workspace", exact: true }).waitFor({ timeout: 15000 });
   await page.getByText(/Browse 2,120 published designs across 106 business industries/).waitFor({ timeout: 15000 });
+  await page.getByText("RECENTLY ADDED", { exact: true }).waitFor({ timeout: 10000 });
+  const firstIndustryGroup = page.locator(".ns-industry-group").first();
+  await firstIndustryGroup.waitFor({ timeout: 10000 });
+  await firstIndustryGroup.getByRole("button").first().click();
+  await page.getByText(/templates found/).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /All industries/ }).click();
+  await page.getByText(/2,120 templates found/).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Preview design/ }).first().click();
+  await page.getByRole("button", { name: "Fullscreen preview" }).click();
+  await page.locator(".ns-preview-dialog.preview-fullscreen").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Exit fullscreen preview" }).click();
+  await page.getByRole("button", { name: "Preview page Shop" }).click();
+  await page.locator(".ns-preview-pages button.active").filter({ hasText: "Shop" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "390 by 844 mobile preview" }).click();
   await page.getByText("390 × 844").first().waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Close preview" }).click();
   await page.locator(".ns-market-controls select").first().selectOption("fashion");
   await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  await page.getByText("RELATED CATEGORIES", { exact: true }).waitFor({ timeout: 10000 });
   const marketSelects = page.locator(".ns-market-controls select");
   await marketSelects.nth(3).selectOption("Luxury");
   await page.getByText("1 templates found").waitFor({ timeout: 10000 });
@@ -409,8 +422,20 @@ try {
   await page.locator(".ns-template-card").first().locator('button[aria-label="Remove favourite"]').waitFor({ timeout: 10000 });
   await page.locator(".ns-market-controls select").first().selectOption("all");
   await page.getByRole("button", { name: /Favourites/ }).click();
+  await page.getByText(/^2 templates found$/).waitFor({ timeout: 10000 });
   await page.locator(".ns-template-card").nth(1).waitFor({ timeout: 10000 });
   assert.equal(await page.locator(".ns-template-card").count(), 2, "Favourites did not return saved templates from multiple industries");
+  await page.getByText("MOST SAVED", { exact: true }).waitFor({ timeout: 10000 });
+  await page.getByText("FEATURED INDUSTRIES", { exact: true }).waitFor({ timeout: 10000 });
+
+  // A free merchant cannot select a premium template, and the UI explains the required plan.
+  await page.getByRole("button", { name: /Favourites/ }).click();
+  await page.locator(".ns-market-controls select").first().selectOption("footwear");
+  await page.getByText(/20 templates found/).waitFor({ timeout: 10000 });
+  const premiumCard = page.locator(".ns-template-card").filter({ hasText: "Premium" }).first();
+  await premiumCard.waitFor({ timeout: 10000 });
+  await premiumCard.getByRole("button", { name: /Use template/ }).click();
+  await page.locator(".ns-market-error").filter({ hasText: /requires the GROWTH plan/ }).waitFor({ timeout: 10000 });
 
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase Two Platform Admin");
@@ -438,8 +463,8 @@ try {
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
   await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
-  const originalIndustry = await page.getByLabel("Industry").inputValue();
-  await page.getByLabel("Industry").selectOption(originalIndustry === "footwear" ? "fashion" : "footwear");
+  const originalIndustry = await page.getByTestId("template-industry").inputValue();
+  await page.getByTestId("template-industry").selectOption(originalIndustry === "footwear" ? "fashion" : "footwear");
   await page.getByRole("button", { name: /Save new version/ }).click();
   await page.getByText("Changes saved as a new version.").waitFor({ timeout: 10000 });
   await page.getByText(/Version 3 ·/).waitFor({ timeout: 10000 });
@@ -447,7 +472,7 @@ try {
   await editedVersionRow.getByRole("button", { name: "Restore" }).click();
   await page.getByText("Version restored as a new draft.").waitFor({ timeout: 10000 });
   await page.getByText(/Version 4 ·/).waitFor({ timeout: 10000 });
-  assert.equal(await page.getByLabel("Industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
+  assert.equal(await page.getByTestId("template-industry").inputValue(), originalIndustry, "Restoring a template version did not restore its original industry assignment");
   await page.getByRole("heading", { name: "Phase Two Admin QA Template" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: /Preview changes/ }).click();
   await page.locator(".ns-preview-site").waitFor({ timeout: 10000 });
@@ -467,6 +492,37 @@ try {
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page.getByText("Template published.").waitFor({ timeout: 10000 });
   await page.locator(".ns-template-status.status-published").waitFor({ timeout: 10000 });
+
+  // Administrators can create, feature, deactivate and safely delete-guard industries.
+  page.on("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Industries", exact: true }).click();
+  await page.getByText("Shape the marketplace.").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: /New industry/ }).click();
+  await page.getByTestId("industry-name").fill("QA Test Industry");
+  await page.getByTestId("industry-slug").fill("qa-test-industry");
+  await page.getByTestId("industry-description").fill("A temporary industry used to verify administrator directory controls.");
+  await page.getByTestId("industry-group").selectOption("Services");
+  await page.getByTestId("industry-subcategories").fill("QA Service\nQA Consultancy");
+  await page.getByTestId("industry-modules").fill("Enquiries, Bookings");
+  await page.getByTestId("industry-sort").fill("900");
+  await page.getByTestId("industry-featured").check();
+  await page.getByTestId("industry-save").click();
+  await page.getByText("Industry created and its starter templates generated.").waitFor({ timeout: 20000 });
+  await page.getByTestId("industry-search").fill("QA Test Industry");
+  const qaIndustryRow = page.locator(".ns-admin-template-list").getByText("QA Test Industry", { exact: true });
+  await qaIndustryRow.waitFor({ timeout: 10000 });
+  await qaIndustryRow.click();
+  await page.locator(".ns-admin-handoff-note").filter({ hasText: /20 templates/ }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByText(/referenced by 20 templates/).waitFor({ timeout: 10000 });
+  await page.getByTestId("industry-active").uncheck();
+  await page.getByTestId("industry-save").click();
+  await page.locator(".ns-admin-template-list").getByText(/inactive/).first().waitFor({ timeout: 15000 });
+  await page.getByTestId("industry-slug").fill("qa-test-industry-renamed");
+  await page.getByTestId("industry-save").click();
+  await page.getByText(/EDIT INDUSTRY \/ qa-test-industry-renamed/).waitFor({ timeout: 15000 });
+  await page.getByTestId("industry-search").fill("qa-test-industry-renamed");
+  await page.locator(".ns-admin-template-list").getByText("QA Test Industry", { exact: true }).waitFor({ timeout: 10000 });
 
   // Verify a real merchant can apply an industry-matched template to their workspace.
   // Use the already-authenticated super-admin to exercise a brand-new merchant onboarding journey.
@@ -489,6 +545,8 @@ try {
   await page.getByRole("button", { name: "Open my workspace" }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
   await page.getByRole("button", { name: "Storefront", exact: true }).click();
+  await page.getByTestId("builder-template-handoff").waitFor({ timeout: 15000 });
+  await page.getByText(/sections and sample content transferred/).waitFor({ timeout: 10000 });
   await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
   await page.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
   assert.ok(await page.locator(".ns-preview-site").count(), "Selected template was not applied during merchant onboarding");
@@ -503,7 +561,7 @@ try {
   assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
   await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
 
-  console.log(`Browser E2E passed: Phase 1 account/workspace flows; all 2,120 templates across 106 industries opened individually; desktop/tablet/390×844 mobile previews, responsive navigation, hero interactions, distinct design directions, template version/industry restoration, admin lifecycle and merchant template selection.`);
+  console.log(`Browser E2E passed: Phase 1 account/workspace flows; all 2,120 published templates across 106 industries opened individually; desktop/tablet/390×844 mobile previews, responsive navigation, hero interactions, distinct design directions, template version/industry restoration, admin lifecycle and merchant template selection.`);
 
 } finally {
   if (browser) await browser.close();

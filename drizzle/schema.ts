@@ -1,4 +1,5 @@
 import { boolean, decimal, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import type { SiteTemplatePreviewConfig, SiteTemplateSampleContent, TemplateSnapshot } from "../shared/templateMetadata";
 
 
 export const users = pgTable("users", {
@@ -27,16 +28,19 @@ export const industryDirectory = pgTable("industryDirectory", {
   id: serial("id").primaryKey(),
   slug: varchar("slug", { length: 80 }).notNull().unique(),
   name: varchar("name", { length: 120 }).notNull(),
+  description: text("description").default("").notNull(),
   groupName: varchar("groupName", { length: 48 }).notNull(),
   subcategories: jsonb("subcategories").$type<string[]>().default([]).notNull(),
   modules: jsonb("modules").$type<string[]>().default([]).notNull(),
   sortOrder: integer("sortOrder").default(0).notNull(),
   active: boolean("active").default(true).notNull(),
+  featured: boolean("featured").default(false).notNull(),
   isSystem: boolean("isSystem").default(false).notNull(),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => ({
   activeSortIdx: index("industry_directory_active_sort_idx").on(t.active, t.sortOrder, t.name),
+  featuredIdx: index("industry_directory_featured_idx").on(t.active, t.featured, t.sortOrder),
 }));
 
 export type SiteTemplateDesignConfig = {
@@ -62,7 +66,10 @@ export const siteTemplates = pgTable("siteTemplates", {
   layout: varchar("layout", { length: 120 }).notNull(),
   designKey: varchar("designKey", { length: 80 }).notNull(),
   designConfig: jsonb("designConfig").$type<SiteTemplateDesignConfig>().default({ composition: "editorial", hero: "image", font: "serif", density: "airy", palette: [], sections: [], navigation: "minimal", cardStyle: "editorial", industryName: "", industryGroup: "", modules: [] }).notNull(),
+  supportedPages: jsonb("supportedPages").$type<string[]>().default([]).notNull(),
   supportedFeatures: jsonb("supportedFeatures").$type<string[]>().default([]).notNull(),
+  sampleContent: jsonb("sampleContent").$type<SiteTemplateSampleContent>().default({ heroTitle: "", heroSubtitle: "", ctaLabel: "", categories: [], products: [], sections: [] }).notNull(),
+  previewConfig: jsonb("previewConfig").$type<SiteTemplatePreviewConfig>().default({ viewports: ["desktop", "tablet", "mobile"], demoMode: true, mobile: { width: 390, height: 844 }, tablet: { width: 768, height: 1024 } }).notNull(),
   access: varchar("access", { length: 16 }).default("Free").notNull(),
   minPlan: varchar("minPlan", { length: 16 }).default("FREE").notNull(),
   featured: boolean("featured").default(false).notNull(),
@@ -411,6 +418,10 @@ export const inventoryTransactions = pgTable("inventoryTransactions", {
 
 export type StorefrontConfig = {
   templateId?: string | null;
+  templateVersion?: number | null;
+  templateSnapshot?: TemplateSnapshot | null;
+  pages?: string[];
+  sections?: string[];
   fontFamily?: "serif" | "sans" | "display";
   heroLayout?: "split" | "center" | "image";
   showAnnouncement?: boolean;

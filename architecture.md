@@ -1,16 +1,16 @@
 # NaijaShop architecture
 
 ## Product shape
-NaijaShop is a Nigeria-first, multi-industry business operating system. The first release is a modular monolith: a React + TypeScript client served by the Express runtime, with tRPC procedures and Drizzle-backed persistence. The current Manus-exported database adapter is MySQL and is transitional; the accepted pilot target is PostgreSQL. See `docs/architecture/0001-pilot-hosting-database-cloudflare.md`. Demo-mode records are designed to work immediately in Preview, while localStorage provides a resilient client-side fallback for the walkthrough.
+NaijaShop is a Nigeria-first, multi-industry business operating system. The first release is a modular monolith: a React + TypeScript client served by the Express runtime, with tRPC procedures and Drizzle-backed persistence. The application uses PostgreSQL through Drizzle ORM. The earlier Manus export is a design reference only. Demo-mode records remain isolated from merchant data; localStorage is limited to guest favourites and builder draft convenience, while authenticated favourites, entitlements and storefront records are server-backed.
 
 ## Core modules
 
 - Public marketing site: home, pricing, templates, how it works, support and assisted onboarding CTA.
-- Searchable onboarding: 34 named industries plus an extensible Other business option, subcategories, self-service setup and assisted setup.
+- Searchable onboarding: the 106-industry directory, subcategories, administrator-managed industry records, self-service setup and assisted setup.
 - Merchant workspace: overview, industry-aware navigation, website builder, products/services, orders/bookings, customers/enquiries, analytics, AI assistant, WhatsApp simulation, billing and settings.
 - Industry tools: reusable modules for appointments, menus, property listings, rooms, projects and general business operations, with the selected industry shaping the workspace.
 - Storefront preview: live merchant-facing product view with internal test checkout.
-- Template library: 350 generated records (10 style directions for each of 34 named industries plus Other business), searchable and filterable with favourites, descriptions, live-demo preview, desktop/mobile preview and select/customize actions.
+- Template library: 2,120 published records (20 directions for each of 106 industries), with server-side search, filters, sorting, pagination, persisted favourites, detailed previews, desktop/tablet/390 × 844 mobile preview and template selection.
 - AI layer: record-based business assistant and suggestion-based website editor. Suggestions are previewed and require approval; destructive or broadcast actions require confirmation.
 - Platform operations: plan/entitlement editor and super-admin view.
 - Integration boundary: payment, delivery, WhatsApp, email, storage and domain cards explicitly separate live-ready architecture from simulated demo actions.
@@ -19,7 +19,9 @@ NaijaShop is a Nigeria-first, multi-industry business operating system. The firs
 
 The existing `users` table remains the auth anchor. Business-domain tables are defined in Drizzle as tenant-scoped records: businesses, products, services, orders, bookings, customers, enquiries, subscriptions, plans, conversations, onboarding requests and audit logs. Every domain query takes a business id; RBAC is represented by the user role and staff records. Until external credentials and migrations are connected, the UI uses honest `SIMULATED` state and seeded demo records rather than pretending to have live gateway delivery.
 
-The current Preview walkthrough persists demo orders, selections, favourites and business preferences in localStorage so the experience remains usable without credentials. Production mapping is documented as a follow-up seam: database migrations, tenant isolation, validation, audit logs, background jobs, webhook verification, rate limiting and secure authentication remain required before production launch.
+Authenticated favourites, industry records, templates, versions, storefront drafts and published snapshots are PostgreSQL-backed. Template selection copies the published version into the merchant's draft as a `templateSnapshot`; public storefronts render that snapshot, so later template edits do not silently change an existing website. Server procedures enforce business access, plan entitlements, industry matching and administrator authorization.
+
+The marketplace uses server-side pagination and SQL filtering/sorting, indexed search fields and JSONB indexes. Preview rendering is isolated from merchant records and uses demo content only. Production integrations still require their own credentials and staging verification.
 
 ## Runtime and delivery
 

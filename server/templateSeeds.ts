@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm";
 import { industryDirectory, siteTemplates, siteTemplateVersions, type SiteTemplateDesignConfig } from "../drizzle/schema";
 import { getDb } from "./db";
 import { getIndustryAccent } from "../shared/templateArtDirection";
+import {
+  previewConfigForTemplate,
+  sampleContentForTemplate,
+  supportedPagesForComposition,
+} from "../shared/templateMetadata";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Industry = typeof industryDirectory.$inferSelect;
@@ -33,13 +38,28 @@ export const templatePresets: Array<{
   {key:"alt-local-guide",name:"Local Guide",style:"African-inspired",layout:"Single-page",composition:"local",hero:"center",font:"sans",density:"balanced",palette:["#2D3A34","#E7EEE9","#789482","#FBFCF8"],sections:["Local welcome","What we offer","Why choose us","Location and service area","Customer notes","Contact and directions"],navigation:"local guide navigation",cardStyle:"trust and location cards",description:"A locally grounded layout with service-area information, practical trust details and direct contact."},
 ];
 
-function snapshotOf(template: typeof siteTemplates.$inferSelect) {
+export function snapshotOf(template: typeof siteTemplates.$inferSelect) {
   return {
     industrySlug:template.industrySlug,
     name:template.name,description:template.description,style:template.style,layout:template.layout,
-    designKey:template.designKey,designConfig:template.designConfig,supportedFeatures:template.supportedFeatures,
+    designKey:template.designKey,designConfig:template.designConfig,
+    supportedPages:template.supportedPages,supportedFeatures:template.supportedFeatures,
+    sampleContent:template.sampleContent,previewConfig:template.previewConfig,
     access:template.access,minPlan:template.minPlan,featured:template.featured,
     previewImage:template.previewImage,sortOrder:template.sortOrder,status:template.status,
+  };
+}
+
+export function templateMetadataFor(input: {
+  name:string; industry:Industry; composition:SiteTemplateDesignConfig["composition"]; modules:string[]; sections:string[];
+}) {
+  return {
+    supportedPages:supportedPagesForComposition(input.composition),
+    sampleContent:sampleContentForTemplate({
+      name:input.name,industryName:input.industry.name,composition:input.composition,
+      sections:input.sections,categories:input.modules,
+    }),
+    previewConfig:previewConfigForTemplate(),
   };
 }
 
@@ -109,6 +129,10 @@ export async function seedTemplatesForIndustry(db: Database, industry: Industry)
       palette:paletteForIndustry(industry,preset.palette),sections:preset.sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
       industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,
     } satisfies SiteTemplateDesignConfig,
+    ...templateMetadataFor({
+      name:`${industry.name} — ${preset.name}`,industry,composition:preset.composition,
+      modules:industry.modules,sections:preset.sections,
+    }),
     supportedFeatures:featuresFor(industry),
     access:(index>=6 && index<10) || index>=15?"Premium":"Free",
     minPlan:(index>=6 && index<10) || index>=15?"GROWTH":"FREE",
@@ -138,6 +162,11 @@ export async function refreshTemplatesForIndustry(db: Database, previous: Indust
         modules:updated.modules,palette:paletteForIndustry(updated,template.designConfig.palette),
       },
       supportedFeatures:featuresFor(updated),
+      ...templateMetadataFor({
+        name:`${updated.name}${suffix}`,industry:updated,
+        composition:template.designConfig.composition,modules:updated.modules,
+        sections:template.designConfig.sections,
+      }),
       previewImage:previewFor(updated),
       version,
       publishedVersion:template.status==="published"?version:template.publishedVersion,
