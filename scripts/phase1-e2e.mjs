@@ -240,7 +240,7 @@ try {
 
   // Exercise all ten actual template compositions at the required device sizes.
   const expectedCompositions = ["editorial", "catalogue", "bento", "minimal", "lookbook", "booking", "portfolio", "local", "trade", "listing"];
-  const expectedContentClasses = ["ns-editorial", "ns-catalogue", "ns-bento", "ns-minimal", "ns-lookbook", "ns-booking", "ns-portfolio", "ns-local", "ns-trade", "ns-listing"];
+  const expectedContentClasses = ["content-editorial", "content-dense", "content-bento", "content-editorial", "content-rail", "content-service", "content-masonry", "content-service", "content-spec", "content-property"];
   for (let index = 0; index < expectedCompositions.length; index++) {
     await page.locator(".ns-template-card").nth(index).getByRole("button", { name: /Preview design/ }).click();
     const renderedSite = page.locator(".ns-preview-site");
@@ -548,8 +548,12 @@ try {
   await page.getByTestId("builder-template-handoff").waitFor({ timeout: 15000 });
   await page.getByText(/sections and sample content transferred/).waitFor({ timeout: 10000 });
   await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
-  await page.getByText(chosenTemplateName || "missing selected template").waitFor({ timeout: 10000 });
+  const selectedTemplateLabel = (await page.locator(".selected-template-card strong").textContent())?.trim() || "";
+  assert.ok(selectedTemplateLabel.includes(chosenTemplateName || "missing selected template"), `Builder did not retain the selected template: ${selectedTemplateLabel}`);
   assert.ok(await page.locator(".ns-preview-site").count(), "Selected template was not applied during merchant onboarding");
+  await page.getByLabel("Hero title").fill("SoleMate Personal Direction");
+  await page.getByLabel("Show announcement bar").uncheck();
+  await page.getByText("SoleMate Personal Direction").waitFor({ timeout: 10000 });
   const selectedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
   await page.getByRole("button", { name: /^Publish$/ }).click();
   await page.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
@@ -559,6 +563,8 @@ try {
   await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
   const publishedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
   assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
+  await page.getByText("SoleMate Personal Direction").waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".ns-announcement").count(), 0, "Announcement toggle did not persist to the published storefront");
   await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
 
   console.log(`Browser E2E passed: Phase 1 account/workspace flows; all 2,120 published templates across 106 industries opened individually; desktop/tablet/390×844 mobile previews, responsive navigation, hero interactions, distinct design directions, template version/industry restoration, admin lifecycle and merchant template selection.`);

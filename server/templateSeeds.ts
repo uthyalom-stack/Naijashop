@@ -127,7 +127,7 @@ export async function seedTemplatesForIndustry(db: Database, industry: Industry)
     designConfig:{
       composition:preset.composition,hero:preset.hero,font:preset.font,density:preset.density,
       palette:paletteForIndustry(industry,preset.palette),sections:preset.sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
-      industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,
+      industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,recipe:preset.key,
     } satisfies SiteTemplateDesignConfig,
     ...templateMetadataFor({
       name:`${industry.name} — ${preset.name}`,industry,composition:preset.composition,

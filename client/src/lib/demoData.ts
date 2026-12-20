@@ -382,6 +382,14 @@ export type BuilderDraft = {
   status: "DRAFT" | "PREVIEW" | "PUBLISHED";
   device: "desktop" | "tablet" | "mobile";
   sections: Array<{ id: string; name: string; visible: boolean }>;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  ctaLabel?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  fontFamily?: "serif" | "sans" | "display";
+  heroLayout?: "split" | "center" | "image";
+  showAnnouncement?: boolean;
   updatedAt: string;
 };
 
