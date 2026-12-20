@@ -9,10 +9,15 @@ import {
 import { getDb } from "./db";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { assertBusinessAccess } from "./platformRouter";
+import { resolveTemplateSelection } from "./templateRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 const defaultConfig = (name: string): StorefrontConfig => ({
   templateId: null,
+  templateVersion: null,
+  templateSnapshot: null,
+  pages: [],
+  sections: [],
   fontFamily: "sans",
   heroLayout: "split",
   showAnnouncement: true,
@@ -33,8 +38,38 @@ const defaultConfig = (name: string): StorefrontConfig => ({
   aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
 });
 
+async function secureTemplateConfig(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>, businessId: number, config: StorefrontConfig,
+) {
+  if (!config.templateId) return config;
+  const [settings] = await db.select({
+    draftConfig: storefrontSettings.draftConfig, publishedConfig: storefrontSettings.publishedConfig,
+  }).from(storefrontSettings).where(eq(storefrontSettings.businessId, businessId)).limit(1);
+  const existing = settings?.draftConfig?.templateId === config.templateId
+    || settings?.publishedConfig?.templateId === config.templateId;
+  if (existing && config.templateSnapshot) {
+    const snapshotId = (config.templateSnapshot as { id?: string } | null | undefined)?.id;
+    if (snapshotId !== config.templateId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The template snapshot does not match the selected template." });
+    }
+    return config;
+  }
+  const { builderConfig } = await resolveTemplateSelection(db, businessId, config.templateId, { allowUnavailable: existing });
+  return {
+    ...config,
+    templateVersion: builderConfig.templateVersion,
+    templateSnapshot: builderConfig.snapshot,
+    pages: builderConfig.pages,
+    sections: builderConfig.sections,
+  };
+}
+
 const configSchema = z.object({
   templateId: z.string().trim().max(160).regex(/^[a-z0-9-]+$/).nullable().optional(),
+  templateVersion: z.number().int().positive().nullable().optional(),
+  templateSnapshot: z.record(z.string(), z.unknown()).nullable().optional(),
+  pages: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  sections: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
   fontFamily: z.enum(["serif", "sans", "display"]).default("sans"),
   heroLayout: z.enum(["split", "center", "image"]).default("split"),
   showAnnouncement: z.boolean().default(true),
@@ -91,11 +126,12 @@ export const storefrontRouter = router({
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
+    const config = await secureTemplateConfig(db, input.businessId, input.config as StorefrontConfig);
     await db.insert(storefrontSettings).values({
-      businessId: input.businessId, draftConfig: input.config, isPublished: false,
+      businessId: input.businessId, draftConfig: config, isPublished: false,
     }).onConflictDoUpdate({
       target: storefrontSettings.businessId,
-      set: { draftConfig: input.config, updatedAt: new Date() },
+      set: { draftConfig: config, updatedAt: new Date() },
     });
     await db.insert(auditLogs).values({
       businessId: input.businessId, actorUserId: ctx.user.id,
@@ -109,14 +145,15 @@ export const storefrontRouter = router({
     config: configSchema,
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
+    const config = await secureTemplateConfig(db, input.businessId, input.config as StorefrontConfig);
     return db.transaction(async tx => {
       const [saved] = await tx.insert(storefrontSettings).values({
-        businessId: input.businessId, draftConfig: input.config,
-        publishedConfig: input.config, isPublished: true, publishedAt: new Date(),
+        businessId: input.businessId, draftConfig: config,
+        publishedConfig: config, isPublished: true, publishedAt: new Date(),
       }).onConflictDoUpdate({
         target: storefrontSettings.businessId,
         set: {
-          draftConfig: input.config, publishedConfig: input.config,
+          draftConfig: config, publishedConfig: config,
           isPublished: true, publishedAt: new Date(), updatedAt: new Date(),
         },
       }).returning({ businessId: storefrontSettings.businessId });
@@ -125,7 +162,7 @@ export const storefrontRouter = router({
         .orderBy(desc(storefrontRevisions.revision)).limit(1);
       const revision = (latest?.revision ?? 0) + 1;
       await tx.insert(storefrontRevisions).values({
-        businessId: input.businessId, revision, snapshot: input.config, createdByUserId: ctx.user.id,
+        businessId: input.businessId, revision, snapshot: config, createdByUserId: ctx.user.id,
       });
       await tx.insert(auditLogs).values({
         businessId: input.businessId, actorUserId: ctx.user.id,

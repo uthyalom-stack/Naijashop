@@ -6,7 +6,7 @@ NaijaShop is a multi-industry SaaS for Nigerian merchants and service businesses
 
 The GitHub repository is the source of truth for the application. The older Manus preview is a design/prototype reference only; its demo credentials, localStorage state and integration labels must not be treated as production application behavior.
 
-The template marketplace is database-backed. Its current seed covers 106 business industries with 10 industry-specific template records each (1,060 records total), built from 10 distinct responsive design compositions. Each record carries its own industry assignment, modules, supported features, access tier, sections and preview configuration. These are configurable industry-specific storefront templates, not 1,060 separately hand-coded renderer implementations. PostgreSQL `industryDirectory` and `siteTemplates` are the source of truth; `server/templateSeeds.ts` defines the reusable design compositions.
+The template marketplace is database-backed. Its verified seed covers 106 business industries with 20 industry-specific template records each (2,120 published records total), built from 10 core compositions and 10 additional section structures. Each record carries its own industry assignment, subcategories, supported pages, modules, features, access tier, sample content, preview configuration and recoverable versions. These are configurable industry-specific storefront templates, not 2,120 separately hand-coded renderer implementations. PostgreSQL `industryDirectory` and `siteTemplates` are the source of truth; `server/templateSeeds.ts` defines the reusable design directions.
 
 ## Core experiences
 
@@ -63,6 +63,20 @@ The Phase 1 platform foundation includes:
 - TypeScript checks, Vitest tests, production build and Playwright browser verification.
 
 Phase 1 is not considered complete until the pull request's required checks pass and the changes are merged into `main`.
+
+## Phase 2 marketplace and preview system
+
+Phase 2 adds the complete merchant template journey:
+
+- A 106-industry directory with administrator-managed descriptions, groups, subcategories, modules, ordering, featured status and activation.
+- Data-driven featured, popular, recently added and related industry discovery.
+- A 2,120-template catalogue with server-side search, filters, sorting and pagination, plus account-backed favourites.
+- Interactive desktop, tablet and exact 390 × 844 mobile previews with working navigation, demo cart, enquiry and booking interactions.
+- Backend subscription gating for premium templates, with required-plan explanations in the interface.
+- Template administration for publishing, archiving, restoring, duplicating, version history and sample/preview configuration.
+- A structured builder handoff that transfers the selected published template version, pages, sections, styling, modules, features and sample content. Existing merchant websites keep their published snapshot until the merchant publishes again.
+
+The deferred visual-differentiation programme is intentionally not part of this phase. Existing template identities remain intact.
 
 ## Environment and integrations
 

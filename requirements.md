@@ -6,9 +6,9 @@ Build one coherent, premium, mobile-friendly Nigeria-first AI business managemen
 ## Required experiences
 
 - Public site: home, benefits, templates, builder demo, pricing, how it works, about, support and registration/login entry points.
-- Onboarding: searchable selector with 34 requested named industries, subcategories, and an extensible Other business option; self-service and assisted setup paths.
+- Onboarding: searchable selector backed by the 106-industry directory, with subcategories, an extensible industry administration workflow, and self-service and assisted setup paths.
 - Website builder: industry-aware templates, live desktop/tablet/mobile preview, brand controls, editable/ordered/hidden/duplicated sections, image changes, pages, SEO, publishing, revisions, custom-domain seam, reusable blocks and AI suggestions that wait for approval.
-- Template library: at least 10 genuinely different templates per industry, with search, industry/group filters, favourites, descriptions, preview modal, desktop/mobile preview language, live demo, select and customize actions. The current catalog contains 350 records: 10 for each of 34 named industries plus Other business.
+- Template library: at least 10 templates per industry, with server-side search, industry/group/subcategory/access/feature filters, sorting, favourites, descriptions, detailed preview, desktop/tablet/390 × 844 mobile preview, live demo, and select actions. The verified catalogue contains 2,120 published records: 20 for each of 106 industries, built from 10 core compositions and 10 additional section structures.
 - Merchant workspace: grouped responsive navigation for overview, website, products/services, categories, collections, inventory, orders/bookings, customers/enquiries, payments, deliveries, promotions, marketing, analytics, assistant, WhatsApp, notifications, staff, settings, billing and help/support.
 - Industry tools: activate different workflows for products, food menus/hours/reservations/pickup/delivery, salons/services/staff/availability/appointments, real estate listings/enquiries/viewings/agents, hotels/rooms/availability/reservations, professional services/scheduling/enquiries/clients/quotes/invoices, and general operations.
 - Commerce workflows: storefront products can be selected in a demo checkout, and the resulting order persists and appears in the merchant workspace.
@@ -40,4 +40,5 @@ External payment, delivery, WhatsApp, email, storage and custom-domain integrati
 - The storefront and template previews are useful on mobile and desktop.
 - No major navigation item is a fake button; unsupported areas explain their state and next step.
 - Phase 1 foundation: clean and upgrade PostgreSQL migrations; isolated environment configuration; business profile and service-location persistence; optional onboarding fields; account suspension/recovery; staff deactivation/reactivation; tenant-authorized private file downloads; workspace breadcrumbs and loading/empty/success/error states.
+- Phase 2 marketplace: administrator-managed industry directory; featured/popular/recent/related discovery; server-paginated template search and filtering; persisted favourites; interactive device previews; backend premium-template gating; template archive/restore/versioning; safe published-site snapshots; and a structured Phase 3 builder handoff.
 - App passes TypeScript checks, Vitest tests, Playwright Phase 1 browser E2E, HTTP health/routes checks and production build.
