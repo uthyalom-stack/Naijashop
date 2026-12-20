@@ -13,6 +13,14 @@ export type DesignConfig = {
   industryGroup: string;
   modules: string[];
   recipe?: string;
+  artDirection?: {
+    family: string;
+    label: string;
+    signature: string;
+    signatureSection: string;
+    conversion: string;
+    imageryKey: string;
+  };
 };
 
 export type TemplateSampleContent = {

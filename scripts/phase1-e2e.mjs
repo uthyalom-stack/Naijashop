@@ -3,7 +3,8 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ?? "playwright");
+const playwright = await import(process.env.PLAYWRIGHT_MODULE_PATH ?? "playwright");
+const { chromium } = playwright.default ?? playwright;
 
 const messages = [];
 const mailServer = createServer(async (req, res) => {
@@ -318,6 +319,7 @@ try {
       const designKeys = new Set();
       const results = [];
       const visualSignatures = new Set();
+      const industryArtFamily = cards[0]?.getAttribute("data-art-family");
 
       for (let index = 0; index < cards.length; index++) {
         const card = document.querySelectorAll(".ns-template-card")[index];
@@ -325,8 +327,12 @@ try {
         const industry = card.getAttribute("data-industry-slug");
         const designKey = card.getAttribute("data-design-key");
         const composition = card.getAttribute("data-composition");
+        const artFamily = card.getAttribute("data-art-family");
+        const artSignature = card.getAttribute("data-art-signature");
+        const imageSet = card.getAttribute("data-image-set");
         const name = card.querySelector("h3")?.textContent?.trim() || "unnamed";
         if (!templateId || !designKey || !composition) throw new Error(`Template ${name} is missing stable identity or design configuration`);
+        if (!artFamily || !artSignature || !imageSet) throw new Error(`Template ${name} is missing its industry art direction`);
         if (industry !== expectedIndustry) throw new Error(`Template ${name} is listed under ${industry}, expected ${expectedIndustry}`);
         if (ids.has(templateId)) throw new Error(`Duplicate template ID ${templateId} in ${expectedIndustry}`);
         ids.add(templateId);
@@ -360,7 +366,11 @@ try {
           headingStyle.fontSize, mediaStyle?.height || "none"
         ].join("|"));
         if (site.getAttribute("data-industry-slug") !== expectedIndustry
-          || site.getAttribute("data-design-key") !== designKey) {
+          || site.getAttribute("data-design-key") !== designKey
+          || site.getAttribute("data-art-family") !== artFamily
+          || site.getAttribute("data-art-signature")?.split(":").pop() !== artSignature
+          || site.getAttribute("data-image-set") !== imageSet
+          || !site.getAttribute("data-conversion")) {
           throw new Error(`Template ${name} preview identity/configuration does not match its card`);
         }
         if (!site.querySelector(".ns-site-nav") || !site.querySelector(".ns-site-hero")
@@ -369,6 +379,10 @@ try {
         }
         const imagesWithoutSource = [...site.querySelectorAll("img")].filter(image => !image.getAttribute("src")?.trim());
         if (imagesWithoutSource.length) throw new Error(`Template ${name} contains images without a source`);
+        const heroMedia = site.querySelector(".ns-site-hero-media, .ns-campaign-cover-media, .ns-hero-cinematic-media, .ns-stay-gallery, .ns-event-gallery, .ns-hero-lookbook, .ns-inventory-grid, .ns-coverage-map, .ns-hero-centered-rule");
+        if (!heroMedia || (!heroMedia.querySelector("img") && !heroMedia.querySelector(".ns-generated-art") && !heroMedia.classList.contains("ns-coverage-map") && !heroMedia.classList.contains("ns-hero-centered-rule"))) {
+          throw new Error(`Template ${name} has no hero image, generated fallback or designed hero graphic`);
+        }
         if (site.getBoundingClientRect().width <= 500) throw new Error(`Template ${name} desktop preview did not render at desktop width`);
 
         const mobileButton = document.querySelector('button[aria-label="390 by 844 mobile preview"]');
@@ -402,6 +416,7 @@ try {
       if (names.size !== 20) throw new Error(`Industry ${expectedIndustry} has duplicate template names`);
       if (designKeys.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${designKeys.size} distinct design keys; expected 20`);
       if (visualSignatures.size !== 20) throw new Error(`Industry ${expectedIndustry} has only ${visualSignatures.size}/20 visually distinct rendered art directions`);
+      if (!industryArtFamily) throw new Error(`Industry ${expectedIndustry} has no art family`);
       return results;
     }, industryId);
 

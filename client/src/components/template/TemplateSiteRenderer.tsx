@@ -5,9 +5,14 @@ import { trpc } from "@/lib/trpc";
 import { formatNaira } from "@/lib/demoData";
 import { getIndustryAccent } from "../../../../shared/templateArtDirection";
 import {
-  getDesignRecipe, heroCopyFor, recipeSectionVariants, resolveIndustryRecipe,
-  type ContentVariant, type DesignRecipe, type SectionVariant, type StoryVariant,
+  recipeSectionVariants,
+  type ContentVariant, type SectionVariant,
 } from "../../../../shared/templateDesign";
+import {
+  industryCopyFor, resolveIndustryDesign, sectionNamesForDesign,
+  type ResolvedIndustryDesign,
+} from "../../../../shared/industryArtDirection";
+import { imageForRole, imageSetForIndustry, type ImageRole } from "../../../../shared/templateImagery";
 import type { DesignConfig, MarketplaceTemplate, TemplateBusiness, TemplateProduct } from "./types";
 
 const defaultDesign: DesignConfig = {
@@ -40,11 +45,24 @@ function sectionBody(name: string, index: number, industryName: string) {
   return bodies[index % bodies.length] ?? `${name} for ${industryName}.`;
 }
 
-type Panel = "cart" | "booking" | "enquiry" | "quote" | null;
+type Panel = "cart" | "order" | "booking" | "enquiry" | "quote" | "viewing" | "reservation" | "enrolment" | null;
+
+function SafeImage({ src, alt, palette, className, style }: {
+  src?: string | null; alt: string; palette: string[]; className?: string; style?: CSSProperties;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return <div className={`ns-generated-art ${className ?? ""}`} style={{ background: `linear-gradient(135deg,${palette[1]},${palette[2]})`, ...style }} aria-hidden="true" />;
+  }
+  return <img src={src} alt={alt} className={className} style={style} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}
+
+type NavigationLink = { label: string; href: string };
+type SocialLink = { label: string; url: string };
 
 type SiteContext = {
   template: MarketplaceTemplate;
-  recipe: DesignRecipe;
+  recipe: ResolvedIndustryDesign;
   config: DesignConfig;
   palette: string[];
   industryName: string;
@@ -52,6 +70,8 @@ type SiteContext = {
   categories: string[];
   products: Array<{ id: string; productId?: number; name: string; category: string; price: string | null; image: string | null }>;
   image: string | null;
+  imageFor: (role: ImageRole, index?: number) => string | null;
+  focalPoint: string;
   device: "desktop" | "tablet" | "mobile";
   live: boolean;
   business?: TemplateBusiness;
@@ -66,73 +86,88 @@ type SiteContext = {
   cartItems: Record<number, number>;
   addToCart: (productId?: number) => void;
   openLead: () => void;
+  ctaAction: () => void;
   createOrder: ReturnType<typeof trpc.storefront.createOrder.useMutation>;
   activeCategory: string;
   setActiveCategory: (value: string) => void;
   hasCustomCopy: boolean;
   showAnnouncement: boolean;
+  announcement: string;
+  navigationLinks: NavigationLink[];
+  logoUrl: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  socialLinks: SocialLink[];
+  brandDescription: string;
 };
 
 function SiteNav({ ctx }: { ctx: SiteContext }) {
-  const { recipe, title, menuOpen, setMenuOpen, panel, setPanel, cart, showAnnouncement } = ctx;
+  const { recipe, title, menuOpen, setMenuOpen, panel, setPanel, cart, showAnnouncement, announcement, navigationLinks, logoUrl } = ctx;
   const links = (
     <nav className={menuOpen ? "nav-open" : ""}>
-      <a href="#preview-collections" onClick={() => setMenuOpen(false)}>Discover</a>
-      <a href="#preview-story" onClick={() => setMenuOpen(false)}>Our story</a>
-      <a href="#preview-contact" onClick={() => setMenuOpen(false)}>Contact</a>
+      {navigationLinks.map(link => <a key={`${link.label}-${link.href}`} href={link.href} onClick={() => setMenuOpen(false)}>{link.label}</a>)}
     </nav>
   );
+  const conversionLabel = recipe.conversion === "cart" ? "Shop" : recipe.conversion === "order" ? "Order" : recipe.conversion === "booking" ? "Book" : recipe.conversion === "reservation" ? "Reserve" : recipe.conversion === "viewing" ? "Viewing" : recipe.conversion === "enrolment" ? "Enrol" : recipe.conversion === "quote" ? "Quote" : "Enquire";
   const actions = (
     <div className="ns-site-nav-actions">
       <button className="ns-menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle website navigation"><LayoutGrid size={15} /></button>
-      <button onClick={() => setPanel("cart")} aria-label="Open basket"><ShoppingBag size={15} /><span>{cart}</span></button>
+      {recipe.conversion === "cart" || recipe.conversion === "order"
+        ? <button onClick={() => setPanel(recipe.conversion === "order" ? "order" : "cart")} aria-label="Open basket"><ShoppingBag size={15} /><span>{cart}</span></button>
+        : <button onClick={() => setPanel(recipe.conversion === "quote" ? "quote" : recipe.conversion === "booking" ? "booking" : recipe.conversion === "reservation" ? "reservation" : recipe.conversion === "viewing" ? "viewing" : recipe.conversion === "enrolment" ? "enrolment" : "enquiry")} aria-label={`${conversionLabel} with this business`}>{conversionLabel} <ArrowUpRight size={12} /></button>}
     </div>
   );
-  const brand = <button className="ns-site-brand" onClick={() => { setPanel(null); setMenuOpen(false); }}>{title}<small>{recipe.composition === "portfolio" ? "creative studio" : recipe.composition === "booking" ? "studio" : "official store"}</small></button>;
+  const brand = <button className="ns-site-brand" onClick={() => { setPanel(null); setMenuOpen(false); }}>
+    {logoUrl ? <SafeImage src={logoUrl} alt={`${title} logo`} palette={ctx.palette} className="ns-site-logo" /> : null}
+    <span>{title}</span>
+    <small>{recipe.artFamily.replace(/-/g, " ")}</small>
+  </button>;
+  const announcementBar = showAnnouncement ? <div className="ns-announcement"><span>{announcement || "Welcome to our store"}</span><span>{recipe.artDirection.label}</span></div> : null;
 
   if (recipe.nav === "utility") {
     return <header className="ns-site-nav nav-utility">
-      {showAnnouncement && <div className="ns-utility-bar"><span>Free delivery on qualifying orders</span><span>Made for Nigerian business</span></div>}
+      {showAnnouncement && <div className="ns-utility-bar"><span>{announcement || "Free delivery on qualifying orders"}</span><span>Made for Nigerian business</span></div>}
       <div className="ns-nav-row">{brand}{links}{actions}</div>
     </header>;
   }
   if (recipe.nav === "centered") {
-    return <header className="ns-site-nav nav-centered"><div className="ns-nav-top">{brand}{actions}</div>{links}</header>;
+    return <header className="ns-site-nav nav-centered">{announcementBar}<div className="ns-nav-top">{brand}{actions}</div>{links}</header>;
   }
   if (recipe.nav === "pill") {
-    return <header className="ns-site-nav nav-pill"><div className="ns-nav-pill">{brand}{links}{actions}</div></header>;
+    return <header className="ns-site-nav nav-pill">{announcementBar}<div className="ns-nav-pill">{brand}{links}{actions}</div></header>;
   }
   if (recipe.nav === "overlay") {
-    return <header className="ns-site-nav nav-overlay">{brand}{links}{actions}</header>;
+    return <header className="ns-site-nav nav-overlay">{announcementBar}{brand}{links}{actions}</header>;
   }
   if (recipe.nav === "sidebar") {
-    return <header className="ns-site-nav nav-sidebar"><div className="ns-nav-side-top">{brand}{actions}</div>{links}<div className="ns-nav-side-foot"><span>Explore the collection</span><button onClick={() => setPanel("enquiry")}>Enquire <ArrowUpRight size={12} /></button></div></header>;
+    return <header className="ns-site-nav nav-sidebar">{announcementBar}<div className="ns-nav-side-top">{brand}{actions}</div>{links}<div className="ns-nav-side-foot"><span>{recipe.artDirection.label}</span><button onClick={() => setPanel(recipe.conversion === "quote" ? "quote" : "enquiry")}>Enquire <ArrowUpRight size={12} /></button></div></header>;
   }
-  return <header className={`ns-site-nav nav-${recipe.nav}`}>{brand}{links}{actions}</header>;
+  return <header className={`ns-site-nav nav-${recipe.nav}`}>{announcementBar}{brand}{links}{actions}</header>;
 }
 
-function HeroMedia({ ctx, className = "" }: { ctx: SiteContext; className?: string }) {
-  const { image, recipe, palette } = ctx;
-  return <div className={`ns-site-hero-media ${className}`}>
-    {image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(135deg,${palette[1]},${palette[2]})` }} aria-hidden="true" />}
-    <span>{recipe.label}</span>
+function HeroMedia({ ctx, className = "", role = "hero", index = 0 }: { ctx: SiteContext; className?: string; role?: ImageRole; index?: number }) {
+  const src = ctx.imageFor(role, index) || ctx.image;
+  return <div className={`ns-site-hero-media ${className}`} data-image-role={role}>
+    <SafeImage src={src} alt={`${ctx.industryName} ${role} image`} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} />
+    <span>{ctx.recipe.label}</span>
   </div>;
 }
 
 function SiteHero({ ctx }: { ctx: SiteContext }) {
   const { recipe, industryName, title, categories, openLead, image, palette } = ctx;
-  const copy = heroCopyFor(ctx.template.industrySlug, ctx.template.industryGroup ?? ctx.template.designConfig.industryGroup);
+  const art = ctx.recipe.artDirection;
+  const copy = industryCopyFor(ctx.template.industrySlug, ctx.template.industryGroup ?? ctx.template.designConfig.industryGroup);
   const heading = (ctx.hasCustomCopy ? ctx.template.sampleContent?.heroTitle : null) || copy.title;
   const subtitle = (ctx.hasCustomCopy ? ctx.template.sampleContent?.heroSubtitle : null) || copy.subtitle;
   const action = (ctx.hasCustomCopy ? ctx.template.sampleContent?.ctaLabel : null) || copy.action;
-  const eyebrow = copy.eyebrow;
-  const cta = <button className="ns-preview-action action-accent" onClick={openLead}>{action} <ArrowUpRight size={13} /></button>;
+  const eyebrow = art.eyebrow || copy.eyebrow;
+  const cta = <button className="ns-preview-action action-accent" onClick={ctx.ctaAction}>{action} <ArrowUpRight size={13} /></button>;
   const copyBlock = <div className="ns-site-hero-copy"><span className="ns-site-kicker">{eyebrow}</span><h2>{heading}</h2><p>{subtitle}</p><div className="ns-hero-actions">{cta}<span className="ns-hero-note">{categories.slice(0, 3).join(" · ")}</span></div></div>;
   const chips = <div className="ns-hero-chips">{categories.slice(0, 5).map(item => <button key={item} onClick={() => ctx.setActiveCategory(item)}>{item}</button>)}</div>;
 
   switch (recipe.hero) {
     case "cinematic":
-      return <section className="ns-site-hero hero-cinematic"><div className="ns-hero-cinematic-media">{image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(120deg,${palette[0]},${palette[2]})` }} />}</div>{copyBlock}</section>;
+      return <section className="ns-site-hero hero-cinematic"><div className="ns-hero-cinematic-media"><SafeImage src={ctx.imageFor("hero")} alt={`${industryName} hero`} palette={palette} style={{ objectPosition: ctx.focalPoint }} /></div>{copyBlock}</section>;
     case "centered-type":
       return <section className="ns-site-hero hero-centered-type">{copyBlock}<div className="ns-hero-centered-rule" />{chips}</section>;
     case "collage":
@@ -146,13 +181,45 @@ function SiteHero({ ctx }: { ctx: SiteContext }) {
     case "menu":
       return <section className="ns-site-hero hero-menu">{copyBlock}<div className="ns-hero-menu"><span>ON THE MENU</span>{categories.slice(0, 4).map((item, index) => <button key={item} onClick={openLead}><small>0{index + 1}</small><strong>{item}</strong><span>{["From ₦8,500", "From ₦12,000", "From ₦15,000", "Ask for today's price"][index]}</span></button>)}</div><HeroMedia ctx={ctx} /></section>;
     case "lookbook":
-      return <section className="ns-site-hero hero-lookbook">{copyBlock}<div className="ns-hero-lookbook">{[0, 1, 2].map(index => <div key={index} className={`lookbook-frame lookbook-${index + 1}`}>{image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(${140 + index * 20}deg,${palette[1]},${palette[2]})` }} />}<span>{categories[index] ?? `Look 0${index + 1}`}</span></div>)}</div></section>;
+      return <section className="ns-site-hero hero-lookbook">{copyBlock}<div className="ns-hero-lookbook">{[0, 1, 2].map(index => <div key={index} className={`lookbook-frame lookbook-${index + 1}`}><SafeImage src={ctx.imageFor("gallery", index)} alt={`${industryName} look ${index + 1}`} palette={palette} style={{ objectPosition: ctx.focalPoint }} /><span>{categories[index] ?? `Look 0${index + 1}`}</span></div>)}</div></section>;
     case "statement":
       return <section className="ns-site-hero hero-statement">{copyBlock}<div className="ns-hero-marquee"><span>{industryName} / {title} / {categories.slice(0, 2).join(" / ")} /</span></div><HeroMedia ctx={ctx} /></section>;
     case "product-stage":
       return <section className="ns-site-hero hero-product-stage">{copyBlock}<div className="ns-hero-stage"><HeroMedia ctx={ctx} /><div className="ns-stage-specs"><span>SPECIFICATION</span><strong>{categories[0] ?? "Core range"}</strong><strong>{categories[1] ?? "Trade ready"}</strong><strong>Bulk pricing available</strong></div></div></section>;
     case "split-panel":
       return <section className="ns-site-hero hero-split-panel"><div className="ns-split-copy">{copyBlock}</div><div className="ns-split-media"><HeroMedia ctx={ctx} /><div className="ns-split-badge"><span>EST.</span><strong>2026</strong></div></div></section>;
+    case "campaign-cover":
+      return <section className="ns-site-hero hero-campaign-cover"><div className="ns-campaign-cover-media"><HeroMedia ctx={ctx} /></div><div className="ns-campaign-cover-copy">{copyBlock}</div><div className="ns-campaign-cover-meta"><span>{art.label}</span><span>{categories.slice(0, 3).join(" / ")}</span><span>{art.signature}</span></div></section>;
+    case "product-focus":
+      return <section className="ns-site-hero hero-product-focus">{copyBlock}<div className="ns-product-focus"><HeroMedia ctx={ctx} role="product" /><div className="ns-product-focus-facts"><span>KEY DETAILS</span>{categories.slice(0, 4).map((item, index) => <button key={item} onClick={() => ctx.setActiveCategory(item)}><small>0{index + 1}</small><strong>{item}</strong><span>{["Available now", "Size and fit", "Colour options", "Delivery"][index]}</span></button>)}</div></div></section>;
+    case "menu-board":
+      return <section className="ns-site-hero hero-menu-board">{copyBlock}<div className="ns-hero-menu">{categories.slice(0, 4).map((item, index) => <button key={item} onClick={openLead}><small>0{index + 1}</small><strong>{item}</strong><span>{["From ₦8,500", "From ₦12,000", "From ₦15,000", "Ask for today's price"][index]}</span></button>)}</div><HeroMedia ctx={ctx} role="product" /></section>;
+    case "package-board":
+      return <section className="ns-site-hero hero-package-board">{copyBlock}<div className="ns-package-board">{["Essential", "Signature", "Full service"].map((name, index) => <button key={name} onClick={openLead}><span>0{index + 1}</span><strong>{name}</strong><small>{["Up to 50 guests", "Up to 150 guests", "Custom guest count"][index]}</small><b>{["From ₦180,000", "From ₦420,000", "Request a quote"][index]}</b></button>)}</div><HeroMedia ctx={ctx} role="story" /></section>;
+    case "stay-gallery":
+      return <section className="ns-site-hero hero-stay-gallery">{copyBlock}<div className="ns-stay-gallery">{[0, 1, 2].map(index => <div key={index} className={`stay-frame stay-${index + 1}`}><SafeImage src={ctx.imageFor("gallery", index)} alt={`${ctx.industryName} gallery ${index + 1}`} palette={palette} style={{ objectPosition: ctx.focalPoint }} /><span>{categories[index] ?? `Room 0${index + 1}`}</span></div>)}</div><button className="ns-preview-action action-accent" onClick={() => ctx.setPanel("reservation")}>Check availability <ArrowUpRight size={13} /></button></section>;
+    case "search-results":
+      return <section className="ns-site-hero hero-search-results">{copyBlock}<div className="ns-hero-search"><label><Search size={15} /><input aria-label="Search the collection" placeholder="Search by location, type or requirement" value={ctx.activeCategory} onChange={event => ctx.setActiveCategory(event.target.value)} /></label><button onClick={openLead}>Search <ArrowUpRight size={12} /></button></div><HeroMedia ctx={ctx} role="hero" /><div className="ns-search-preview">{categories.slice(0, 3).map((item, index) => <button key={item} onClick={openLead}><span>0{index + 1}</span><strong>{item}</strong><small>{["Available now", "View details", "Arrange a viewing"][index]}</small><ArrowUpRight size={13} /></button>)}</div></section>;
+    case "inventory-grid":
+      return <section className="ns-site-hero hero-inventory-grid">{copyBlock}<div className="ns-inventory-grid">{categories.slice(0, 3).map((item, index) => <button key={item} onClick={openLead}><SafeImage src={ctx.imageFor("product", index)} alt={`${item} ${ctx.industryName}`} palette={palette} /><span>0{index + 1}</span><strong>{item}</strong><small>{["2024 · Low mileage", "Full service history", "Inspection available"][index]}</small></button>)}</div></section>;
+    case "service-trust":
+      return <section className="ns-site-hero hero-service-trust">{copyBlock}<div className="ns-service-trust"><div className="ns-service-trust-list">{categories.slice(0, 4).map((item, index) => <button key={item} onClick={openLead}><span>0{index + 1}</span><strong>{item}</strong><small>{["Clear scope", "Defined next step", "Experienced team", "Aftercare"][index]}</small></button>)}</div><div className="ns-trust-badges"><span>Registered business</span><span>Verified contact</span><span>Clear pricing</span></div></div><HeroMedia ctx={ctx} role="story" /></section>;
+    case "course-catalogue":
+      return <section className="ns-site-hero hero-course-catalogue">{copyBlock}<div className="ns-course-catalogue">{categories.slice(0, 3).map((item, index) => <button key={item} onClick={openLead}><span>0{index + 1} / PROGRAMME</span><strong>{item}</strong><small>{["8 weeks · Beginner", "12 weeks · Intermediate", "Flexible · Advanced"][index]}</small><b>{["Enrol now", "View curriculum", "Talk to admissions"][index]}</b></button>)}</div><HeroMedia ctx={ctx} role="story" /></section>;
+    case "case-study":
+      return <section className="ns-site-hero hero-case-study">{copyBlock}<div className="ns-case-study"><HeroMedia ctx={ctx} role="story" /><div className="ns-case-study-outcomes">{["Challenge", "Approach", "Outcome"].map((item, index) => <div key={item}><span>0{index + 1}</span><strong>{item}</strong><small>{["The brief and the constraint", "How the work was shaped", "The measurable result"][index]}</small></div>)}</div></div></section>;
+    case "coverage-map":
+      return <section className="ns-site-hero hero-coverage-map">{copyBlock}<div className="ns-coverage"><div className="ns-coverage-map" aria-hidden="true"><span className="route route-a" /><span className="route route-b" /><span className="route route-c" /><i className="node node-a" /><i className="node node-b" /><i className="node node-c" /></div><div className="ns-coverage-list">{categories.slice(0, 4).map((item, index) => <div key={item}><span>0{index + 1}</span><strong>{item}</strong><small>{["Same-day", "Nationwide", "Business accounts", "Tracked"][index]}</small></div>)}</div></div></section>;
+    case "craft-detail":
+      return <section className="ns-site-hero hero-craft-detail">{copyBlock}<div className="ns-craft-detail"><HeroMedia ctx={ctx} role="detail" /><div className="ns-craft-facts"><span>MATERIALS AND FINISH</span>{categories.slice(0, 3).map((item, index) => <div key={item}><strong>{item}</strong><small>{["Responsibly sourced", "Hand-finished", "Made to last"][index]}</small></div>)}</div></div></section>;
+    case "shelf":
+      return <section className="ns-site-hero hero-shelf">{copyBlock}<div className="ns-shelf">{categories.slice(0, 5).map((item, index) => <button key={item} onClick={() => ctx.setActiveCategory(item)}><span>{item}</span><small>{["Fresh today", "Everyday essentials", "Pantry", "Drinks", "Household"][index]}</small><ArrowUpRight size={12} /></button>)}</div><HeroMedia ctx={ctx} role="product" /></section>;
+    case "event-gallery":
+      return <section className="ns-site-hero hero-event-gallery">{copyBlock}<div className="ns-event-gallery">{[0, 1, 2, 3].map(index => <div key={index} className={`event-frame event-${index + 1}`}><SafeImage src={ctx.imageFor("gallery", index)} alt={`${ctx.industryName} event ${index + 1}`} palette={palette} style={{ objectPosition: ctx.focalPoint }} /><span>{categories[index] ?? `Event 0${index + 1}`}</span></div>)}</div></section>;
+    case "local-welcome":
+      return <section className="ns-site-hero hero-local-welcome">{copyBlock}<div className="ns-local-cards">{["Opening hours", "Location", "Contact"].map((item, index) => <div key={item}><span>0{index + 1}</span><strong>{item}</strong><small>{["Mon–Sat · 9am–6pm", "Find us in the neighbourhood", "Call or send a message"][index]}</small></div>)}</div><HeroMedia ctx={ctx} role="story" /></section>;
+    case "trade-spec":
+      return <section className="ns-site-hero hero-trade-spec">{copyBlock}<div className="ns-trade-hero-table">{["Product", "Specification", "Order unit", "Lead time"].map((head, index) => <div key={head} className="trade-hero-head"><span>{head}</span>{categories.slice(0, 1).map(item => <strong key={item}>{["Core range", "Trade ready", "Bulk pricing", "Nationwide delivery"][index]}</strong>)}</div>)}</div><HeroMedia ctx={ctx} role="product" /></section>;
     case "editorial-split":
     default:
       return <section className="ns-site-hero hero-editorial-split">{copyBlock}<HeroMedia ctx={ctx} /></section>;
@@ -164,7 +231,7 @@ function ProductCard({ ctx, item, index, variant }: { ctx: SiteContext; item: Si
   const actionLabel = variant === "service-list" ? "Book" : variant === "menu-list" ? "Order" : variant === "property-grid" ? "View listing" : variant === "case-grid" ? "View project" : "Quick add";
   return <article className={`ns-sample-card sample-${variant}`} key={item.id} data-product-id={item.productId ?? ""}>
     <div className="ns-sample-image" style={{ background: ctx.palette[(index % 3) + 1] }}>
-      {item.image ? <img src={item.image} alt={item.name} /> : <div className="ns-generated-art" style={{ background: `linear-gradient(135deg,${ctx.palette[1]},${ctx.palette[2]})` }} aria-hidden="true" />}
+      <SafeImage src={item.image || ctx.imageFor("product", index)} alt={item.name} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} />
       {variant === "property-grid" && <span className="ns-listing-tag">AVAILABLE</span>}
     </div>
     <small>{item.category.toUpperCase()}</small>
@@ -174,33 +241,70 @@ function ProductCard({ ctx, item, index, variant }: { ctx: SiteContext; item: Si
   </article>;
 }
 
+const CONTENT_ALIASES: Record<string, ContentVariant> = {
+  "collection-grid": "editorial-grid",
+  "lookbook-rail": "rail",
+  "size-fit": "spec-list",
+  "craft-detail": "masonry",
+  "gift-edit": "rail",
+  "menu-board": "menu-list",
+  "package-tiers": "service-list",
+  "room-list": "property-grid",
+  "property-results": "property-grid",
+  "vehicle-list": "property-grid",
+  "service-pricing": "service-list",
+  "course-list": "service-list",
+  "case-study-grid": "case-grid",
+  "coverage-list": "spec-list",
+  "clinic-services": "service-list",
+  "event-gallery": "masonry",
+  "shelf": "dense-grid",
+  "inventory-grid": "property-grid",
+  "trade-spec": "spec-list",
+};
+
+const LEGACY_COMPOSITION_CONTENT: Record<string, string> = {
+  editorial: "content-editorial",
+  catalogue: "content-dense",
+  bento: "content-bento",
+  minimal: "content-editorial",
+  lookbook: "content-rail",
+  booking: "content-service",
+  portfolio: "content-masonry",
+  local: "content-service",
+  trade: "content-spec",
+  listing: "content-property",
+};
+
 function ProductCollection({ ctx, variant }: { ctx: SiteContext; variant: ContentVariant }) {
+  const renderVariant = CONTENT_ALIASES[variant] ?? variant;
+  const legacyContent = LEGACY_COMPOSITION_CONTENT[ctx.template.designConfig.composition] ?? "";
   if (ctx.live && ctx.products.length === 0) {
-    return <section className={`ns-content content-${variant}`} id="preview-collections">
+    return <section className={`ns-content content-${variant} ${legacyContent}`} data-content-variant={variant} id="preview-collections">
       <div className="ns-collection-heading"><span>THE COLLECTION / {ctx.industryName.toUpperCase()}</span><h3>Products are on the way.</h3><p>This storefront is getting its catalogue ready. Products will appear here once they are published.</p></div>
     </section>;
   }
   const items = ctx.products.length ? ctx.products : fallbackProducts.map((name, index) => ({ id: name, productId: undefined, name, category: ctx.categories[index] ?? "Featured", price: null, image: null }));
-  const cards = items.map((item, index) => <ProductCard key={item.id} ctx={ctx} item={item} index={index} variant={variant} />);
+  const cards = items.map((item, index) => <ProductCard key={item.id} ctx={ctx} item={item} index={index} variant={renderVariant} />);
   const heading = <div className="ns-collection-heading"><span>THE COLLECTION / {ctx.industryName.toUpperCase()}</span><h3>{ctx.categories[0] ?? "Featured selection"}</h3><p>Considered options, useful details and a clear next step.</p></div>;
+  const section = (body: ReactNode) => <section className={`ns-content content-${variant} content-base-${renderVariant} ${legacyContent}`} data-content-variant={variant} id="preview-collections">{heading}{body}</section>;
 
-  if (variant === "rail") return <section className="ns-content content-rail" id="preview-collections">{heading}<div className="ns-lookbook-rail">{cards}</div></section>;
-  if (variant === "bento") return <section className="ns-content content-bento" id="preview-collections">{heading}<div className="ns-bento"><div className="ns-bento-feature">{cards[0]}</div><div className="ns-bento-side">{cards.slice(1, 3)}</div><div className="ns-bento-list">{items.slice(3, 6).map((item, index) => <div key={item.id}><span>0{index + 1}</span><strong>{item.name}</strong><small>{item.category}</small></div>)}</div></div></section>;
-  if (variant === "masonry") return <section className="ns-content content-masonry" id="preview-collections">{heading}<div className="ns-masonry">{cards.map((card, index) => <div key={items[index].id} className={`ns-masonry-item masonry-${(index % 3) + 1}`}>{card}</div>)}</div></section>;
-  if (variant === "spec-list") return <section className="ns-content content-spec" id="preview-collections">{heading}<div className="ns-trade-table">{items.slice(0, 5).map((item, index) => <div key={item.id} className="trade-row"><span>0{index + 1}</span><strong>{item.name}</strong><span>{item.category}</span><span>{item.price || "Ask for pricing"}</span><button className="ns-preview-action action-dark" onClick={() => ctx.addToCart(item.productId)}>Add to order</button></div>)}</div></section>;
-  if (variant === "menu-list") return <section className="ns-content content-menu" id="preview-collections">{heading}<div className="ns-menu-list">{items.slice(0, 5).map((item, index) => <button key={item.id} className="ns-menu-row" onClick={ctx.openLead}><span>0{index + 1}</span><strong>{item.name}</strong><i /><span>{item.price || "Ask for today's price"}</span><ArrowUpRight size={13} /></button>)}</div></section>;
-  if (variant === "property-grid") return <section className="ns-content content-property" id="preview-collections">{heading}<div className="ns-property-search"><input aria-label="Search available options" placeholder="Search by location, type or requirement" value={ctx.activeCategory} onChange={event => ctx.setActiveCategory(event.target.value)} /><button onClick={ctx.openLead}><Search size={15} /> Request options</button></div><div className="ns-listing-grid">{cards}</div></section>;
-  if (variant === "service-list") return <section className="ns-content content-service" id="preview-collections">{heading}<div className="ns-service-list">{items.slice(0, 5).map((item, index) => <div key={item.id}><span>0{index + 1}</span><div><strong>{item.name}</strong><small>{item.category} · Clear scope and a defined next step</small></div><b>{item.price || "Request a quote"}</b><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Book</button></div>)}</div></section>;
-  if (variant === "case-grid") return <section className="ns-content content-case" id="preview-collections">{heading}<div className="ns-case-grid">{items.slice(0, 3).map((item, index) => <article key={item.id} className="ns-sample-card"><div className="ns-sample-image" style={{ background: ctx.palette[(index % 3) + 1] }}>{item.image ? <img src={item.image} alt={item.name} /> : <div className="ns-generated-art" style={{ background: `linear-gradient(135deg,${ctx.palette[1]},${ctx.palette[2]})` }} />}</div><small>PROJECT / 0{index + 1}</small><strong>{item.name}</strong><p>{item.category} · A considered project with a clear outcome.</p><button className="ns-preview-action action-light" onClick={ctx.openLead}>View project <ArrowUpRight size={12} /></button></article>)}</div></section>;
-  if (variant === "timeline") return <section className="ns-content content-timeline" id="preview-collections">{heading}<div className="ns-timeline">{items.slice(0, 4).map((item, index) => <div key={item.id}><span>0{index + 1}</span><strong>{item.name}</strong><p>{item.category}</p></div>)}</div></section>;
-  if (variant === "lookbook") return <section className="ns-content content-lookbook" id="preview-collections">{heading}<div className="ns-lookbook-grid">{cards}</div></section>;
-  if (variant === "editorial-grid") return <section className="ns-content content-editorial" id="preview-collections">{heading}<div className="ns-editorial-grid">{cards}</div></section>;
-  return <section className="ns-content content-dense" id="preview-collections">{heading}<div className="ns-product-grid">{cards}</div></section>;
+  if (renderVariant === "rail") return section(<div className="ns-lookbook-rail">{cards}</div>);
+  if (renderVariant === "bento") return section(<div className="ns-bento"><div className="ns-bento-feature">{cards[0]}</div><div className="ns-bento-side">{cards.slice(1, 3)}</div><div className="ns-bento-list">{items.slice(3, 6).map((item, index) => <div key={item.id}><span>0{index + 1}</span><strong>{item.name}</strong><small>{item.category}</small></div>)}</div></div>);
+  if (renderVariant === "masonry") return section(<div className="ns-masonry">{cards.map((card, index) => <div key={items[index].id} className={`ns-masonry-item masonry-${(index % 3) + 1}`}>{card}</div>)}</div>);
+  if (renderVariant === "spec-list") return section(<div className="ns-trade-table">{items.slice(0, 5).map((item, index) => <div key={item.id} className="trade-row"><span>0{index + 1}</span><strong>{item.name}</strong><span>{item.category}</span><span>{item.price || "Ask for pricing"}</span><button className="ns-preview-action action-dark" onClick={() => ctx.addToCart(item.productId)}>Add to order</button></div>)}</div>);
+  if (renderVariant === "menu-list") return section(<div className="ns-menu-list">{items.slice(0, 5).map((item, index) => <button key={item.id} className="ns-menu-row" onClick={ctx.openLead}><span>0{index + 1}</span><strong>{item.name}</strong><i /><span>{item.price || "Ask for today's price"}</span><ArrowUpRight size={13} /></button>)}</div>);
+  if (renderVariant === "property-grid") return section(<><div className="ns-property-search"><input aria-label="Search available options" placeholder="Search by location, type or requirement" value={ctx.activeCategory} onChange={event => ctx.setActiveCategory(event.target.value)} /><button onClick={ctx.openLead}><Search size={15} /> Request options</button></div><div className="ns-listing-grid">{cards}</div></>);
+  if (renderVariant === "service-list") return section(<div className="ns-service-list">{items.slice(0, 5).map((item, index) => <div key={item.id}><span>0{index + 1}</span><div><strong>{item.name}</strong><small>{item.category} · Clear scope and a defined next step</small></div><b>{item.price || "Request a quote"}</b><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Book</button></div>)}</div>);
+  if (renderVariant === "case-grid") return section(<div className="ns-case-grid">{items.slice(0, 3).map((item, index) => <article key={item.id} className="ns-sample-card"><div className="ns-sample-image" style={{ background: ctx.palette[(index % 3) + 1] }}><SafeImage src={item.image || ctx.imageFor("story", index)} alt={item.name} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} /></div><small>PROJECT / 0{index + 1}</small><strong>{item.name}</strong><p>{item.category} · A considered project with a clear outcome.</p><button className="ns-preview-action action-light" onClick={ctx.openLead}>View project <ArrowUpRight size={12} /></button></article>)}</div>);
+  if (renderVariant === "timeline") return section(<div className="ns-timeline">{items.slice(0, 4).map((item, index) => <div key={item.id}><span>0{index + 1}</span><strong>{item.name}</strong><p>{item.category}</p></div>)}</div>);
+  if (renderVariant === "lookbook") return section(<div className="ns-lookbook-grid">{cards}</div>);
+  if (renderVariant === "editorial-grid") return section(<div className="ns-editorial-grid">{cards}</div>);
+  return section(<div className="ns-product-grid">{cards}</div>);
 }
 
 function SiteSection({ ctx, name, index, variant }: { ctx: SiteContext; name: string; index: number; variant: SectionVariant }) {
   const body = ctx.template.sampleContent?.sections?.[index]?.body || sectionBody(name, index, ctx.industryName);
-  const image = ctx.image;
   const eyebrow = `${String(index + 1).padStart(2, "0")} / ${ctx.industryName.toUpperCase()}`;
   const heading = <div className="ns-section-heading"><span>{eyebrow}</span><h3>{name}</h3><p>{body}</p></div>;
   const id = index === 0 ? "preview-story" : undefined;
@@ -208,13 +312,13 @@ function SiteSection({ ctx, name, index, variant }: { ctx: SiteContext; name: st
 
   switch (variant) {
     case "feature":
-      return <section {...common}>{heading}<div className="ns-story-feature">{image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(135deg,${ctx.palette[1]},${ctx.palette[2]})` }} />}<div><span>THE DETAIL</span><h4>{ctx.categories[0] ?? name}</h4><p>Thoughtful presentation, useful information and a clear reason to choose this business.</p><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Find out more <ArrowUpRight size={12} /></button></div></div></section>;
+      return <section {...common}>{heading}<div className="ns-story-feature"><SafeImage src={ctx.imageFor("story", index)} alt={`${ctx.industryName} story`} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} /><div><span>THE DETAIL</span><h4>{ctx.categories[0] ?? name}</h4><p>Thoughtful presentation, useful information and a clear reason to choose this business.</p><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Find out more <ArrowUpRight size={12} /></button></div></div></section>;
     case "grid":
       return <section {...common}>{heading}<div className="ns-story-grid">{ctx.categories.slice(0, 3).map((item, itemIndex) => <article key={item}><span>0{itemIndex + 1}</span><strong>{item}</strong><p>{sectionBody(item, itemIndex, ctx.industryName)}</p></article>)}</div></section>;
     case "gallery":
-      return <section {...common}>{heading}<div className="ns-story-gallery">{[0, 1, 2, 3].map(item => <div key={item} className={`gallery-${item + 1}`}>{image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(${120 + item * 30}deg,${ctx.palette[1]},${ctx.palette[2]})` }} />}<span>{ctx.categories[item] ?? `0${item + 1}`}</span></div>)}</div></section>;
+      return <section {...common}>{heading}<div className="ns-story-gallery">{[0, 1, 2, 3].map(item => <div key={item} className={`gallery-${item + 1}`}><SafeImage src={ctx.imageFor("gallery", item)} alt={`${ctx.industryName} gallery ${item + 1}`} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} /><span>{ctx.categories[item] ?? `0${item + 1}`}</span></div>)}</div></section>;
     case "story":
-      return <section {...common}><div className="ns-story-feature"><div><span>THE STORY</span><h4>{name}</h4><p>{body}</p><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Read more <ArrowUpRight size={12} /></button></div>{image ? <img src={image} alt="" /> : <div className="ns-generated-art" style={{ background: `linear-gradient(135deg,${ctx.palette[1]},${ctx.palette[2]})` }} />}</div></section>;
+      return <section {...common}><div className="ns-story-feature"><div><span>THE STORY</span><h4>{name}</h4><p>{body}</p><button className="ns-preview-action action-dark" onClick={ctx.openLead}>Read more <ArrowUpRight size={12} /></button></div><SafeImage src={ctx.imageFor("story", index)} alt={`${ctx.industryName} story`} palette={ctx.palette} style={{ objectPosition: ctx.focalPoint }} /></div></section>;
     case "quote":
       return <section {...common}><div className="ns-story-quote"><span>IN THEIR WORDS</span><blockquote>“{body}”</blockquote><small>{ctx.industryName} · customer note</small></div></section>;
     case "proof":
@@ -236,24 +340,36 @@ function SiteSection({ ctx, name, index, variant }: { ctx: SiteContext; name: st
 }
 
 function SiteFooter({ ctx }: { ctx: SiteContext }) {
-  const { recipe, title, business, industryName, live } = ctx;
-  const contact = <div><span>Contact</span><strong>{business?.contactEmail || "hello@yourbusiness.ng"}</strong><strong>{business?.phone || "+234 800 000 0000"}</strong></div>;
+  const { recipe, title, business, industryName, live, contactEmail, contactPhone, socialLinks, brandDescription, logoUrl } = ctx;
+  const email = contactEmail || business?.contactEmail || "hello@yourbusiness.ng";
+  const phone = contactPhone || business?.phone || "+234 800 000 0000";
+  const contact = <div><span>Contact</span><strong>{email}</strong><strong>{phone}</strong></div>;
+  const social = socialLinks.length ? <div><span>Follow along</span>{socialLinks.slice(0, 3).map(link => <a key={`${link.label}-${link.url}`} href={link.url} target="_blank" rel="noreferrer">{link.label}</a>)}</div> : <div><span>Follow along</span><strong>Instagram / WhatsApp</strong></div>;
   const legal = <small>© 2026 {industryName}. {live ? "Official business storefront." : "Sample content for template preview."}</small>;
-  if (recipe.footer === "statement") return <footer id="preview-contact" className="ns-preview-footer footer-statement"><div><span>LET'S MAKE SOMETHING WORTH REMEMBERING</span><strong>{title}</strong></div><div className="ns-footer-contact">{contact}</div>{legal}</footer>;
-  if (recipe.footer === "columns") return <footer id="preview-contact" className="ns-preview-footer footer-columns"><div><strong>{title}</strong><span>{recipe.label}</span></div><div><span>Explore</span><strong>Discover</strong><strong>Our story</strong><strong>Contact</strong></div>{contact}{legal}</footer>;
-  if (recipe.footer === "utility") return <footer id="preview-contact" className="ns-preview-footer footer-utility"><div><strong>{title}</strong><span>Trade supply and fulfilment</span></div><div><span>SUPPORT</span><strong>Bulk orders</strong><strong>Delivery coverage</strong></div>{contact}{legal}</footer>;
-  if (recipe.footer === "compact") return <footer id="preview-contact" className="ns-preview-footer footer-compact"><div><strong>{title}</strong><span>{recipe.label}</span></div>{contact}{legal}</footer>;
-  return <footer id="preview-contact" className="ns-preview-footer footer-editorial"><div><strong>{title}</strong><span>{recipe.composition === "portfolio" ? "Independent creative practice" : "Made for good business."}</span></div>{contact}<div><span>Follow along</span><strong>Instagram / WhatsApp</strong></div>{legal}</footer>;
+  const brand = <div>{logoUrl ? <SafeImage src={logoUrl} alt={`${title} logo`} palette={ctx.palette} className="ns-footer-logo" /> : null}<strong>{title}</strong><span>{brandDescription || (recipe.composition === "portfolio" ? "Independent creative practice" : "Made for good business.")}</span></div>;
+  if (recipe.footer === "statement") return <footer id="preview-contact" className="ns-preview-footer footer-statement"><div><span>LET'S MAKE SOMETHING WORTH REMEMBERING</span><strong>{title}</strong><small>{brandDescription}</small></div><div className="ns-footer-contact">{contact}</div>{social}{legal}</footer>;
+  if (recipe.footer === "columns") return <footer id="preview-contact" className="ns-preview-footer footer-columns">{brand}<div><span>Explore</span><strong>Discover</strong><strong>Our story</strong><strong>Contact</strong></div>{contact}{social}{legal}</footer>;
+  if (recipe.footer === "utility") return <footer id="preview-contact" className="ns-preview-footer footer-utility"><div><strong>{title}</strong><span>Trade supply and fulfilment</span></div><div><span>SUPPORT</span><strong>Bulk orders</strong><strong>Delivery coverage</strong></div>{contact}{social}{legal}</footer>;
+  if (recipe.footer === "compact") return <footer id="preview-contact" className="ns-preview-footer footer-compact">{brand}{contact}{social}{legal}</footer>;
+  return <footer id="preview-contact" className="ns-preview-footer footer-editorial">{brand}{contact}{social}{legal}</footer>;
 }
 
 function SitePanel({ ctx }: { ctx: SiteContext }) {
-  const { panel, setPanel, submitted, setSubmitted, cart, cartItems, business, live, createOrder, orderError } = ctx;
+  const { panel, setPanel, submitted, setSubmitted, cart, cartItems, business, live, createOrder, orderError, recipe, contactEmail, contactPhone } = ctx;
   if (!panel) return null;
-  return <div className="ns-preview-panel">
+  const heading = panel === "cart" ? `Your bag · ${cart} item(s)` : panel === "order" ? "Place an order" : panel === "booking" ? "Request an appointment" : panel === "reservation" ? "Check availability" : panel === "viewing" ? "Arrange a viewing" : panel === "enrolment" ? "Enquire about enrolment" : panel === "quote" ? "Request a quote" : "Send an enquiry";
+  const intro = panel === "booking" ? "Choose a service and a time that works for you." : panel === "reservation" ? "Share your dates and the business will confirm availability." : panel === "viewing" ? "Tell the agent which property or area you would like to see." : panel === "enrolment" ? "Tell the admissions team which programme interests you." : panel === "quote" ? "Share the scope, quantity or event details so the business can quote accurately." : panel === "order" ? "Send your order request and the business will confirm pickup or delivery." : "Tell the business what you need and how to reach you.";
+  const dateLabel = panel === "booking" ? "Preferred date and time" : panel === "reservation" ? "Check-in and check-out dates" : panel === "viewing" ? "Preferred viewing date" : panel === "enrolment" ? "Preferred start date" : "Preferred date";
+  const detailLabel = panel === "booking" ? "Service or treatment" : panel === "reservation" ? "Room or number of guests" : panel === "viewing" ? "Property or area" : panel === "enrolment" ? "Programme or course" : panel === "quote" ? "Scope, quantity or event details" : "What do you need?";
+  const email = contactEmail || business?.contactEmail;
+  const phone = contactPhone || business?.phone;
+  return <div className="ns-preview-panel" data-conversion={recipe.conversion}>
     <button className="ns-panel-close" onClick={() => setPanel(null)} aria-label="Close panel"><X size={15} /></button>
-    {submitted ? <><Check size={22} /><h4>{live ? "Order request sent" : "Request received"}</h4><p>{live ? "The business has received your pickup order request." : "This is a sample preview interaction."}</p></> : <>
-      <span className="ns-site-kicker">PREVIEW INTERACTION</span>
-      <h4>{panel === "cart" ? `Your bag · ${cart} item(s)` : panel === "booking" ? "Request an appointment" : panel === "quote" ? "Request trade pricing" : "Send an enquiry"}</h4>
+    {submitted ? <><Check size={22} /><h4>{live ? "Request sent" : "Request received"}</h4><p>{live ? "The business has received your request and will follow up." : "This is a sample preview interaction."}</p></> : <>
+      <span className="ns-panel-preview-label">PREVIEW INTERACTION</span>
+      <span className="ns-site-kicker">{recipe.artDirection.label.toUpperCase()} / {recipe.conversion.toUpperCase()}</span>
+      <h4>{heading}</h4>
+      <p>{intro}</p>
       {panel === "cart" && live && business?.slug ? <form onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -275,17 +391,19 @@ function SitePanel({ ctx }: { ctx: SiteContext }) {
       </form> : panel === "cart" ? <>
         <p>Your sample items are saved in this preview basket.</p>
         <button className="ns-preview-action action-accent" onClick={() => setSubmitted(true)}>Continue to sample checkout</button>
-      </> : live ? <div className="ns-live-contact"><p>Contact {business?.name || "the business"} directly to discuss your request.</p>{business?.contactEmail && <a href={`mailto:${business.contactEmail}?subject=${encodeURIComponent("Website enquiry")}`}>Email the business</a>}{business?.phone && <a href={`tel:${business.phone}`}>Call {business.phone}</a>}</div> : <form onSubmit={event => { event.preventDefault(); setSubmitted(true); }}>
+      </> : live ? <div className="ns-live-contact"><p>Contact {business?.name || "the business"} directly to discuss your request.</p>{email && <a href={`mailto:${email}?subject=${encodeURIComponent(`${heading} — website enquiry`)}`}>Email the business</a>}{phone && <a href={`tel:${phone}`}>Call {phone}</a>}</div> : <form onSubmit={event => { event.preventDefault(); setSubmitted(true); }}>
         <input required placeholder="Your name" />
         <input required type="email" placeholder="Email address" />
-        <textarea placeholder={panel === "booking" ? "Preferred date or service" : "Tell us what you need"} rows={3} />
+        <input placeholder={dateLabel} />
+        <input placeholder={detailLabel} />
+        <textarea placeholder={panel === "quote" ? "Delivery location, quantities and timeline" : "Anything else the business should know"} rows={3} />
         <button type="submit">Send sample request <ArrowUpRight size={12} /></button>
       </form>}
     </>}
   </div>;
 }
 
-export function TemplateSiteRenderer({ template, subcategories = [], device, business, products, live = false, sections, hiddenSections = [], heroTitle, heroSubtitle, ctaLabel, primaryColor, accentColor, fontFamily, heroLayout = "split", showAnnouncement = true }: {
+export function TemplateSiteRenderer({ template, subcategories = [], device, business, products, live = false, sections, hiddenSections = [], heroTitle, heroSubtitle, ctaLabel, primaryColor, accentColor, fontFamily, heroLayout = "split", showAnnouncement = true, logoUrl = null, heroImageUrl = null, sectionImages = {}, galleryImages = [], imageFocalPoint = "50% 50%", announcement = "Welcome to our store", navigationLinks = [], contactEmail = null, contactPhone = null, socialLinks = [], brandDescription = "" }: {
   template: MarketplaceTemplate;
   subcategories?: string[];
   device: "desktop" | "tablet" | "mobile";
@@ -302,6 +420,17 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
   fontFamily?: "serif" | "sans" | "display";
   heroLayout?: "split" | "center" | "image";
   showAnnouncement?: boolean;
+  logoUrl?: string | null;
+  heroImageUrl?: string | null;
+  sectionImages?: Record<string, string>;
+  galleryImages?: string[];
+  imageFocalPoint?: string;
+  announcement?: string;
+  navigationLinks?: Array<{ label: string; href: string }>;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  socialLinks?: Array<{ label: string; url: string }>;
+  brandDescription?: string;
 }) {
   const baseConfig = template.designConfig || defaultDesign;
   const config: DesignConfig = {
@@ -311,7 +440,7 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
       ? [primaryColor ?? baseConfig.palette[0], baseConfig.palette[1], accentColor ?? baseConfig.palette[2], baseConfig.palette[3]]
       : baseConfig.palette,
   };
-  const recipe = resolveIndustryRecipe(template.designKey || config.recipe, template.industryGroup ?? config.industryGroup);
+  const recipe = resolveIndustryDesign(template.designKey || config.recipe, template.industrySlug, template.industryGroup ?? config.industryGroup);
   const palette = config.palette?.length === 4
     ? [config.palette[0], config.palette[1], getIndustryAccent(template.industrySlug, config.industryGroup, config.palette[2]), config.palette[3]]
     : defaultDesign.palette;
@@ -328,9 +457,21 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
     onSuccess: () => { setSubmitted(true); setCart(0); setCartItems({}); },
     onError: error => setOrderError(error.message),
   });
-  const image = template.previewImage || null;
+  const imageFor = (role: ImageRole, index = 0): string | null => {
+    if (role === "hero") return heroImageUrl || sectionImages.hero || imageForRole(template.industrySlug, "hero") || template.previewImage;
+    if (role === "gallery") return galleryImages[index] || sectionImages.gallery || imageForRole(template.industrySlug, "gallery", index) || template.previewImage;
+    if (role === "story") return sectionImages.story || imageForRole(template.industrySlug, "story", index) || template.previewImage;
+    if (role === "detail") return sectionImages.detail || imageForRole(template.industrySlug, "detail", index) || imageForRole(template.industrySlug, "gallery", index) || template.previewImage;
+    return sectionImages.product || imageForRole(template.industrySlug, "product", index) || imageForRole(template.industrySlug, "gallery", index) || template.previewImage;
+  };
+  const image = imageFor("hero");
   const title = industryName.split(/and|&|,/i)[0].trim();
-  const configuredSections = (sections?.length ? sections : config.sections?.length ? config.sections : template.sampleContent?.sections?.map(section => section.title) ?? fallbackSections);
+  const legacySections = !config.artDirection;
+  const configuredSections = sections?.length
+    ? sections
+    : config.sections?.length && !legacySections
+      ? config.sections
+      : sectionNamesForDesign(recipe, config.sections?.length || 5);
   const visibleSections = configuredSections.filter(name => !hiddenSections.includes(name));
   const sectionVariants = recipeSectionVariants(recipe, visibleSections.length);
   const previewProducts = products?.length
@@ -340,19 +481,31 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
   const addToCart = (productId?: number) => {
     setCart(value => value + 1);
     if (live && productId) setCartItems(current => ({ ...current, [productId]: (current[productId] || 0) + 1 }));
-    setPanel("cart");
+    setPanel(recipe.conversion === "order" ? "order" : "cart");
     setSubmitted(false);
     setOrderError("");
   };
-  const openLead = () => {
-    setPanel(["booking", "menu", "service-list", "split-panel"].includes(recipe.hero) || ["service-list", "menu-list"].includes(recipe.content) ? "booking" : ["product-stage", "spec-list"].includes(recipe.hero) || recipe.content === "spec-list" ? "quote" : "enquiry");
-    setSubmitted(false);
+  const conversionPanel = (): Panel => recipe.conversion === "quote" ? "quote" : recipe.conversion === "booking" ? "booking" : recipe.conversion === "reservation" ? "reservation" : recipe.conversion === "viewing" ? "viewing" : recipe.conversion === "enrolment" ? "enrolment" : recipe.conversion === "order" ? "order" : "enquiry";
+  const openLead = () => { setPanel(conversionPanel()); setSubmitted(false); };
+  const ctaAction = () => {
+    if (live && (recipe.conversion === "cart" || recipe.conversion === "order")) {
+      document.getElementById("preview-collections")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    openLead();
   };
+  const defaultLinks = [
+    { label: "Discover", href: "#preview-collections" },
+    { label: "Our story", href: "#preview-story" },
+    { label: "Contact", href: "#preview-contact" },
+  ];
   const ctx: SiteContext = {
-    template, recipe, config, palette, industryName, title, categories, products: previewProducts, image, device, live, business,
-    menuOpen, setMenuOpen, panel, setPanel, submitted, setSubmitted, orderError, cart, cartItems, addToCart, openLead, createOrder, activeCategory, setActiveCategory,
+    template, recipe, config, palette, industryName, title, categories, products: previewProducts, image, imageFor,
+    focalPoint: imageFocalPoint, device, live, business,
+    menuOpen, setMenuOpen, panel, setPanel, submitted, setSubmitted, orderError, cart, cartItems, addToCart, openLead, ctaAction, createOrder, activeCategory, setActiveCategory,
     hasCustomCopy: Boolean(heroTitle || heroSubtitle || ctaLabel),
-    showAnnouncement,
+    showAnnouncement, announcement, navigationLinks: navigationLinks.length ? navigationLinks : defaultLinks,
+    logoUrl, contactEmail, contactPhone, socialLinks, brandDescription,
   };
   const displayTemplate = heroTitle || heroSubtitle || ctaLabel ? {
     ...template,
@@ -366,11 +519,16 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
   ctx.template = displayTemplate;
 
   return <div
-    className={`ns-preview-site composition-${config.composition} design-${template.designKey} recipe-${recipe.key} font-${config.font} density-${config.density} device-${device} nav-${recipe.nav} type-${recipe.type} surface-${recipe.surface} motion-${recipe.motion} layout-${recipe.nav} hero-layout-${heroLayout} announcement-${showAnnouncement ? "on" : "off"}`}
+    className={`ns-preview-site composition-${config.composition} design-${template.designKey} recipe-${recipe.key} art-${recipe.artFamily} conversion-${recipe.conversion} font-${config.font} density-${config.density} device-${device} nav-${recipe.nav} type-${recipe.type} surface-${recipe.surface} motion-${recipe.motion} layout-${recipe.nav} hero-layout-${heroLayout} announcement-${showAnnouncement ? "on" : "off"}`}
     data-template-id={template.id}
     data-design-key={template.designKey}
     data-industry-slug={template.industrySlug}
     data-recipe={recipe.key}
+    data-art-family={recipe.artFamily}
+    data-art-signature={recipe.artSignature}
+    data-art-label={recipe.artDirection.label}
+    data-image-set={recipe.artDirection.imageryKey}
+    data-conversion={recipe.conversion}
     data-nav={recipe.nav}
     data-hero={recipe.hero}
     data-content={recipe.content}
@@ -379,7 +537,6 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
     data-surface={recipe.surface}
     style={{ "--ns-ink": palette[0], "--ns-soft": palette[1], "--ns-accent": palette[2], "--ns-paper": palette[3] } as CSSProperties}
   >
-    {showAnnouncement && recipe.nav !== "utility" && <div className="ns-announcement"><span>Free delivery on qualifying orders</span><span>Made for Nigerian business</span></div>}
     <SiteNav ctx={ctx} />
     <SiteHero ctx={ctx} />
     <ProductCollection ctx={ctx} variant={recipe.content} />

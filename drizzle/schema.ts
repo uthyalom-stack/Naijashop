@@ -56,6 +56,14 @@ export type SiteTemplateDesignConfig = {
   industryGroup: string;
   modules: string[];
   recipe?: string;
+  artDirection?: {
+    family: string;
+    label: string;
+    signature: string;
+    signatureSection: string;
+    conversion: string;
+    imageryKey: string;
+  };
 };
 
 export const siteTemplates = pgTable("siteTemplates", {
@@ -442,6 +450,17 @@ export type StorefrontConfig = {
   accentColor: string;
   heroImageUrl: string | null;
   logoUrl: string | null;
+  faviconUrl?: string | null;
+  brandDescription?: string;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  socialLinks?: Array<{ label: string; url: string }>;
+  sectionImages?: Record<string, string>;
+  galleryImages?: string[];
+  imageFocalPoint?: string;
+  navigationLinks?: Array<{ label: string; href: string }>;
+  pagesContent?: Array<{ name: string; description: string; visible: boolean }>;
+  sectionLayouts?: Record<string, string>;
   aboutTitle: string;
   aboutBody: string;
 };

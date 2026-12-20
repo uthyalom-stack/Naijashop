@@ -7,6 +7,7 @@ import {
   storefrontRevisions, storefrontSettings, type StorefrontConfig,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+import { storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { assertBusinessAccess } from "./platformRouter";
 import { resolveTemplateSelection } from "./templateRouter";
@@ -37,9 +38,26 @@ const defaultConfig = (name: string): StorefrontConfig => ({
   accentColor: "#1E3A32",
   heroImageUrl: null,
   logoUrl: null,
+  faviconUrl: null,
+  brandDescription: `Discover products and collections from ${name}.`,
+  contactEmail: null,
+  contactPhone: null,
+  socialLinks: [],
+  sectionImages: {},
+  galleryImages: [],
+  imageFocalPoint: "50% 50%",
+  navigationLinks: [
+    { label: "Discover", href: "#preview-collections" },
+    { label: "Our story", href: "#preview-story" },
+    { label: "Contact", href: "#preview-contact" },
+  ],
+  pagesContent: [],
+  sectionLayouts: {},
   aboutTitle: `About ${name}`,
   aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
 });
+
+const imageRef = z.string().trim().max(2048).refine(value => /^(https?:\/\/|\/)/.test(value), "Use an https URL or a site-relative image path.");
 
 async function secureTemplateConfig(
   db: NonNullable<Awaited<ReturnType<typeof getDb>>>, businessId: number, config: StorefrontConfig,
@@ -90,8 +108,19 @@ const configSchema = z.object({
   announcement: z.string().trim().max(180),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  heroImageUrl: z.string().url().max(2048).nullable(),
-  logoUrl: z.string().url().max(2048).nullable(),
+  heroImageUrl: imageRef.nullable(),
+  logoUrl: imageRef.nullable(),
+  faviconUrl: imageRef.nullable().optional(),
+  brandDescription: z.string().trim().max(400).optional(),
+  contactEmail: z.string().trim().email().max(320).nullable().optional(),
+  contactPhone: z.string().trim().max(32).nullable().optional(),
+  socialLinks: z.array(z.object({ label: z.string().trim().min(1).max(40), url: z.string().trim().url().max(2048) })).max(8).optional(),
+  sectionImages: z.record(z.string().trim().max(40), imageRef).optional(),
+  galleryImages: z.array(imageRef).max(24).optional(),
+  imageFocalPoint: z.string().trim().max(40).optional(),
+  navigationLinks: z.array(z.object({ label: z.string().trim().min(1).max(40), href: z.string().trim().min(1).max(240) })).max(12).optional(),
+  pagesContent: z.array(z.object({ name: z.string().trim().min(1).max(60), description: z.string().trim().max(600), visible: z.boolean() })).max(20).optional(),
+  sectionLayouts: z.record(z.string().trim().max(60), z.string().trim().max(40)).optional(),
   aboutTitle: z.string().trim().max(180),
   aboutBody: z.string().trim().max(3000),
 });
@@ -125,6 +154,45 @@ export const storefrontRouter = router({
       isPublished: settings?.isPublished ?? false,
       publishedAt: settings?.publishedAt ?? null,
     };
+  }),
+
+  uploadImage: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(),
+    fileName: z.string().trim().min(1).max(180),
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+    dataBase64: z.string().min(1).max(7_000_000),
+  })).mutation(async ({ ctx, input }) => {
+    await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
+    const encoded = input.dataBase64.replace(/^data:[^;]+;base64,/, "");
+    const data = Buffer.from(encoded, "base64");
+    if (!data.length || data.length > 5 * 1024 * 1024) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Storefront images must be smaller than 5 MB." });
+    }
+    const signatures: Record<string, (bytes: Buffer) => boolean> = {
+      "image/jpeg": bytes => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+      "image/png": bytes => bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+      "image/webp": bytes => bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP",
+      "image/avif": bytes => bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp" && /avif|avis/.test(bytes.toString("ascii", 8, 16)),
+    };
+    if (!signatures[input.contentType](data)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "The uploaded file does not match its declared image format." });
+    }
+    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" } as const)[input.contentType];
+    try {
+      const uploaded = await storagePutPublic(
+        `businesses/${input.businessId}/storefront/${randomUUID()}.${extension}`,
+        data,
+        input.contentType,
+      );
+      return { url: uploaded.url, key: uploaded.key };
+    } catch (error) {
+      throw new TRPCError({
+        code: "SERVICE_UNAVAILABLE",
+        message: error instanceof Error && error.message.includes("R2 is not configured")
+          ? "Image storage is not configured yet. Add the Cloudflare R2 credentials before uploading storefront images."
+          : "The image could not be uploaded. Check storage configuration and try again.",
+      });
+    }
   }),
 
   saveDraft: protectedProcedure.input(z.object({
