@@ -390,6 +390,24 @@ export type BuilderDraft = {
   fontFamily?: "serif" | "sans" | "display";
   heroLayout?: "split" | "center" | "image";
   showAnnouncement?: boolean;
+  logoUrl?: string;
+  faviconUrl?: string;
+  brandDescription?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  socialLinks?: string;
+  heroImageUrl?: string;
+  sectionImageStory?: string;
+  sectionImageProduct?: string;
+  sectionImageDetail?: string;
+  galleryImages?: string;
+  imageFocalPoint?: string;
+  announcement?: string;
+  aboutTitle?: string;
+  aboutBody?: string;
+  footerNote?: string;
+  navigationLinks?: string;
+  pages?: string;
   updatedAt: string;
 };
 
@@ -433,6 +451,12 @@ export function readBuilderDraft(): BuilderDraft {
       { id: "story", name: "Brand story", visible: true },
       { id: "trust", name: "Trust and delivery notes", visible: true },
     ],
+    brandDescription: "Thoughtfully made footwear for full days and the in-between.",
+    announcement: "Free delivery on qualifying orders",
+    navigationLinks: "Discover|#preview-collections\nOur story|#preview-story\nContact|#preview-contact",
+    pages: "Home|The main storefront|true\nAbout|The story behind the business|true\nContact|Ways to get in touch|true",
+    imageFocalPoint: "50% 50%",
+    socialLinks: "Instagram|https://instagram.com\nWhatsApp|https://wa.me/2348000000000",
     updatedAt: "Just now",
   });
 }

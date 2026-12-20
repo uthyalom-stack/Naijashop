@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { industryDirectory, siteTemplates, siteTemplateVersions, type SiteTemplateDesignConfig } from "../drizzle/schema";
 import { getDb } from "./db";
 import { getIndustryAccent } from "../shared/templateArtDirection";
+import { resolveIndustryDesign, sectionNamesForDesign } from "../shared/industryArtDirection";
+import { imageForRole } from "../shared/templateImagery";
 import {
   previewConfigForTemplate,
   sampleContentForTemplate,
@@ -111,34 +113,40 @@ function industryContext(industry: Industry) {
 }
 
 function previewFor(industry: Industry): string | null {
-  if (["fashion","bags-accessories","bridal","modest-fashion","fashion-rental"].includes(industry.slug)) return "/assets/loom-editorial.jpg";
-  if (industry.slug === "footwear") return "/assets/solemate-sneaker.webp";
-  if (["beauty","hair-wigs","makeup","salon","nail-studio","spa-wellness"].includes(industry.slug)) return "/assets/nuru-skincare.jpeg";
-  return null;
+  return imageForRole(industry.slug, "hero");
 }
 
 export async function seedTemplatesForIndustry(db: Database, industry: Industry) {
-  const rows = templatePresets.map((preset,index) => ({
-    id:`${industry.slug}-${preset.key}`,
-    industrySlug:industry.slug,
-    name:`${industry.name} — ${preset.name}`,
-    description:`${preset.description} Designed for ${industry.name.toLowerCase()} businesses, with ${industryContext(industry)}.`,
-    style:preset.style,layout:preset.layout,designKey:preset.key,
-    designConfig:{
-      composition:preset.composition,hero:preset.hero,font:preset.font,density:preset.density,
-      palette:paletteForIndustry(industry,preset.palette),sections:preset.sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
-      industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,recipe:preset.key,
-    } satisfies SiteTemplateDesignConfig,
-    ...templateMetadataFor({
-      name:`${industry.name} — ${preset.name}`,industry,composition:preset.composition,
-      modules:industry.modules,sections:preset.sections,
-    }),
-    supportedFeatures:featuresFor(industry),
-    access:(index>=6 && index<10) || index>=15?"Premium":"Free",
-    minPlan:(index>=6 && index<10) || index>=15?"GROWTH":"FREE",
-    featured:index<=1,status:"published",version:1,publishedVersion:1,
-    previewImage:previewFor(industry),sortOrder:index+1,
-  }));
+  const rows = templatePresets.map((preset,index) => {
+    const design = resolveIndustryDesign(preset.key, industry.slug, industry.groupName);
+    const sections = sectionNamesForDesign(design, preset.sections.length);
+    return {
+      id:`${industry.slug}-${preset.key}`,
+      industrySlug:industry.slug,
+      name:`${industry.name} — ${preset.name}`,
+      description:`${preset.description} Designed for ${industry.name.toLowerCase()} businesses, with ${industryContext(industry)}.`,
+      style:preset.style,layout:preset.layout,designKey:preset.key,
+      designConfig:{
+        composition:preset.composition,hero:preset.hero,font:preset.font,density:preset.density,
+        palette:paletteForIndustry(industry,preset.palette),sections,navigation:preset.navigation,cardStyle:preset.cardStyle,
+        industryName:industry.name,industryGroup:industry.groupName,modules:industry.modules,recipe:preset.key,
+        artDirection:{
+          family:design.artFamily,label:design.artDirection.label,signature:design.artDirection.signature,
+          signatureSection:design.artDirection.signatureSection,conversion:design.artDirection.conversion,
+          imageryKey:design.artDirection.imageryKey,
+        },
+      } satisfies SiteTemplateDesignConfig,
+      ...templateMetadataFor({
+        name:`${industry.name} — ${preset.name}`,industry,composition:preset.composition,
+        modules:industry.modules,sections,
+      }),
+      supportedFeatures:featuresFor(industry),
+      access:(index>=6 && index<10) || index>=15?"Premium":"Free",
+      minPlan:(index>=6 && index<10) || index>=15?"GROWTH":"FREE",
+      featured:index<=1,status:"published",version:1,publishedVersion:1,
+      previewImage:previewFor(industry),sortOrder:index+1,
+    };
+  });
   const created = await db.insert(siteTemplates).values(rows).returning();
   if (created.length) {
     await db.insert(siteTemplateVersions).values(created.map(template=>({
@@ -153,19 +161,26 @@ export async function refreshTemplatesForIndustry(db: Database, previous: Indust
   for (const template of templates) {
     const version = template.version + 1;
     const suffix = template.name.startsWith(previous.name) ? template.name.slice(previous.name.length) : ` — ${template.designKey}`;
+    const design = resolveIndustryDesign(template.designKey, updated.slug, updated.groupName);
+    const sections = sectionNamesForDesign(design, template.designConfig.sections.length || 5);
     const next = {
       ...template,
       name:`${updated.name}${suffix}`,
       description:`${template.description.replace(/ (?:Adapted for|Designed for) .*$/,"").replace(previous.name,updated.name)} Designed for ${updated.name.toLowerCase()} businesses, with ${industryContext(updated)}.`,
       designConfig:{
         ...template.designConfig,industryName:updated.name,industryGroup:updated.groupName,
-        modules:updated.modules,palette:paletteForIndustry(updated,template.designConfig.palette),
+        modules:updated.modules,palette:paletteForIndustry(updated,template.designConfig.palette),sections,
+        artDirection:{
+          family:design.artFamily,label:design.artDirection.label,signature:design.artDirection.signature,
+          signatureSection:design.artDirection.signatureSection,conversion:design.artDirection.conversion,
+          imageryKey:design.artDirection.imageryKey,
+        },
       },
       supportedFeatures:featuresFor(updated),
       ...templateMetadataFor({
         name:`${updated.name}${suffix}`,industry:updated,
         composition:template.designConfig.composition,modules:updated.modules,
-        sections:template.designConfig.sections,
+        sections,
       }),
       previewImage:previewFor(updated),
       version,

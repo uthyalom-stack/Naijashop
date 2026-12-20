@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useLocation } from "wouter";
 import { getIndustryAccent } from "../../../shared/templateArtDirection";
+import { getIndustryArtDirection, resolveIndustryDesign, sectionNamesForDesign } from "../../../shared/industryArtDirection";
+import { TEMPLATE_IMAGE_SETS } from "../../../shared/templateImagery";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Heart, LayoutGrid, Monitor, Package, Phone, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tablet, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { formatNaira, readFavourites, saveFavourites, saveIndustry } from "@/lib/demoData";
@@ -350,9 +352,12 @@ export function TemplateMarketplace() {
           <div className="ns-market-empty"><Search size={24} /><h3>{onlyFavourites ? "No favourites on this page yet." : "No templates match those filters."}</h3><p>Try a broader search or clear the filters.</p><button onClick={clearFilters}>Clear filters</button></div>
         ) : (
           <div className="ns-template-grid">
-            {templates.map(template => (
-              <article className="ns-template-card" key={template.id} data-template-id={template.id} data-industry-slug={template.industrySlug} data-design-key={template.designKey} data-composition={template.designConfig.composition}>
-                <div className={`ns-template-art art-${template.designConfig.composition}`} style={{ background: template.designConfig.palette?.[1] || "#e8e1d8" }}>
+            {templates.map(template => {
+              const art = getIndustryArtDirection(template.industrySlug, template.industryGroup);
+              const cardImage = template.previewImage || TEMPLATE_IMAGE_SETS[art.imageryKey]?.[0]?.src;
+              return (
+              <article className="ns-template-card" key={template.id} data-template-id={template.id} data-industry-slug={template.industrySlug} data-design-key={template.designKey} data-composition={template.designConfig.composition} data-art-family={art.family} data-art-signature={art.signatureSection} data-image-set={art.imageryKey}>
+                <div className={`ns-template-art art-${template.designConfig.composition}${cardImage ? " has-image" : ""}`} style={{ background: template.designConfig.palette?.[1] || "#e8e1d8", backgroundImage: cardImage ? `linear-gradient(180deg, #0b0b0b33, #0b0b0bcc), url("${cardImage}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }}>
                   <div className="ns-template-art-top">
                     <span>{template.featured ? "FEATURED" : template.industryName}</span>
                     <button aria-label={favourites.includes(template.id) ? "Remove favourite" : "Add favourite"} disabled={user.isFetching || (!!user.data && favouritesQuery.isFetching) || toggleFavourite.isPending} onClick={() => onFavourite(template.id)}><Heart size={15} fill={favourites.includes(template.id) ? "currentColor" : "none"} /></button>
@@ -374,7 +379,8 @@ export function TemplateMarketplace() {
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
         {total > 48 && (
@@ -438,6 +444,8 @@ export function TemplateAdmin() {
   const [palette, setPalette] = useState<string[]>(defaultDesign.palette);
   const [navigation, setNavigation] = useState("minimal top navigation");
   const [cardStyle, setCardStyle] = useState("editorial cards");
+  const [signatureSection, setSignatureSection] = useState("");
+  const [imageryKey, setImageryKey] = useState("community");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [sections, setSections] = useState("");
   const [supportedPagesText, setSupportedPagesText] = useState("");
@@ -455,6 +463,9 @@ export function TemplateAdmin() {
     setHero(selected.designConfig.hero); setFont(selected.designConfig.font); setDensity(selected.designConfig.density);
     setPalette([...selected.designConfig.palette]); setNavigation(selected.designConfig.navigation);
     setCardStyle(selected.designConfig.cardStyle); setPreviewImage(selected.previewImage);
+    const art = getIndustryArtDirection(selected.industrySlug, selected.industryGroup);
+    setSignatureSection(selected.designConfig.artDirection?.signatureSection || art.signatureSection);
+    setImageryKey(selected.designConfig.artDirection?.imageryKey || art.imageryKey);
     setSections(selected.designConfig.sections.join("\n"));
     setSupportedPagesText((selected.supportedPages || supportedPagesForComposition(selected.designConfig.composition)).join("\n"));
     setSampleContentText(JSON.stringify(selected.sampleContent || sampleContentForTemplate({ name: selected.name, industryName: selected.industryName, composition: selected.designConfig.composition, sections: selected.designConfig.sections, categories: selected.designConfig.modules }), null, 2));
@@ -496,12 +507,23 @@ export function TemplateAdmin() {
     if (!parsed) return;
     const assignedIndustry = industriesQuery.data?.find(item => item.id === industrySlug);
     const modules = assignedIndustry?.modules || selected.designConfig.modules;
+    const assignedGroup = assignedIndustry?.group || selected.industryGroup || "Commerce";
+    const design = resolveIndustryDesign(designKey, industrySlug, assignedGroup);
+    const sectionNames = sections.split("\n").map(value => value.trim()).filter(Boolean);
     const config: DesignConfig = {
       ...selected.designConfig, composition, hero, font, density, palette, navigation, cardStyle,
-      sections: sections.split("\n").map(value => value.trim()).filter(Boolean),
+      sections: sectionNames.length ? sectionNames : sectionNamesForDesign(design, 5),
       industryName: assignedIndustry?.name || selected.industryName,
-      industryGroup: assignedIndustry?.group || selected.industryGroup || "Commerce",
+      industryGroup: assignedGroup,
       modules,
+      artDirection: {
+        family: design.artFamily,
+        label: design.artDirection.label,
+        signature: design.artDirection.signature,
+        signatureSection: signatureSection || design.artDirection.signatureSection,
+        conversion: design.artDirection.conversion,
+        imageryKey: imageryKey || design.artDirection.imageryKey,
+      },
     };
     const supportedFeatures = [...new Set([...modules, ...(assignedIndustry?.group === "Commerce" ? ["Products", "Cart"] : ["Enquiries", "Contact forms"])])];
     update.mutate({
@@ -581,6 +603,9 @@ export function TemplateAdmin() {
               <label>Content density<select value={density} onChange={event => setDensity(event.target.value as DesignConfig["density"])}>{["airy","balanced","dense"].map(item => <option key={item}>{item}</option>)}</select></label>
               <label>Navigation style<input value={navigation} onChange={event => setNavigation(event.target.value)} /></label>
               <label>Product / service card style<input value={cardStyle} onChange={event => setCardStyle(event.target.value)} /></label>
+              <label>Art direction signature<input value={signatureSection} onChange={event => setSignatureSection(event.target.value)} placeholder="e.g. The current collection" /></label>
+              <label>Imagery set<select value={imageryKey} onChange={event => setImageryKey(event.target.value)}>{Object.keys(TEMPLATE_IMAGE_SETS).map(key => <option key={key} value={key}>{key}</option>)}</select></label>
+              <div className="wide ns-admin-art-facts"><div><span>Art family</span><strong>{getIndustryArtDirection(industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).family}</strong></div><div><span>Conversion flow</span><strong>{getIndustryArtDirection(industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).conversion}</strong></div><div><span>Image roles</span><strong>hero · story · gallery · product · detail</strong></div></div>
               <label className="wide">Hero / preview image URL<input value={previewImage || ""} onChange={event => setPreviewImage(event.target.value.trim() || null)} placeholder="/assets/your-image.jpg or https://…" /></label>
               <div className="wide ns-admin-palette-field"><span>Brand colour palette</span><div className="ns-admin-palette">{palette.map((colour, index) => <label key={index}>Colour {index + 1}<input type="color" value={colour} onChange={event => setPalette(current => current.map((value, i) => i === index ? event.target.value : value))} /></label>)}</div></div>
               <label>Access<select value={access} onChange={event => { setAccess(event.target.value as typeof access); if (event.target.value === "Free") setMinPlan("FREE"); else setMinPlan("GROWTH"); }}><option>Free</option><option>Premium</option></select></label>
@@ -593,7 +618,7 @@ export function TemplateAdmin() {
               <label className="wide">Preview configuration (JSON)<textarea rows={4} value={previewConfigText} onChange={event => setPreviewConfigText(event.target.value)} /></label>
             </div>
             <div className="ns-admin-editor-actions">
-              <button onClick={() => setPreview({ ...selected, name, description, industrySlug, industryName: industriesQuery.data?.find(item => item.id === industrySlug)?.name || selected.industryName, industrySubcategories: industriesQuery.data?.find(item => item.id === industrySlug)?.subcategories || selected.industrySubcategories, style, layout, access, minPlan, featured, previewImage, designKey, supportedPages: supportedPagesText.split("\n").map(value => value.trim()).filter(Boolean), designConfig: { ...selected.designConfig, composition, hero, font, density, palette, navigation, cardStyle, sections: sections.split("\n").filter(Boolean), industryName: industriesQuery.data?.find(item => item.id === industrySlug)?.name || selected.industryName, industryGroup: industriesQuery.data?.find(item => item.id === industrySlug)?.group || selected.industryGroup || "Commerce", modules: industriesQuery.data?.find(item => item.id === industrySlug)?.modules || selected.designConfig.modules } } as MarketplaceTemplate)}><Eye size={14} /> Preview changes</button>
+              <button onClick={() => setPreview({ ...selected, name, description, industrySlug, industryName: industriesQuery.data?.find(item => item.id === industrySlug)?.name || selected.industryName, industrySubcategories: industriesQuery.data?.find(item => item.id === industrySlug)?.subcategories || selected.industrySubcategories, style, layout, access, minPlan, featured, previewImage, designKey, supportedPages: supportedPagesText.split("\n").map(value => value.trim()).filter(Boolean), designConfig: { ...selected.designConfig, composition, hero, font, density, palette, navigation, cardStyle, sections: sections.split("\n").filter(Boolean), industryName: industriesQuery.data?.find(item => item.id === industrySlug)?.name || selected.industryName, industryGroup: industriesQuery.data?.find(item => item.id === industrySlug)?.group || selected.industryGroup || "Commerce", modules: industriesQuery.data?.find(item => item.id === industrySlug)?.modules || selected.designConfig.modules, artDirection: { family: resolveIndustryDesign(designKey, industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).artFamily, label: resolveIndustryDesign(designKey, industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).artDirection.label, signature: resolveIndustryDesign(designKey, industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).artDirection.signature, signatureSection, conversion: resolveIndustryDesign(designKey, industrySlug, industriesQuery.data?.find(item => item.id === industrySlug)?.group).artDirection.conversion, imageryKey } } } as MarketplaceTemplate)}><Eye size={14} /> Preview changes</button>
               <button onClick={() => { setQuery(""); setStatus("all"); setPage(0); duplicate.mutate({ id: selected.id }); }}>Duplicate</button>
               <button onClick={() => setStatusMutation.mutate({ id: selected.id, action: selected.status === "archived" ? "restore" : "archive" })}>{selected.status === "archived" ? "Restore" : "Archive"}</button>
               <button data-testid="template-save" className="ns-primary-button" onClick={save} disabled={update.isPending}>Save new version</button>

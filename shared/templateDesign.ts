@@ -40,7 +40,23 @@ export type HeroVariant =
   | "lookbook"
   | "statement"
   | "product-stage"
-  | "split-panel";
+  | "split-panel"
+  | "campaign-cover"
+  | "product-focus"
+  | "menu-board"
+  | "package-board"
+  | "stay-gallery"
+  | "search-results"
+  | "inventory-grid"
+  | "service-trust"
+  | "course-catalogue"
+  | "case-study"
+  | "coverage-map"
+  | "craft-detail"
+  | "shelf"
+  | "event-gallery"
+  | "local-welcome"
+  | "trade-spec";
 
 export type ContentVariant =
   | "editorial-grid"
@@ -54,7 +70,26 @@ export type ContentVariant =
   | "lookbook"
   | "service-list"
   | "case-grid"
-  | "timeline";
+  | "timeline"
+  | "collection-grid"
+  | "lookbook-rail"
+  | "size-fit"
+  | "craft-detail"
+  | "gift-edit"
+  | "menu-board"
+  | "package-tiers"
+  | "room-list"
+  | "property-results"
+  | "vehicle-list"
+  | "service-pricing"
+  | "course-list"
+  | "case-study-grid"
+  | "coverage-list"
+  | "clinic-services"
+  | "event-gallery"
+  | "shelf"
+  | "inventory-grid"
+  | "trade-spec";
 
 export type StoryVariant =
   | "split"
@@ -262,7 +297,7 @@ export const DESIGN_RECIPES: Record<string, DesignRecipe> = {
   }),
   "alt-case-study": recipe({
     key: "alt-case-study", label: "Case Study Journal", composition: "portfolio",
-    style: "Editorial", layout: "Content-focused", nav: "overlay", hero: "statement",
+    style: "Editorial", layout: "Content-focused", nav: "overlay", hero: "case-study",
     content: "case-grid", story: "split", footer: "editorial", type: "serif-editorial",
     surface: "paper", density: "airy", motion: "reveal",
     sections: ["gallery", "story", "quote", "process", "cta"],
@@ -334,8 +369,9 @@ export function resolveIndustryRecipe(
   return next;
 }
 
-export function designRecipeSignature(recipe: DesignRecipe): string {
+export function designRecipeSignature(recipe: DesignRecipe & { artFamily?: string; artSignature?: string }): string {
   return [
+    recipe.artFamily ?? "", recipe.artSignature ?? "",
     recipe.nav, recipe.hero, recipe.content, recipe.story, recipe.footer,
     recipe.type, recipe.surface, recipe.density, recipe.motion,
     recipe.sections.join(","),

@@ -4,6 +4,9 @@ import { industrySlugForVersion, nextTemplateVersion, publishedVersionAfterActio
 import { templatePresets } from "./templateSeeds";
 import { normalizeTemplatePages, previewConfigForTemplate, sampleContentForTemplate, supportedPagesForComposition } from "../shared/templateMetadata";
 import { DESIGN_RECIPE_KEYS, DESIGN_RECIPES, designRecipeSignature, heroCopyFor, resolveIndustryRecipe } from "../shared/templateDesign";
+import { FAMILY_ART_DIRECTION, INDUSTRY_ART_DIRECTION, resolveIndustryDesign, sectionNamesForDesign } from "../shared/industryArtDirection";
+import { INDUSTRY_IMAGERY_KEY, TEMPLATE_IMAGE_SETS } from "../shared/templateImagery";
+import { existsSync } from "node:fs";
 
 describe("template marketplace access rules", () => {
   it("allows free templates on every paid plan", () => {
@@ -143,10 +146,14 @@ describe("Phase 2 template seed", () => {
       expect(recipe.surface).toBeTruthy();
       expect(recipe.sections.length).toBeGreaterThanOrEqual(4);
     }
-    expect(templateRenderer).toContain("resolveIndustryRecipe");
+    expect(templateRenderer).toContain("resolveIndustryDesign");
     expect(templateRenderer).toContain("recipeSectionVariants");
-    expect(templateRenderer).toContain("heroCopyFor");
+    expect(templateRenderer).toContain("sectionNamesForDesign");
     expect(templateRenderer).toContain("data-recipe");
+    expect(templateRenderer).toContain("data-art-family");
+    expect(templateRenderer).toContain("data-art-signature");
+    expect(templateRenderer).toContain("data-conversion");
+    expect(templateRenderer).toContain("imageForRole");
     expect(templateRenderer).toContain("data-nav");
     expect(templateRenderer).toContain("data-content");
   });
@@ -203,6 +210,76 @@ describe("Phase 2 template seed", () => {
     expect(sample.heroTitle).not.toContain("Fashion Editorial");
     expect(sample.sections).toHaveLength(2);
     expect(normalizeTemplatePages(["Home", "Home", "Contact"], "editorial")).toEqual(["Home", "Contact"]);
+  });
+
+  it("gives every industry an explicit art-direction family and copy", () => {
+    const productionSlugs = Object.keys(INDUSTRY_ART_DIRECTION).filter(slug => slug !== "qa-test-industry-renamed");
+    expect(productionSlugs.length).toBeGreaterThanOrEqual(106);
+    expect(Object.keys(FAMILY_ART_DIRECTION).length).toBe(16);
+    for (const slug of productionSlugs) {
+      const art = INDUSTRY_ART_DIRECTION[slug];
+      expect(art.headline.length, `Missing headline for ${slug}`).toBeGreaterThan(10);
+      expect(art.subhead.length, `Missing subhead for ${slug}`).toBeGreaterThan(20);
+      expect(art.cta.length, `Missing CTA for ${slug}`).toBeGreaterThan(3);
+      expect(art.signatureSection.length, `Missing signature section for ${slug}`).toBeGreaterThan(3);
+      expect(FAMILY_ART_DIRECTION[art.family], `Unknown family for ${slug}`).toBeTruthy();
+    }
+  });
+
+  it("keeps every family hero, content, story and navigation mapping injective", () => {
+    for (const [family, config] of Object.entries(FAMILY_ART_DIRECTION)) {
+      for (const [name, map] of [["hero", config.heroMap], ["content", config.contentMap], ["story", config.storyMap], ["nav", config.navMap]] as const) {
+        const values = Object.values(map);
+        expect(new Set(values).size, `${family} ${name} map is not injective`).toBe(values.length);
+      }
+    }
+  });
+
+  it("resolves twenty genuinely distinct designs for every industry", () => {
+    const productionSlugs = Object.keys(INDUSTRY_ART_DIRECTION).filter(slug => slug !== "qa-test-industry-renamed");
+    for (const slug of productionSlugs) {
+      const signatures = new Set(DESIGN_RECIPE_KEYS.map(key => designRecipeSignature(resolveIndustryDesign(key, slug, INDUSTRY_ART_DIRECTION[slug].family))));
+      expect(signatures.size, `Design collision in ${slug}`).toBe(20);
+      const sections = new Set(DESIGN_RECIPE_KEYS.map(key => sectionNamesForDesign(resolveIndustryDesign(key, slug, INDUSTRY_ART_DIRECTION[slug].family), 6).join("|")));
+      expect(sections.size, `Section collision in ${slug}`).toBe(20);
+    }
+  });
+
+  it("maps every industry to a licensed local image set with all renderer roles", () => {
+    for (const slug of Object.keys(INDUSTRY_ART_DIRECTION)) {
+      const key = INDUSTRY_IMAGERY_KEY[slug];
+      expect(key, `Missing imagery mapping for ${slug}`).toBeTruthy();
+      const images = TEMPLATE_IMAGE_SETS[key];
+      expect(images?.length, `Missing images for ${slug}`).toBeGreaterThanOrEqual(2);
+      for (const image of images) {
+        expect(image.source).toMatch(/^https:\/\/commons\.wikimedia\.org\//);
+        expect(image.license.length).toBeGreaterThan(2);
+        expect(existsSync(new URL(`../client/public${image.src}`, import.meta.url)), `Missing file ${image.src}`).toBe(true);
+      }
+    }
+  });
+
+  it("uses distinct industry families for fashion, jewellery, footwear and electronics", () => {
+    expect(INDUSTRY_ART_DIRECTION.fashion.family).toBe("fashion-editorial");
+    expect(INDUSTRY_ART_DIRECTION.jewelry.family).toBe("accessories-luxury");
+    expect(INDUSTRY_ART_DIRECTION.footwear.family).toBe("footwear-commerce");
+    expect(INDUSTRY_ART_DIRECTION.electronics.family).toBe("footwear-commerce");
+    expect(INDUSTRY_ART_DIRECTION.restaurant.family).toBe("food-menu");
+    expect(INDUSTRY_ART_DIRECTION.hotel.family).toBe("hospitality-stay");
+    expect(INDUSTRY_ART_DIRECTION["real-estate"].family).toBe("property-search");
+    expect(INDUSTRY_ART_DIRECTION.logistics.family).toBe("logistics-coverage");
+    expect(INDUSTRY_ART_DIRECTION.education.family).toBe("education-learning");
+    expect(INDUSTRY_ART_DIRECTION.legal.family).toBe("professional-trust");
+  });
+
+  it("exposes merchant editing controls and upload handling in the builder", () => {
+    const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
+    for (const control of ["Brand description", "Logo URL", "Favicon URL", "Contact email", "Social links", "Hero image URL", "Gallery image URLs", "Image focal point", "Navigation links", "Pages (Name|description|visible per line)", "Upload logo", "Upload hero image"]) {
+      expect(home, `Missing builder control: ${control}`).toContain(control);
+    }
+    expect(home).toContain("storefront.uploadImage");
+    expect(home).toContain("navigationLinks");
+    expect(home).toContain("pagesContent");
   });
 
   it("defines the exact 390 by 844 mobile preview contract", () => {

@@ -1159,3 +1159,11 @@ img { display: block; max-width: 100%; }
 .template-handoff dd{margin:0;color:#4f4a43;font-size:8px;line-height:1.4}
 .template-handoff p{margin:0;color:#8a8379;font-size:8px;line-height:1.5}
 @media(max-width:760px){.ns-industry-directory{grid-template-columns:1fr}.ns-preview-pages{display:none}.ns-market-results{flex-direction:column;gap:4px}.template-handoff dl{grid-template-columns:1fr}}
+
+/* Marketplace cards use licensed industry imagery when available; the abstract
+   layout remains as the fallback for custom templates without an image. */
+.ns-template-art.has-image:before { background: linear-gradient(180deg, #0000001f, #000000a8); }
+.ns-template-art.has-image .ns-template-art-layout { opacity: 0; }
+.ns-template-art.has-image .ns-template-art-top span { background: #111111d9; color: #fff; }
+.ns-template-art.has-image .ns-template-art-top button { background: #ffffff; color: #282722; }
+.ns-template-art.has-image .ns-art-preview { background: #fff; color: #222; }
