@@ -238,6 +238,29 @@ try {
   assert.equal(afterDesignReload.designKey, selected.designKey, "Template identity did not survive design edits and reload");
   step("design controls, direct copy edits and reload persistence verified");
 
+  // 3b. AI proposals must be explicit: nothing changes until the merchant approves.
+  await page.getByRole("button", { name: "AI studio", exact: true }).click();
+  const beforeProposal = await siteFacts(page);
+  await page.getByLabel("What should change?").fill("Make the homepage feel more premium and editorial while keeping my products and contact details.");
+  await page.getByRole("button", { name: /Generate proposal/ }).click();
+  const proposalPanel = page.locator(".wb-proposal");
+  await proposalPanel.waitFor({ timeout: 30000 });
+  const proposalSummary = (await proposalPanel.locator("p").first().innerText()).trim();
+  assert.ok(proposalSummary.length > 10, "AI proposal did not include a summary");
+  assert.ok(await proposalPanel.getByRole("button", { name: /Apply to draft/ }).isVisible(), "AI proposal could not be approved");
+  assert.equal((await siteFacts(page)).signature, beforeProposal.signature, "AI proposal changed the draft before the merchant approved it");
+  await proposalPanel.getByRole("button", { name: /Apply to draft/ }).click();
+  await page.getByText(/AI changes applied to your draft/).waitFor({ timeout: 20000 });
+  const afterProposal = await siteFacts(page);
+  assert.equal(afterProposal.designKey, selected.designKey, "Applying an AI proposal replaced the selected template");
+  assert.equal(afterProposal.recipe, selected.recipe, "Applying an AI proposal changed the selected design recipe");
+  // A proposal may carry its own palette, so the merchant restores their accent.
+  await page.getByRole("button", { name: "Design", exact: true }).click();
+  await page.locator('.wb-color-grid label:has-text("accent") input[type="color"]').fill("#1b7a55");
+  await page.getByRole("button", { name: /Save draft/ }).click();
+  await page.getByText("Draft saved.").waitFor({ timeout: 15000 });
+  step("AI proposal stayed pending until approval and kept the selected template");
+
   // 4. Page management.
   const pageRows = page.locator(".wb-pages .wb-page");
   const startPages = await pageRows.count();
