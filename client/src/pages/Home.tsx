@@ -44,6 +44,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { setActiveBusinessId, useActiveBusiness } from "@/lib/activeBusiness";
 import { TemplateMarketplace, TemplateAdmin, IndustryAdmin, TemplateSiteRenderer, type MarketplaceTemplate } from "@/components/TemplateMarketplace";
 import {
   addDemoOrder,
@@ -245,10 +246,8 @@ function WorkspaceRail({ active, onChange }: { active: string; onChange: (value:
 }
 
 function WorkspaceTopbar({ title, onMobileMenu, mobileOpen }: { title: string; onMobileMenu: () => void; mobileOpen: boolean }) {
-  const businessesQuery = trpc.businesses.list.useQuery();
-  const [selectedBusinessId, setSelectedBusinessId] = useState<number | undefined>();
-  useEffect(() => { if (selectedBusinessId === undefined && businessesQuery.data?.length) setSelectedBusinessId(businessesQuery.data[0].id); }, [businessesQuery.data, selectedBusinessId]);
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu} aria-expanded={mobileOpen} aria-controls="merchant-navigation" aria-label={mobileOpen ? "Close workspace navigation" : "Open workspace navigation"}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions">{businessesQuery.data && businessesQuery.data.length > 0 && <select className="business-switcher" aria-label="Switch business" value={selectedBusinessId ?? ""} onChange={event => setSelectedBusinessId(Number(event.target.value))}>{businessesQuery.data.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}</select>}<button className="icon-btn" aria-label="Search workspace"><Search size={17} /></button><button className="icon-btn notification" aria-label="Notifications"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+  const { business, businesses } = useActiveBusiness();
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu} aria-expanded={mobileOpen} aria-controls="merchant-navigation" aria-label={mobileOpen ? "Close workspace navigation" : "Open workspace navigation"}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions">{businesses.length > 0 && <select className="business-switcher" aria-label="Switch business" value={business?.id ?? ""} onChange={event => setActiveBusinessId(Number(event.target.value))}>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}<button className="icon-btn" aria-label="Search workspace"><Search size={17} /></button><button className="icon-btn notification" aria-label="Notifications"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -296,8 +295,7 @@ function OrdersView() {
 function BuilderView() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
-  const businessesQuery = trpc.businesses.list.useQuery();
-  const activeBusiness = businessesQuery.data?.[0];
+  const { business: activeBusiness } = useActiveBusiness();
   const activeBusinessId = activeBusiness?.id;
   const storefrontSettingsQuery = trpc.storefront.settings.useQuery({ businessId: activeBusinessId || 0 }, { enabled: !!activeBusinessId });
   const saveStorefrontDraft = trpc.storefront.saveDraft.useMutation();
@@ -477,8 +475,7 @@ function IndustryToolsView() {
 }
 
 function WebsiteLauncher() {
-  const businessesQuery = trpc.businesses.list.useQuery();
-  const business = businessesQuery.data?.[0];
+  const { business } = useActiveBusiness();
   const [previewSlug, setPreviewSlug] = useState("");
   return <div className="subview"><div className="subview-head"><div><span className="eyebrow">WEBSITE STUDIO</span><h2>Your website, under your control.</h2><p>Build pages, edit sections, manage design, SEO and domains, then publish when it is ready.</p></div><Link href="/merchant/website" className="btn btn-coral">Open website studio <ArrowUpRight size={15} /></Link></div><div className="builder-launcher"><div className="panel"><div className="panel-heading"><div><small className="eyebrow">MULTI-PAGE BUILDER</small><h3>Everything a real website needs</h3></div><Palette size={17} /></div><ul className="launcher-list"><li><Check size={14} /> Live desktop, tablet and 390 × 844 mobile editing</li><li><Check size={14} /> Pages, navigation, sections, undo and redo</li><li><Check size={14} /> Section library for services, menus, listings, FAQs and more</li><li><Check size={14} /> Global colours, typography, spacing, header and footer</li><li><Check size={14} /> SEO, preview links, revisions and custom domains</li><li><Check size={14} /> AI proposals you review before applying</li></ul><Link href="/merchant/website" className="btn btn-dark">Start editing <ArrowUpRight size={14} /></Link></div><div className="panel"><div className="panel-heading"><div><small className="eyebrow">PUBLIC PREVIEW</small><h3>Open your published site</h3></div><Globe2 size={17} /></div><p className="launcher-note">Your published website is the customer-facing version. Draft edits stay private until you publish.</p><label>Business website slug<div className="input-with-suffix"><input value={previewSlug || business?.slug || ""} onChange={event => setPreviewSlug(event.target.value)} placeholder="your-business" /><span>.naijashop.store</span></div></label><Link href={business?.slug ? `/store/${business.slug}` : "/merchant"} className="btn btn-secondary">Open storefront <ExternalLink size={14} /></Link></div></div></div>;
 }
@@ -604,6 +601,7 @@ function Onboarding() {
   const createWorkspace = trpc.onboarding.submit.useMutation({
     onSuccess: result => {
       clearDraft.mutate();
+      if (result.business) setActiveBusinessId(result.business.id);
       const chosenTemplateId = localStorage.getItem("naijashop-selected-template");
       if (result.mode === "self_service" && chosenTemplateId) {
         applyChosenTemplate.mutate({ businessId: result.business.id, templateId: chosenTemplateId }, {
