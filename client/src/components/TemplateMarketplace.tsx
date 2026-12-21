@@ -6,6 +6,7 @@ import { getIndustryArtDirection, resolveIndustryDesign, sectionNamesForDesign }
 import { TEMPLATE_IMAGE_SETS } from "../../../shared/templateImagery";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Heart, LayoutGrid, Monitor, Package, Phone, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tablet, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useActiveBusiness } from "@/lib/activeBusiness";
 import { formatNaira, readFavourites, saveFavourites, saveIndustry } from "@/lib/demoData";
 import {
   previewConfigForTemplate,
@@ -132,7 +133,7 @@ export function TemplateMarketplace() {
   const directoryQuery = trpc.industryDirectory.directory.useQuery();
   const industryDiscoveryQuery = trpc.industryDirectory.discover.useQuery();
   const facetsQuery = trpc.templates.facets.useQuery();
-  const businessesQuery = trpc.businesses.list.useQuery(undefined, { enabled: !!user.data });
+  const { business: activeBusiness, isLoading: businessesLoading } = useActiveBusiness({ enabled: !!user.data });
   const favouritesQuery = trpc.templates.favourites.useQuery(undefined, { enabled: !!user.data });
   const initialIndustry = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("industry") : null;
   const [search, setSearch] = useState("");
@@ -206,7 +207,7 @@ export function TemplateMarketplace() {
     });
   };
   const applyTemplate = (template: MarketplaceTemplate, confirmReplace = false) => {
-    const business = businessesQuery.data?.[0];
+    const business = activeBusiness;
     if (!business) { setLocation("/onboarding"); return; }
     setSelectionError("");
     selectTemplate.mutate({ businessId: business.id, templateId: template.id, confirmReplace }, {
@@ -222,7 +223,7 @@ export function TemplateMarketplace() {
     localStorage.setItem("naijashop-selected-template", template.id);
     if (user.isLoading) { setSelectionError("Checking your account…"); return; }
     if (!user.data) { setLocation("/register"); return; }
-    if (businessesQuery.isLoading) { setSelectionError("Checking your business workspace…"); return; }
+    if (businessesLoading) { setSelectionError("Checking your business workspace…"); return; }
     applyTemplate(template);
   };
   const industryChips = (rows: Array<{ id: string; name: string }>) => rows.map(row => (
@@ -375,7 +376,7 @@ export function TemplateMarketplace() {
                   <div className="ns-template-features">{template.supportedFeatures.slice(0, 3).map(item => <span key={item}>{item}</span>)}</div>
                   <div className="ns-template-card-actions">
                     <button onClick={() => setPreview(template)}>View details <ChevronRight size={13} /></button>
-                    <button onClick={() => useTemplate(template)} disabled={selectTemplate.isPending || user.isLoading || (!!user.data && businessesQuery.isLoading)}>Use template <ArrowUpRight size={13} /></button>
+                    <button onClick={() => useTemplate(template)} disabled={selectTemplate.isPending || user.isLoading || (!!user.data && businessesLoading)}>Use template <ArrowUpRight size={13} /></button>
                   </div>
                 </div>
               </article>

@@ -27,6 +27,7 @@ const app = spawn(process.execPath, ["dist/index.js"], {
     HOST: "127.0.0.1",
     APP_URL: "http://127.0.0.1:3000",
     SESSION_SECRET: "naijashop-phase-one-e2e-session-secret-32-chars-minimum",
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: "200",
     RESEND_API_KEY: "e2e-resend-key",
     RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
     RESEND_API_URL: "http://127.0.0.1:4010/emails",
@@ -35,6 +36,14 @@ const app = spawn(process.execPath, ["dist/index.js"], {
   stdio: "inherit",
 });
 let browser;
+let activePage;
+const seenConsoleErrors = new Set();
+const logConsoleError = message => {
+  const text = message.text().slice(0, 300);
+  if (seenConsoleErrors.has(text)) return;
+  seenConsoleErrors.add(text);
+  console.error("CONSOLE ERROR", text);
+};
 try {
   let healthy = false;
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -44,6 +53,8 @@ try {
   assert.equal(healthy, true, "NaijaShop server did not become healthy");
   browser = await chromium.launch({ headless: true });
   let page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  activePage = page;
+  page.on("pageerror", error => console.error("PAGE ERROR", error.message));
   const openSection = async (targetPage, name) => { await targetPage.getByRole("button", { name, exact: true }).click(); };
   await page.goto("http://127.0.0.1:3000/register");
   await page.getByLabel("Your name").fill("Phase One Tester");
@@ -76,6 +87,9 @@ try {
   await page.close();
   const freshDeviceContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   page = await freshDeviceContext.newPage();
+  activePage = page;
+  page.on("pageerror", error => console.error("PAGE ERROR", error.message));
+  page.on("console", message => { if (message.type() === "error") logConsoleError(message); });
   await page.goto("http://127.0.0.1:3000/login");
   await page.getByLabel("Email address").fill("phase-one-e2e@example.test");
   await page.getByLabel("Password").fill("NaijaShop-E2E-Strong-Password-2026");
@@ -559,31 +573,61 @@ try {
   await page.getByText("Your workspace", { exact: false }).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "Open my workspace" }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
-  await page.getByRole("button", { name: "Storefront", exact: true }).click();
+  // Finish the journey on a phone viewport. The quick workspace navigation and the
+  // hamburger rail are mobile-only controls, so the test must exercise the real
+  // mobile layout rather than a desktop window.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileShortcuts = page.locator(".mobile-shortcuts");
+  await mobileShortcuts.waitFor({ state: "visible", timeout: 15000 });
+  assert.ok(await mobileShortcuts.isVisible(), "Mobile quick navigation is not visible at 390×844");
+  assert.equal(await mobileShortcuts.getByRole("button").count(), 5, "Mobile quick navigation is missing shortcuts");
+  await page.getByRole("button", { name: "Open workspace navigation" }).click();
+  await page.locator("#merchant-navigation.mobile-open").waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".workspace-mobile-trigger").getAttribute("aria-expanded"), "true", "Mobile rail did not report itself as open");
+  await page.locator(".workspace-rail").getByRole("button", { name: "Collapse navigation" }).click();
+  await page.locator("#merchant-navigation.mobile-open").waitFor({ state: "detached", timeout: 10000 });
+  assert.equal(await page.locator(".workspace-mobile-trigger").getAttribute("aria-expanded"), "false", "Mobile rail did not close from its own close control");
+  await mobileShortcuts.getByRole("button", { name: "Store", exact: true }).click();
+  await page.locator(".mobile-shortcuts").getByRole("button", { name: "Store", exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("link", { name: /Open website studio/ }).first().click();
+  await page.waitForURL("**/merchant/website", { timeout: 15000 });
   await page.getByTestId("builder-template-handoff").waitFor({ timeout: 15000 });
   await page.getByText(/sections and sample content transferred/).waitFor({ timeout: 10000 });
-  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
-  const selectedTemplateLabel = (await page.locator(".selected-template-card strong").textContent())?.trim() || "";
-  assert.ok(selectedTemplateLabel.includes(chosenTemplateName || "missing selected template"), `Builder did not retain the selected template: ${selectedTemplateLabel}`);
-  assert.ok(await page.locator(".ns-preview-site").count(), "Selected template was not applied during merchant onboarding");
-  await page.getByLabel("Hero title").fill("SoleMate Personal Direction");
-  await page.getByLabel("Show announcement bar").uncheck();
-  await page.getByText("SoleMate Personal Direction").waitFor({ timeout: 10000 });
-  const selectedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
+  await page.locator(".wb-preview-frame .sf-root").waitFor({ timeout: 20000 });
+  const handoffText = await page.getByTestId("builder-template-handoff").innerText();
+  assert.ok(chosenTemplateName && handoffText.includes(chosenTemplateName), `Builder did not retain the selected template: ${handoffText.slice(0, 200)}`);
+  const builderDesignKey = await page.locator(".wb-preview-frame .sf-root").getAttribute("data-design-key");
+  assert.ok(builderDesignKey, "Builder preview did not render the selected template design");
+
+  await page.getByRole("button", { name: "Sections", exact: true }).click();
+  await page.locator(".wb-preview-frame .sf-main > .sf-section").first().click();
+  const heroTitleInput = page.locator(".wb-inspector").getByLabel("Title", { exact: true }).first();
+  await heroTitleInput.waitFor({ timeout: 10000 });
+  await heroTitleInput.fill("SoleMate Personal Direction");
+  await page.locator(".wb-preview-frame").getByText("SoleMate Personal Direction").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Save draft/ }).click();
+  await page.getByText("Draft saved.").waitFor({ timeout: 15000 });
+  await page.reload();
+  await page.locator(".wb-preview-frame .sf-root").waitFor({ timeout: 20000 });
+  assert.equal(await page.locator(".wb-preview-frame .sf-root").getAttribute("data-design-key"), builderDesignKey, "Reloading the builder lost the selected template design");
+  await page.getByText("SoleMate Personal Direction").first().waitFor({ timeout: 10000 });
+
   await page.getByRole("button", { name: /^Publish$/ }).click();
-  await page.getByText("Your storefront is live.").waitFor({ timeout: 15000 });
-  const storefrontPath = await page.locator(".preview-open").getAttribute("href");
-  assert.ok(storefrontPath, "Published storefront did not provide a public path");
-  await page.goto(`http://127.0.0.1:3000${storefrontPath}`);
-  await page.locator(".ns-preview-site").waitFor({ timeout: 15000 });
-  const publishedSiteClass = await page.locator(".ns-preview-site").getAttribute("class");
-  assert.equal(publishedSiteClass, selectedSiteClass, "Published storefront did not retain the selected template composition");
-  await page.getByText("SoleMate Personal Direction").waitFor({ timeout: 10000 });
-  assert.equal(await page.locator(".ns-announcement").count(), 0, "Announcement toggle did not persist to the published storefront");
-  await page.getByText(/Official business storefront/).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: /Publish now/ }).click();
+  await page.getByText(/Your website is live/).waitFor({ timeout: 20000 });
+  await page.getByRole("button", { name: "Domain", exact: true }).click();
+  const storefrontSlug = (await page.locator(".wb-domain-note").innerText()).match(/\/store\/([a-z0-9-]+)/)?.[1];
+  assert.ok(storefrontSlug, "Published storefront did not provide a public path");
+  await page.goto(`http://127.0.0.1:3000/store/${storefrontSlug}`);
+  await page.locator(".sf-root").waitFor({ timeout: 20000 });
+  assert.equal(await page.locator(".sf-root").getAttribute("data-design-key"), builderDesignKey, "Published storefront did not retain the selected template composition");
+  await page.getByText("SoleMate Personal Direction").first().waitFor({ timeout: 10000 });
 
   console.log(`Browser E2E passed: Phase 1 account/workspace flows; all 2,120 published templates across 106 industries opened individually; desktop/tablet/390×844 mobile previews, responsive navigation, hero interactions, distinct design directions, template version/industry restoration, admin lifecycle and merchant template selection.`);
 
+} catch (error) {
+  if (activePage) { console.error("FAILURE URL", activePage.url()); console.error("FAILURE BODY", (await activePage.locator("body").innerText().catch(() => "")).replace(/\n+/g, " | ").slice(0, 1200)); }
+  throw error;
 } finally {
   if (browser) await browser.close();
   app.kill("SIGTERM");

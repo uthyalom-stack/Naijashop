@@ -1,67 +1,36 @@
-import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
   auditLogs, businessMembers, businesses, customers, notifications, orderItems, orders, products, rateLimitBuckets,
-  storefrontRevisions, storefrontSettings, type StorefrontConfig,
+  storefrontEnquiries, storefrontPages, storefrontRevisions, storefrontSettings, type StorefrontConfig,
 } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storagePutPublic } from "./storage";
+import { ENV } from "./_core/env";
 import { buildOrderLineSnapshots } from "./orderLineItems";
 import { assertBusinessAccess } from "./platformRouter";
 import { resolveTemplateSelection } from "./templateRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { hydrateStorefrontConfig } from "./storefrontDefaults";
+import { sanitizeCustomCss } from "../shared/storefrontContent";
+import { getBusinessPlan } from "./subscriptions";
+import { storefrontConfigSchema as configSchema } from "./storefrontSchema";
+import { ensureDraftPages, loadDraftPages, loadTemplateForBusiness } from "./storefrontPages";
+import type { StorefrontPageRecord } from "../shared/storefrontContent";
 
-const defaultConfig = (name: string): StorefrontConfig => ({
-  templateId: null,
-  templateVersion: null,
-  templateSnapshot: null,
-  pages: [],
-  sections: [],
-  hiddenSections: [],
-  sectionStyles: {},
-  designRecipe: null,
-  fontFamily: "sans",
-  heroLayout: "split",
-  showAnnouncement: true,
-  showProducts: true,
-  showAbout: true,
-  showContact: true,
-  ctaLabel: "Explore products",
-  footerNote: "Orders are managed directly by this business.",
-  description: `Discover products and collections from ${name}.`,
-  heroTitle: name,
-  heroSubtitle: "Explore the latest collection and place an order directly with the business.",
-  announcement: "Welcome to our store",
-  primaryColor: "#F05D45",
-  accentColor: "#1E3A32",
-  heroImageUrl: null,
-  logoUrl: null,
-  faviconUrl: null,
-  brandDescription: `Discover products and collections from ${name}.`,
-  contactEmail: null,
-  contactPhone: null,
-  socialLinks: [],
-  sectionImages: {},
-  galleryImages: [],
-  imageFocalPoint: "50% 50%",
-  navigationLinks: [
-    { label: "Discover", href: "#preview-collections" },
-    { label: "Our story", href: "#preview-story" },
-    { label: "Contact", href: "#preview-contact" },
-  ],
-  pagesContent: [],
-  sectionLayouts: {},
-  aboutTitle: `About ${name}`,
-  aboutBody: `Thank you for supporting ${name}. Contact the business for product questions, fulfilment and delivery details.`,
-});
-
-const imageRef = z.string().trim().max(2048).refine(value => /^(https?:\/\/|\/)/.test(value), "Use an https URL or a site-relative image path.");
+type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+type PageInput = Omit<StorefrontPageRecord, "id" | "businessId" | "createdAt" | "updatedAt" | "sortOrder" | "isHome">;
 
 async function secureTemplateConfig(
-  db: NonNullable<Awaited<ReturnType<typeof getDb>>>, businessId: number, config: StorefrontConfig,
+  db: Database, businessId: number, config: StorefrontConfig,
 ) {
+  if (config.theme?.customCss) {
+    const plan = await getBusinessPlan(db, businessId);
+    const allowed = ["pro", "business"].includes(plan.code);
+    config = { ...config, theme: { ...config.theme, customCss: allowed ? sanitizeCustomCss(config.theme.customCss) : "" } };
+  }
   if (!config.templateId) return config;
   const [settings] = await db.select({
     draftConfig: storefrontSettings.draftConfig, publishedConfig: storefrontSettings.publishedConfig,
@@ -85,45 +54,53 @@ async function secureTemplateConfig(
   };
 }
 
-const configSchema = z.object({
-  templateId: z.string().trim().max(160).regex(/^[a-z0-9-]+$/).nullable().optional(),
-  templateVersion: z.number().int().positive().nullable().optional(),
-  templateSnapshot: z.record(z.string(), z.unknown()).nullable().optional(),
-  pages: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  sections: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
-  hiddenSections: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
-  sectionStyles: z.record(z.string(), z.string().trim().max(80)).optional(),
-  designRecipe: z.string().trim().max(80).nullable().optional(),
-  fontFamily: z.enum(["serif", "sans", "display"]).default("sans"),
-  heroLayout: z.enum(["split", "center", "image"]).default("split"),
-  showAnnouncement: z.boolean().default(true),
-  showProducts: z.boolean().default(true),
-  showAbout: z.boolean().default(true),
-  showContact: z.boolean().default(true),
-  ctaLabel: z.string().trim().min(2).max(48).default("Explore products"),
-  footerNote: z.string().trim().max(240).default("Orders are managed directly by this business."),
-  description: z.string().trim().max(1200),
-  heroTitle: z.string().trim().min(2).max(160),
-  heroSubtitle: z.string().trim().max(1200),
-  announcement: z.string().trim().max(180),
-  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  heroImageUrl: imageRef.nullable(),
-  logoUrl: imageRef.nullable(),
-  faviconUrl: imageRef.nullable().optional(),
-  brandDescription: z.string().trim().max(400).optional(),
-  contactEmail: z.string().trim().email().max(320).nullable().optional(),
-  contactPhone: z.string().trim().max(32).nullable().optional(),
-  socialLinks: z.array(z.object({ label: z.string().trim().min(1).max(40), url: z.string().trim().url().max(2048) })).max(8).optional(),
-  sectionImages: z.record(z.string().trim().max(40), imageRef).optional(),
-  galleryImages: z.array(imageRef).max(24).optional(),
-  imageFocalPoint: z.string().trim().max(40).optional(),
-  navigationLinks: z.array(z.object({ label: z.string().trim().min(1).max(40), href: z.string().trim().min(1).max(240) })).max(12).optional(),
-  pagesContent: z.array(z.object({ name: z.string().trim().min(1).max(60), description: z.string().trim().max(600), visible: z.boolean() })).max(20).optional(),
-  sectionLayouts: z.record(z.string().trim().max(60), z.string().trim().max(40)).optional(),
-  aboutTitle: z.string().trim().max(180),
-  aboutBody: z.string().trim().max(3000),
-});
+async function replaceDraftPages(
+  tx: Pick<Database, "delete" | "insert" | "select">, businessId: number, pages: PageInput[],
+) {
+  await tx.delete(storefrontPages).where(eq(storefrontPages.businessId, businessId));
+  if (!pages.length) return;
+  await tx.insert(storefrontPages).values(pages.map((page, index) => ({
+    ...page,
+    businessId,
+    sortOrder: index,
+    isHome: page.kind === "home",
+  })));
+}
+
+function toPageInput(page: StorefrontPageRecord): PageInput {
+  return {
+    slug: page.slug, title: page.title, navLabel: page.navLabel, kind: page.kind,
+    visible: page.visible, seoTitle: page.seoTitle, seoDescription: page.seoDescription, sections: page.sections,
+  };
+}
+
+export function createStorefrontPreviewToken(businessId: number, ttlMs = 1000 * 60 * 60 * 24 * 7): { token: string; expiresAt: Date } {
+  const expiresAt = Date.now() + ttlMs;
+  return {
+    token: `${businessId}.${expiresAt}.${previewTokenFor(businessId, expiresAt)}`,
+    expiresAt: new Date(expiresAt),
+  };
+}
+
+function previewTokenFor(businessId: number, expiresAt: number) {
+  return createHmac("sha256", ENV.cookieSecret)
+    .update(`storefront-preview:${businessId}:${expiresAt}`)
+    .digest("base64url");
+}
+
+export function verifyStorefrontPreviewToken(token: string | undefined): number | null {
+  if (!token) return null;
+  const [businessRaw, expiresRaw, signature] = token.split(".");
+  const businessId = Number(businessRaw);
+  const expiresAt = Number(expiresRaw);
+  if (!Number.isInteger(businessId) || !Number.isInteger(expiresAt) || !signature) return null;
+  if (expiresAt < Date.now()) return null;
+  const expected = previewTokenFor(businessId, expiresAt);
+  const actualBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  if (actualBuffer.length !== expectedBuffer.length || !timingSafeEqual(actualBuffer, expectedBuffer)) return null;
+  return businessId;
+}
 
 async function enforceCheckoutLimit(database: NonNullable<Awaited<ReturnType<typeof getDb>>>, identity: string) {
   const now = new Date();
@@ -144,15 +121,19 @@ async function enforceCheckoutLimit(database: NonNullable<Awaited<ReturnType<typ
 export const storefrontRouter = router({
   settings: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
-    const [business] = await db.select({ name: businesses.name }).from(businesses)
-      .where(eq(businesses.id, input.businessId)).limit(1);
-    if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+    const loaded = await loadTemplateForBusiness(db, input.businessId);
+    const pages = await ensureDraftPages(db, input.businessId);
     const [settings] = await db.select().from(storefrontSettings)
       .where(eq(storefrontSettings.businessId, input.businessId)).limit(1);
     return {
-      config: settings?.draftConfig ?? defaultConfig(business.name),
+      config: hydrateStorefrontConfig(loaded.config, {
+        businessName: loaded.businessName, industryName: loaded.industryName,
+        industryGroup: loaded.industryGroup,
+      }),
+      pages,
       isPublished: settings?.isPublished ?? false,
       publishedAt: settings?.publishedAt ?? null,
+      publishedPageCount: settings?.publishedPages?.length ?? 0,
     };
   }),
 
@@ -198,36 +179,69 @@ export const storefrontRouter = router({
   saveDraft: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     config: configSchema,
+    pages: z.array(z.object({
+      slug: z.string().trim().min(1).max(60).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      title: z.string().trim().min(1).max(120),
+      navLabel: z.string().trim().min(1).max(40),
+      kind: z.enum(["home","about","shop","services","booking","contact","faq","policy","work","listings","menu","gallery","custom"]),
+      visible: z.boolean().default(true),
+      seoTitle: z.string().trim().max(120).default(""),
+      seoDescription: z.string().trim().max(320).default(""),
+      sections: z.array(z.unknown()).max(40).default([]),
+    })).max(20).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     const config = await secureTemplateConfig(db, input.businessId, input.config as StorefrontConfig);
-    await db.insert(storefrontSettings).values({
-      businessId: input.businessId, draftConfig: config, isPublished: false,
-    }).onConflictDoUpdate({
-      target: storefrontSettings.businessId,
-      set: { draftConfig: config, updatedAt: new Date() },
+    const pages = await db.transaction(async tx => {
+      await tx.insert(storefrontSettings).values({
+        businessId: input.businessId, draftConfig: config, isPublished: false,
+      }).onConflictDoUpdate({
+        target: storefrontSettings.businessId,
+        set: { draftConfig: config, updatedAt: new Date() },
+      });
+      if (input.pages) {
+        await replaceDraftPages(tx as unknown as Database, input.businessId, input.pages as unknown as PageInput[]);
+      }
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "storefront.draft_saved", entityType: "storefront",
+        metadata: { pageCount: input.pages?.length ?? undefined },
+      });
+      return loadDraftPages(tx as unknown as Database, input.businessId);
     });
-    await db.insert(auditLogs).values({
-      businessId: input.businessId, actorUserId: ctx.user.id,
-      action: "storefront.draft_saved", entityType: "storefront",
-    });
-    return { success: true as const };
+    return { success: true as const, pages };
   }),
 
   publish: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(),
     config: configSchema,
+    pages: z.array(z.object({
+      slug: z.string().trim().min(1).max(60).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      title: z.string().trim().min(1).max(120),
+      navLabel: z.string().trim().min(1).max(40),
+      kind: z.enum(["home","about","shop","services","booking","contact","faq","policy","work","listings","menu","gallery","custom"]),
+      visible: z.boolean().default(true),
+      seoTitle: z.string().trim().max(120).default(""),
+      seoDescription: z.string().trim().max(320).default(""),
+      sections: z.array(z.unknown()).max(40).default([]),
+    })).max(20).optional(),
   })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
     const config = await secureTemplateConfig(db, input.businessId, input.config as StorefrontConfig);
     return db.transaction(async tx => {
+      if (input.pages) await replaceDraftPages(tx as unknown as Database, input.businessId, input.pages as unknown as PageInput[]);
+      const pages = await loadDraftPages(tx as unknown as Database, input.businessId);
+      if (!pages.some(page => page.kind === "home")) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Add a home page before publishing the website." });
+      }
       const [saved] = await tx.insert(storefrontSettings).values({
         businessId: input.businessId, draftConfig: config,
-        publishedConfig: config, isPublished: true, publishedAt: new Date(),
+        publishedConfig: config, publishedPages: pages,
+        isPublished: true, publishedAt: new Date(),
       }).onConflictDoUpdate({
         target: storefrontSettings.businessId,
         set: {
-          draftConfig: config, publishedConfig: config,
+          draftConfig: config, publishedConfig: config, publishedPages: pages,
           isPublished: true, publishedAt: new Date(), updatedAt: new Date(),
         },
       }).returning({ businessId: storefrontSettings.businessId });
@@ -236,24 +250,44 @@ export const storefrontRouter = router({
         .orderBy(desc(storefrontRevisions.revision)).limit(1);
       const revision = (latest?.revision ?? 0) + 1;
       await tx.insert(storefrontRevisions).values({
-        businessId: input.businessId, revision, snapshot: config, createdByUserId: ctx.user.id,
+        businessId: input.businessId, revision, snapshot: config, pagesSnapshot: pages, createdByUserId: ctx.user.id,
       });
       await tx.insert(auditLogs).values({
         businessId: input.businessId, actorUserId: ctx.user.id,
         action: "storefront.published", entityType: "storefront",
-        metadata: { revision },
+        metadata: { revision, pageCount: pages.length },
       });
-      return { success: true as const, revision, businessId: saved.businessId };
+      return { success: true as const, revision, businessId: saved.businessId, pages };
     });
+  }),
+
+  unpublish: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "storefront");
+    await db.transaction(async tx => {
+      await tx.update(storefrontSettings).set({ isPublished: false, updatedAt: new Date() })
+        .where(eq(storefrontSettings.businessId, input.businessId));
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id,
+        action: "storefront.unpublished", entityType: "storefront",
+      });
+    });
+    return { success: true as const };
   }),
 
   revisions: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
-    return db.select({
+    const rows = await db.select({
       id: storefrontRevisions.id, revision: storefrontRevisions.revision,
-      createdAt: storefrontRevisions.createdAt,
+      createdAt: storefrontRevisions.createdAt, pagesSnapshot: storefrontRevisions.pagesSnapshot,
+      snapshot: storefrontRevisions.snapshot,
     }).from(storefrontRevisions).where(eq(storefrontRevisions.businessId, input.businessId))
       .orderBy(desc(storefrontRevisions.revision)).limit(30);
+    return rows.map(row => ({
+      id: row.id, revision: row.revision, createdAt: row.createdAt,
+      pageCount: row.pagesSnapshot?.length ?? 0,
+      templateId: row.snapshot?.templateId ?? null,
+      publishedAt: row.createdAt,
+    }));
   }),
 
   restoreRevision: protectedProcedure.input(z.object({
@@ -266,10 +300,20 @@ export const storefrontRouter = router({
         eq(storefrontRevisions.businessId, input.businessId),
       )).limit(1);
       if (!revision) throw new TRPCError({ code: "NOT_FOUND", message: "Storefront revision not found." });
-      await tx.update(storefrontSettings).set({
+      const pages = (revision.pagesSnapshot ?? []).map(toPageInput);
+      if (pages.length) await replaceDraftPages(tx as unknown as Database, input.businessId, pages);
+      const [saved] = await tx.update(storefrontSettings).set({
         draftConfig: revision.snapshot, publishedConfig: revision.snapshot,
+        publishedPages: revision.pagesSnapshot ?? [],
         isPublished: true, publishedAt: new Date(), updatedAt: new Date(),
-      }).where(eq(storefrontSettings.businessId, input.businessId));
+      }).where(eq(storefrontSettings.businessId, input.businessId)).returning({ id: storefrontSettings.id });
+      if (!saved) {
+        await tx.insert(storefrontSettings).values({
+          businessId: input.businessId, draftConfig: revision.snapshot,
+          publishedConfig: revision.snapshot, publishedPages: revision.pagesSnapshot ?? [],
+          isPublished: true, publishedAt: new Date(),
+        });
+      }
       await tx.insert(auditLogs).values({
         businessId: input.businessId, actorUserId: ctx.user.id,
         action: "storefront.revision_restored", entityType: "storefront",
@@ -279,8 +323,19 @@ export const storefrontRouter = router({
     });
   }),
 
+  previewLink: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "storefront");
+    const [business] = await db.select({ slug: businesses.slug }).from(businesses)
+      .where(eq(businesses.id, input.businessId)).limit(1);
+    if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "Business not found." });
+    const { token, expiresAt } = createStorefrontPreviewToken(input.businessId);
+    return { token, path: `/store/${business.slug}?preview=${encodeURIComponent(token)}`, expiresAt };
+  }),
+
   get: publicProcedure.input(z.object({
     slug: z.string().trim().min(1).max(96).regex(/^[a-z0-9-]+$/),
+    page: z.string().trim().min(1).max(60).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+    preview: z.string().trim().max(400).optional(),
   })).query(async ({ input }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Storefronts are temporarily unavailable." });
@@ -295,10 +350,18 @@ export const storefrontRouter = router({
     const [settings] = await db.select({
       isPublished: storefrontSettings.isPublished,
       publishedConfig: storefrontSettings.publishedConfig,
+      publishedPages: storefrontSettings.publishedPages,
+      draftConfig: storefrontSettings.draftConfig,
     }).from(storefrontSettings).where(eq(storefrontSettings.businessId, business.id)).limit(1);
-    if (!settings?.isPublished || !settings.publishedConfig) {
+    const previewBusinessId = verifyStorefrontPreviewToken(input.preview);
+    const isPreview = previewBusinessId === business.id;
+    const config = isPreview ? settings?.draftConfig : settings?.publishedConfig;
+    if (!config || (!isPreview && !settings?.isPublished)) {
       throw new TRPCError({ code: "NOT_FOUND", message: "This business has not published its storefront yet." });
     }
+    const pages = isPreview ? await loadDraftPages(db, business.id) : (settings?.publishedPages ?? []);
+    const page = input.page ? pages.find(item => item.slug === input.page) : pages.find(item => item.isHome) ?? pages[0];
+    const notFound = Boolean(input.page && !page);
     const catalogue = await db.select({
       id: products.id, name: products.name, sku: products.sku, category: products.category,
       description: products.description, price: products.price, stockQuantity: products.stockQuantity,
@@ -306,7 +369,63 @@ export const storefrontRouter = router({
     }).from(products).where(and(
       eq(products.businessId, business.id), eq(products.status, "active"),
     )).orderBy(products.createdAt).limit(100);
-    return { business, settings: settings.publishedConfig, products: catalogue };
+    const salesRows = catalogue.length ? await db.select({
+      productId: orderItems.productId,
+      sold: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`,
+    }).from(orderItems).innerJoin(orders, eq(orderItems.orderId, orders.id)).where(and(
+      eq(orders.businessId, business.id), eq(orders.paymentStatus, "paid"), ne(orders.status, "cancelled"),
+    )).groupBy(orderItems.productId) : [];
+    const salesByProduct = new Map(salesRows.filter(row => row.productId !== null).map(row => [row.productId!, Number(row.sold)]));
+    return {
+      business,
+      settings: config,
+      pages,
+      page: page ?? null,
+      notFound,
+      isPreview,
+      products: catalogue.map(product => ({ ...product, salesCount: salesByProduct.get(product.id) ?? 0 })),
+    };
+  }),
+
+  submitEnquiry: publicProcedure.input(z.object({
+    slug: z.string().trim().min(1).max(96).regex(/^[a-z0-9-]+$/),
+    pageSlug: z.string().trim().min(1).max(60).default("home"),
+    type: z.enum(["contact", "booking", "quote", "enquiry", "newsletter"]).default("contact"),
+    name: z.string().trim().min(2).max(160),
+    email: z.string().trim().email().max(320).optional().or(z.literal("")),
+    phone: z.string().trim().min(7).max(32).optional().or(z.literal("")),
+    message: z.string().trim().min(2).max(3000),
+  })).mutation(async ({ ctx, input }) => {
+    const ip = ctx.req.ip || ctx.req.socket.remoteAddress || "unknown";
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Enquiries are temporarily unavailable." });
+    await enforceCheckoutLimit(db, `enquiry:${ip}`);
+    const [business] = await db.select({ id: businesses.id, name: businesses.name })
+      .from(businesses).where(and(eq(businesses.slug, input.slug), eq(businesses.status, "active"))).limit(1);
+    if (!business) throw new TRPCError({ code: "NOT_FOUND", message: "This storefront could not be found." });
+    const [settings] = await db.select({ isPublished: storefrontSettings.isPublished })
+      .from(storefrontSettings).where(eq(storefrontSettings.businessId, business.id)).limit(1);
+    if (!settings?.isPublished) throw new TRPCError({ code: "NOT_FOUND", message: "This storefront is not accepting enquiries." });
+    await db.insert(storefrontEnquiries).values({
+      businessId: business.id, pageSlug: input.pageSlug, type: input.type,
+      name: input.name, email: input.email || null, phone: input.phone || null, message: input.message,
+    });
+    const [owner] = await db.select({ userId: businesses.ownerUserId }).from(businesses).where(eq(businesses.id, business.id)).limit(1);
+    const members = await db.select({ userId: businessMembers.userId }).from(businessMembers)
+      .where(and(eq(businessMembers.businessId, business.id), eq(businessMembers.status, "active")));
+    const recipients = [...new Set([owner?.userId, ...members.map(member => member.userId)].filter((id): id is number => typeof id === "number"))];
+    if (recipients.length) await db.insert(notifications).values(recipients.map(userId => ({
+      businessId: business.id, userId, title: "New website enquiry",
+      body: `${input.name} sent a ${input.type} enquiry from ${input.pageSlug}.`, href: "/merchant",
+    }))).catch(error => console.error("[Notifications] Could not create enquiry notification:", error));
+    return { success: true as const, message: "Your message has been sent to the business." };
+  }),
+
+  enquiries: protectedProcedure.input(z.object({ businessId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, false, "customers");
+    return db.select().from(storefrontEnquiries)
+      .where(eq(storefrontEnquiries.businessId, input.businessId))
+      .orderBy(desc(storefrontEnquiries.createdAt)).limit(100);
   }),
 
   createOrder: publicProcedure.input(z.object({

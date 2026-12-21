@@ -445,7 +445,7 @@ export function TemplateSiteRenderer({ template, subcategories = [], device, bus
     ? [config.palette[0], config.palette[1], getIndustryAccent(template.industrySlug, config.industryGroup, config.palette[2]), config.palette[3]]
     : defaultDesign.palette;
   const industryName = business?.name || template.industryName || config.industryName || "Your business";
-  const categories = subcategories.length ? subcategories : (config.modules?.length ? config.modules : fallbackCategories);
+  const categories = [...new Set(subcategories.length ? subcategories : (config.modules?.length ? config.modules : fallbackCategories))];
   const [menuOpen, setMenuOpen] = useState(false);
   const [cart, setCart] = useState(0);
   const [cartItems, setCartItems] = useState<Record<number, number>>({});

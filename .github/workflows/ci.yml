@@ -61,3 +61,8 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
           PLAYWRIGHT_MODULE_PATH: /tmp/naijashop-e2e/node_modules/playwright/index.mjs
+      - name: Run Phase 3 website builder browser end-to-end tests
+        run: node scripts/phase3-builder-e2e.mjs
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/naijashop_test
+          PLAYWRIGHT_MODULE_PATH: /tmp/naijashop-e2e/node_modules/playwright/index.mjs

@@ -239,6 +239,13 @@
       "when": 1797620000000,
       "tag": "0033_phase2_marketplace_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797809549410,
+      "tag": "0034_phase3_website_builder",
+      "breakpoints": true
     }
   ]
 }

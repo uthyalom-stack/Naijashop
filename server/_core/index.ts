@@ -8,6 +8,7 @@ import { registerLocalAuthRoutes } from "./localAuth";
 import { publicPlatformScript } from "./publicConfig";
 import { registerPaystackWebhook } from "../payments/paystackWebhook";
 import { registerWhatsAppWebhook } from "../communications/whatsappWebhook";
+import { registerStorefrontSeoRoutes } from "../storefrontSeo";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -33,6 +34,7 @@ async function startServer() {
   });
   registerLocalAuthRoutes(app);
   registerOAuthRoutes(app);
+  registerStorefrontSeoRoutes(app);
   // tRPC API
   app.use(
     "/api/trpc",

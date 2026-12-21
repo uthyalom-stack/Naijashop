@@ -15,8 +15,14 @@ const scrypt = promisify(scryptCallback);
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const passwordSchema = z.string().min(12).max(128);
 const emailSchema = z.string().trim().email().max(320);
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX_ATTEMPTS = 10;
+// Auth throttling protects production logins. Browser end-to-end suites drive
+// many real sign-ins from one address, so they raise the ceiling explicitly.
+const rateLimitNumber = (value: string | undefined, fallback: number) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+const RATE_LIMIT_WINDOW_MS = rateLimitNumber(process.env.AUTH_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000);
+const RATE_LIMIT_MAX_ATTEMPTS = rateLimitNumber(process.env.AUTH_RATE_LIMIT_MAX_ATTEMPTS, 10);
 
 async function allowAttempt(req: Request): Promise<boolean> {
   const database = await getDb();

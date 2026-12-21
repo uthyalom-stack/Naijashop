@@ -118,6 +118,7 @@ describe("current platform integration", () => {
     expect(getSessionCookieOptions({ protocol: "https", headers: {} } as never)).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
   });
   it("binds signed app sessions to this project and accepts an empty display name", async () => {
+    vi.stubEnv("SESSION_SECRET", "unit-test-signing-key-never-deployed");
     vi.stubEnv("MANUS_PROJECT_ID", "project-test");
     vi.stubEnv("MANUS_JWT_SECRET", "unit-test-signing-key-never-deployed");
     const token = await sdk.signSession({ openId: "user-test", appId: "project-test", name: "" });
@@ -126,6 +127,7 @@ describe("current platform integration", () => {
     expect(await sdk.verifySession(token)).toBeNull();
   });
   it("issues app sessions that pass a login max-age check", async () => {
+    vi.stubEnv("SESSION_SECRET", "unit-test-signing-key-never-deployed");
     vi.stubEnv("MANUS_JWT_SECRET", "unit-test-signing-key-never-deployed");
     const token = await sdk.signSession({ openId: "user-test", appId: "project-test", name: "" });
     // jose's maxTokenAge rejects tokens without an issued-at time.

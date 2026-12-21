@@ -77,4 +77,5 @@ export type TemplateProduct = {
   price: string | number;
   images: string[];
   description?: string | null;
+  salesCount?: number;
 };

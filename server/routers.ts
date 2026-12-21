@@ -8,6 +8,7 @@ import { shippingRouter } from "./shippingRouter";
 import { subscriptionRouter } from "./subscriptionRouter";
 import { storefrontRouter } from "./storefrontRouter";
 import { supportRouter } from "./supportRouter";
+import { websiteBuilderRouter } from "./websiteBuilderRouter";
 import { industryDirectoryRouter } from "./industryRouter";
 import { templateRouter } from "./templateRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -71,6 +72,7 @@ export const appRouter = router({
   shipping: shippingRouter,
   billing: subscriptionRouter,
   storefront: storefrontRouter,
+  websiteBuilder: websiteBuilderRouter,
   onboarding: onboardingRouter,
   platformAdmin: platformAdminRouter,
   assistant: assistantRouter,

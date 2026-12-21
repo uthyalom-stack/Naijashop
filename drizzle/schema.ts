@@ -1,5 +1,8 @@
 import { boolean, decimal, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import type { SiteTemplatePreviewConfig, SiteTemplateSampleContent, TemplateSnapshot } from "../shared/templateMetadata";
+import type {
+  StorefrontFooter, StorefrontHeader, StorefrontPageKind, StorefrontPageRecord, StorefrontSection, StorefrontSeo, StorefrontTheme, StorefrontDomain,
+} from "../shared/storefrontContent";
 
 
 export const users = pgTable("users", {
@@ -463,6 +466,11 @@ export type StorefrontConfig = {
   sectionLayouts?: Record<string, string>;
   aboutTitle: string;
   aboutBody: string;
+  theme?: StorefrontTheme;
+  header?: StorefrontHeader;
+  footer?: StorefrontFooter;
+  seo?: StorefrontSeo;
+  domain?: StorefrontDomain;
 };
 
 export const storefrontSettings = pgTable("storefrontSettings", {
@@ -470,6 +478,7 @@ export const storefrontSettings = pgTable("storefrontSettings", {
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   draftConfig: jsonb("draftConfig").$type<StorefrontConfig>().notNull(),
   publishedConfig: jsonb("publishedConfig").$type<StorefrontConfig>(),
+  publishedPages: jsonb("publishedPages").$type<StorefrontPageRecord[]>().default([]).notNull(),
   isPublished: boolean("isPublished").default(false).notNull(),
   publishedAt: timestamp("publishedAt", { withTimezone: true }),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
@@ -481,11 +490,64 @@ export const storefrontRevisions = pgTable("storefrontRevisions", {
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   revision: integer("revision").notNull(),
   snapshot: jsonb("snapshot").$type<StorefrontConfig>().notNull(),
+  pagesSnapshot: jsonb("pagesSnapshot").$type<StorefrontPageRecord[]>().default([]).notNull(),
   createdByUserId: integer("createdByUserId").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
 }, t => ({
   businessRevisionUnique: uniqueIndex("storefront_revisions_business_revision_unique").on(t.businessId, t.revision),
   businessCreatedIdx: index("storefront_revisions_business_created_idx").on(t.businessId, t.createdAt),
+}));
+
+export const storefrontPages = pgTable("storefrontPages", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  slug: varchar("slug", { length: 60 }).notNull(),
+  title: varchar("title", { length: 120 }).notNull(),
+  navLabel: varchar("navLabel", { length: 40 }).notNull(),
+  kind: varchar("kind", { length: 24 }).$type<StorefrontPageKind>().default("custom").notNull(),
+  sortOrder: integer("sortOrder").default(0).notNull(),
+  visible: boolean("visible").default(true).notNull(),
+  isHome: boolean("isHome").default(false).notNull(),
+  seoTitle: varchar("seoTitle", { length: 120 }).default("").notNull(),
+  seoDescription: varchar("seoDescription", { length: 320 }).default("").notNull(),
+  sections: jsonb("sections").$type<StorefrontSection[]>().default([]).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessSlugUnique: uniqueIndex("storefront_pages_business_slug_unique").on(t.businessId, t.slug),
+  businessOrderIdx: index("storefront_pages_business_order_idx").on(t.businessId, t.sortOrder),
+}));
+
+export const storefrontDomains = pgTable("storefrontDomains", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }).unique(),
+  subdomain: varchar("subdomain", { length: 60 }).default("").notNull(),
+  customDomain: varchar("customDomain", { length: 180 }).default("").notNull(),
+  verificationToken: varchar("verificationToken", { length: 120 }).default("").notNull(),
+  status: varchar("status", { length: 20 }).default("none").notNull(),
+  lastCheckedAt: timestamp("lastCheckedAt", { withTimezone: true }),
+  verifiedAt: timestamp("verifiedAt", { withTimezone: true }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  customDomainIdx: index("storefront_domains_custom_idx").on(t.customDomain),
+  subdomainIdx: index("storefront_domains_subdomain_idx").on(t.subdomain),
+}));
+
+export const storefrontEnquiries = pgTable("storefrontEnquiries", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  pageSlug: varchar("pageSlug", { length: 60 }).default("home").notNull(),
+  type: varchar("type", { length: 24 }).default("contact").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  message: text("message").notNull(),
+  status: varchar("status", { length: 20 }).default("new").notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => ({
+  businessCreatedIdx: index("storefront_enquiries_business_created_idx").on(t.businessId, t.createdAt),
+  statusIdx: index("storefront_enquiries_status_idx").on(t.businessId, t.status),
 }));
 
 
