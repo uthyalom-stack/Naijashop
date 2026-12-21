@@ -559,6 +559,7 @@ try {
   await page.getByText("Your workspace", { exact: false }).waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "Open my workspace" }).click();
   await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.locator(".mobile-shortcuts").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Storefront", exact: true }).click();
   await page.getByRole("link", { name: /Open website studio/ }).first().click();
   await page.waitForURL("**/merchant/website", { timeout: 15000 });
