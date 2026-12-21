@@ -11,6 +11,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router as createRo
 import { assertBusinessAccess } from "./platformRouter";
 import { getBusinessPlan, planAllows, templateAccessIsConsistent } from "./subscriptions";
 import { snapshotOf as snapshotTemplateRow } from "./templateSeeds";
+import { resetDraftPagesForTemplate } from "./storefrontPages";
 import {
   normalizeTemplatePages, previewConfigForTemplate, sampleContentForTemplate, supportedPagesForComposition,
   type SiteTemplatePreviewConfig, type SiteTemplateSampleContent, type TemplateSnapshot,
@@ -502,6 +503,7 @@ export const templateRouter = createRouter({
       target: storefrontSettings.businessId,
       set: { draftConfig: next, updatedAt: new Date() },
     });
+    await resetDraftPagesForTemplate(db, input.businessId, next, builderConfig.snapshot);
     await db.insert(auditLogs).values({
       businessId: input.businessId, actorUserId: ctx.user.id,
       action: "template.selected", entityType: "site_template", entityId: template.id,

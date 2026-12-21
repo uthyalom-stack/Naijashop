@@ -1167,3 +1167,12 @@ img { display: block; max-width: 100%; }
 .ns-template-art.has-image .ns-template-art-top span { background: #111111d9; color: #fff; }
 .ns-template-art.has-image .ns-template-art-top button { background: #ffffff; color: #282722; }
 .ns-template-art.has-image .ns-art-preview { background: #fff; color: #222; }
+
+/* Website studio launcher */
+.builder-launcher{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:18px}
+.builder-launcher .panel{padding:24px}
+.launcher-list{list-style:none;margin:16px 0 20px;padding:0;display:grid;gap:9px}
+.launcher-list li{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--ink-soft)}
+.launcher-list svg{color:var(--green);flex:0 0 auto;margin-top:1px}
+.launcher-note{font-size:12px;color:var(--ink-soft);margin:8px 0 16px;line-height:1.55}
+@media(max-width:900px){.builder-launcher{grid-template-columns:1fr}}

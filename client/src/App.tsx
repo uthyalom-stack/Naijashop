@@ -7,18 +7,22 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import AuthPage from "./components/AuthPage";
 import AccountRecovery from "./pages/AccountRecovery";
+import WebsiteBuilder from "./pages/WebsiteBuilder";
+import PublicStorefront from "./pages/PublicStorefront";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/merchant/website" component={WebsiteBuilder} />
       <Route path="/merchant" component={Home} />
       <Route path="/login" component={() => <AuthPage initialMode="login" />} />
       <Route path="/register" component={() => <AuthPage initialMode="register" />} />
       <Route path="/forgot-password" component={AccountRecovery} />
       <Route path="/account-recovery" component={AccountRecovery} />
       <Route path="/reset-password" component={AccountRecovery} />
-      <Route path="/store/:slug" component={Home} />
+      <Route path="/store/:slug" component={PublicStorefront} />
+      <Route path="/store/:slug/:page" component={PublicStorefront} />
       <Route path="/onboarding" component={Home} />
       <Route path="/admin" component={Home} />
       <Route path="/pricing" component={Home} />
