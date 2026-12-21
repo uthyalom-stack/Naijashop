@@ -35,6 +35,7 @@ const app = spawn(process.execPath, ["dist/index.js"], {
     HOST: "127.0.0.1",
     APP_URL: APP,
     SESSION_SECRET: "naijashop-phase-three-e2e-session-secret-32-chars",
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: "200",
     RESEND_API_KEY: "e2e-resend-key",
     RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
     RESEND_API_URL: "http://127.0.0.1:4011/emails",
@@ -72,7 +73,10 @@ async function register(context, email, name) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /Log in/ }).click();
-  await page.waitForURL("**/merchant", { timeout: 15000 });
+  await page.waitForURL("**/merchant", { timeout: 15000 }).catch(async error => {
+    console.error("LOGIN FAILED", page.url(), (await page.locator("body").innerText().catch(() => "")).replace(/\n+/g, " | ").slice(0, 400));
+    throw error;
+  });
   return page;
 }
 

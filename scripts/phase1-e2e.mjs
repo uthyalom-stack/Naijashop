@@ -27,6 +27,7 @@ const app = spawn(process.execPath, ["dist/index.js"], {
     HOST: "127.0.0.1",
     APP_URL: "http://127.0.0.1:3000",
     SESSION_SECRET: "naijashop-phase-one-e2e-session-secret-32-chars-minimum",
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: "200",
     RESEND_API_KEY: "e2e-resend-key",
     RESEND_FROM_EMAIL: "NaijaShop E2E <test@example.test>",
     RESEND_API_URL: "http://127.0.0.1:4010/emails",
