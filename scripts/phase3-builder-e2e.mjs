@@ -363,6 +363,28 @@ try {
   step("unpublish removed the public storefront");
   await published.close();
 
+  // 5b. Domain controls enforce the plan instead of pretending to connect a domain.
+  await page.goto(`${APP}/merchant/website`);
+  await page.getByRole("button", { name: "Domain", exact: true }).click();
+  await page.getByLabel("Custom subdomain").fill(`phase-three-e2e-${stamp}`);
+  await page.getByRole("button", { name: "Save domain" }).click();
+  await page.getByText("Domain settings saved.").waitFor({ timeout: 15000 });
+  await page.getByLabel("Custom domain").fill("phase3-e2e.invalid");
+  await page.getByRole("button", { name: "Save domain" }).click();
+  await page.locator(".wb-banner.is-error").getByText(/Custom domains require the Growth plan or above/).waitFor({ timeout: 15000 });
+  const verifyWithoutDomain = await page.evaluate(async () => {
+    const list = await (await fetch("/api/trpc/businesses.list", { credentials: "include" })).json();
+    const businessId = list.result.data.json[0].id;
+    const response = await fetch("/api/trpc/websiteBuilder.verifyDomain", {
+      method: "POST", credentials: "include", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ json: { businessId } }),
+    });
+    return { status: response.status, body: await response.text() };
+  });
+  assert.equal(verifyWithoutDomain.status >= 400, true, "Domain verification succeeded without a custom domain");
+  assert.ok(verifyWithoutDomain.body.includes("Add a custom domain"), `Domain verification returned an unexpected result: ${verifyWithoutDomain.body.slice(0, 200)}`);
+  step("free plan saved its subdomain and refused a custom domain without inventing a connection");
+
   // 6. Tenant isolation: a second merchant cannot read the first merchant's site.
   const ownerBusinessId = await page.evaluate(async () => {
     const response = await fetch("/api/trpc/businesses.list", { credentials: "include" });
