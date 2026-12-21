@@ -5,6 +5,9 @@ import {
   Bell,
   Bot,
   Box,
+  CalendarDays,
+  ClipboardList,
+  RefreshCw,
   Check,
   ChevronDown,
   ChevronRight,
@@ -45,7 +48,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { setActiveBusinessId, useActiveBusiness } from "@/lib/activeBusiness";
+import { CustomersWorkspace, OrdersWorkspace, ProductsWorkspace } from "@/components/merchant/CommerceViews";
 import { TemplateMarketplace, TemplateAdmin, IndustryAdmin, TemplateSiteRenderer, type MarketplaceTemplate } from "@/components/TemplateMarketplace";
+import { IndustryWorkspace } from "@/components/industry/IndustryWorkspace";
 import {
   addDemoOrder,
   askAssistant,
@@ -54,28 +59,23 @@ import {
   getIndustry,
   industries,
   industryTemplates,
-  initialOrders,
   plans,
   readBuilderDraft,
   readBusinessProfile,
   readFavourites,
   readIndustry,
   readOrders,
-  readProducts,
   readWhatsAppMessages,
   saveBuilderDraft,
   saveBusinessProfile,
   saveFavourites,
   saveIndustry,
   readPlan,
-  saveOrders,
   savePlan,
-  saveProducts,
   saveWhatsAppMessages,
   type BuilderDraft,
   type DemoBusinessProfile,
   type DemoWhatsAppMessage,
-  type DemoOrder,
   type PlanId,
   type Product,
 } from "@/lib/demoData";
@@ -241,13 +241,14 @@ export function PublicSite() {
 }
 
 function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
+  const { business } = useActiveBusiness();
   const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Team", Users], ["Billing", CreditCard], ["Settings", Settings2], ["Account", LockKeyhole]] as const }];
-  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
+  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · {business?.name ?? "No business"}</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
 function WorkspaceTopbar({ title, onMobileMenu, mobileOpen }: { title: string; onMobileMenu: () => void; mobileOpen: boolean }) {
   const { business, businesses } = useActiveBusiness();
-  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu} aria-expanded={mobileOpen} aria-controls="merchant-navigation" aria-label={mobileOpen ? "Close workspace navigation" : "Open workspace navigation"}><Menu size={19} /></button><div><small>SOLE<span>MATE</span> / WORKSPACE</small><h1>{title}</h1></div><div className="topbar-actions">{businesses.length > 0 && <select className="business-switcher" aria-label="Switch business" value={business?.id ?? ""} onChange={event => setActiveBusinessId(Number(event.target.value))}>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}<button className="icon-btn" aria-label="Search workspace"><Search size={17} /></button><button className="icon-btn notification" aria-label="Notifications"><Bell size={17} /><i /></button><Link className="view-store-btn" href="/store/solemate"><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
+  return <header className="workspace-topbar"><button className="workspace-mobile-trigger" onClick={onMobileMenu} aria-expanded={mobileOpen} aria-controls="merchant-navigation" aria-label={mobileOpen ? "Close workspace navigation" : "Open workspace navigation"}><Menu size={19} /></button><div><small>{business?.name.toUpperCase() ?? "WORKSPACE"}</small><h1>{title}</h1></div><div className="topbar-actions">{businesses.length > 0 && <select className="business-switcher" aria-label="Switch business" value={business?.id ?? ""} onChange={event => setActiveBusinessId(Number(event.target.value))}>{businesses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}<button className="icon-btn" aria-label="Search workspace"><Search size={17} /></button><button className="icon-btn notification" aria-label="Notifications"><Bell size={17} /><i /></button><Link className="view-store-btn" href={business?.slug ? `/store/${business.slug}` : "/merchant"}><Eye size={15} /> View store</Link><div className="user-avatar">TO</div></div></header>;
 }
 
 function MetricCard({ label, value, change, note, tone = "default" }: { label: string; value: string; change?: string; note?: string; tone?: "default" | "green" | "coral" }) {
@@ -258,38 +259,55 @@ function SalesChart() {
   return <div className="panel sales-panel"><div className="panel-heading"><div><small className="eyebrow">THIS MONTH</small><h3>Sales performance</h3></div><button className="select-btn">Last 30 days <ChevronDown size={14} /></button></div><div className="sales-chart"><div className="chart-y"><span>₦1.2m</span><span>₦800k</span><span>₦400k</span><span>₦0</span></div><div className="sales-chart-main"><div className="sales-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none"><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22" fill="none" stroke="#f05d45" strokeWidth="3" /><path d="M0,190 C35,178 60,188 90,165 S140,132 174,148 S220,115 247,131 S289,84 323,111 S359,72 390,95 S435,138 467,86 S512,69 542,76 S585,62 610,37 S660,54 700,22 V220 H0Z" fill="url(#salesArea)" opacity=".12" /><defs><linearGradient id="salesArea" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#f05d45" /><stop offset="1" stopColor="#f05d45" stopOpacity="0" /></linearGradient></defs></svg><div className="sales-axis"><span>01 Dec</span><span>08 Dec</span><span>15 Dec</span><span>22 Dec</span><span>31 Dec</span></div></div></div></div>;
 }
 
-function OrdersPanel({ orders, onFulfill }: { orders: DemoOrder[]; onFulfill: (id: string) => void }) {
-  return <div className="panel orders-panel"><div className="panel-heading"><div><small className="eyebrow">OPERATIONS</small><h3>Recent orders</h3></div><button className="text-btn">View all <ArrowUpRight size={14} /></button></div><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.slice(0, 4).map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => order.status === "Paid" && onFulfill(order.id)}>{order.status === "Paid" ? <><span className="status-dot" /> Paid · click to process</> : <><span className="status-dot" /> {order.status}</>}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div>;
+function overviewDate(value: string | Date | null | undefined) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", year: "numeric" }).format(date);
+}
+
+function overviewDateTime(value: string | Date | null | undefined) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 function OverviewView({ onChange }: { onChange: (name: string) => void }) {
-  const [orders, setOrders] = useState(readOrders());
-  const handleFulfill = (id: string) => {
-    const next = orders.map(order => order.id === id ? { ...order, status: "Processing" as const, time: "Just now" } : order);
-    setOrders(next); saveOrders(next);
-  };
-  return <div className="overview-view"><div className="welcome-line"><div><span className="eyebrow">MONDAY, 08 DECEMBER 2026</span><h2>Welcome back. <span>✦</span></h2><p>Good morning, Tayo — here’s the shape of your business today.</p></div><Button variant="coral" onClick={() => onChange("AI assistant")}><Sparkles size={15} /> Ask Naija AI</Button></div><div className="metrics-grid"><MetricCard label="Revenue" value="₦1.18m" change="18.4% vs last month" tone="coral" /><MetricCard label="Orders" value="148" change="12.8% vs last month" tone="green" /><MetricCard label="Products sold" value="326" change="24.6% vs last month" /><MetricCard label="Est. gross profit" value="₦432k" note="Estimate · 36.6% margin" /></div><div className="overview-grid"><SalesChart /><div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">YOUR NEXT MOVES</small><h3>Worth a look</h3></div><Sparkles size={16} className="coral-icon" /></div><div className="next-item"><div className="next-icon coral"><Package size={16} /></div><div><strong>Restock 2 products</strong><p>Transit Sock Pack is down to 2 units.</p><button onClick={() => onChange("Products")}>Review stock <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon green"><MessageCircle size={16} /></div><div><strong>2 WhatsApp replies waiting</strong><p>Customers are asking about delivery.</p><button onClick={() => onChange("WhatsApp")}>Open inbox <ArrowUpRight size={13} /></button></div></div><div className="next-item"><div className="next-icon blue"><Tag size={16} /></div><div><strong>Turn browsers into buyers</strong><p>Your weekend edit has 24 saves.</p><button onClick={() => onChange("AI assistant")}>Draft a message <ArrowUpRight size={13} /></button></div></div></div></div><OrdersPanel orders={orders} onFulfill={handleFulfill} /></div>;
-}
+  const { business, isLoading: businessesLoading } = useActiveBusiness();
+  const workspaceQuery = trpc.industryWorkspace.workspace.useQuery({ businessId: business?.id ?? 0 }, { enabled: !!business?.id });
+  const workspace = workspaceQuery.data;
+  const orderModule = workspace?.modules.find(module => module.kind === "orders");
+  const bookingModule = workspace?.modules.find(module => module.kind === "appointments");
+  const orderValue = orderModule?.summary.amountTotal ?? 0;
+  const openOrders = orderModule?.summary.active ?? 0;
+  const upcomingBookings = bookingModule?.summary.upcoming ?? 0;
+  const today = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(new Date());
 
-function ProductsView() {
-  const [products, setProducts] = useState(readProducts());
-  const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<Product | null>(null);
-  const [saved, setSaved] = useState(false);
-  const filtered = products.filter(product => product.name.toLowerCase().includes(query.toLowerCase()) || product.category.toLowerCase().includes(query.toLowerCase()) || product.sku.toLowerCase().includes(query.toLowerCase()));
-  const openNewProduct = () => setEditing({ id: `new-${Date.now()}`, name: "", category: "Uncategorised", price: 0, stock: 0, image: "/assets/solemate-sneaker.webp", accent: "#f1ede8", status: "Out of stock", sku: `SM-NEW-${products.length + 1}` });
-  const saveProduct = () => {
-    if (!editing?.name.trim() || editing.price <= 0) return;
-    const next = products.some(product => product.id === editing.id) ? products.map(product => product.id === editing.id ? editing : product) : [editing, ...products];
-    setProducts(next); saveProducts(next); setEditing(null); setSaved(true); window.setTimeout(() => setSaved(false), 2200);
-  };
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CATALOGUE / PERSISTED DEMO RECORDS</span><h2>Products</h2><p>Keep your catalogue clean, current and ready to sell.</p></div><div className="subview-actions">{saved && <Pill tone="green"><Check size={12} /> Saved to demo catalogue</Pill>}<Button variant="coral" onClick={openNewProduct}><Plus size={15} /> Add product</Button></div></div><div className="subview-stats"><div><span>Total products</span><strong>{products.length}</strong></div><div><span>Low stock</span><strong className="coral-text">{products.filter(p => p.status === "Low stock").length}</strong></div><div><span>Catalog value</span><strong>{formatNaira(products.reduce((sum, product) => sum + product.price * product.stock, 0))}</strong></div><div><span>Persistence</span><strong>Local demo</strong></div></div><div className="toolbar"><div className="search-field"><Search size={16} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products, SKU or category" /></div><button className="filter-btn"><Filter size={15} /> Filters</button><button className="filter-btn">All categories <ChevronDown size={14} /></button></div><div className="product-table panel"><div className="product-table-head"><span>PRODUCT</span><span>SKU</span><span>PRICE</span><span>STOCK</span><span>STATUS</span><span /></div>{filtered.map(product => <div className="product-row" key={product.id}><div className="product-name-cell"><div className="table-product-image" style={{ background: product.accent }}><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{product.category}</span></div></div><span className="mono">{product.sku}</span><strong>{formatNaira(product.price)}</strong><span className={product.stock < 10 ? "coral-text" : ""}>{product.stock} units</span><Pill tone={product.status === "Low stock" ? "coral" : product.status === "Out of stock" ? "neutral" : "green"}><span className="status-dot" /> {product.status}</Pill><button className="row-more" onClick={() => setEditing(product)} aria-label={`Edit ${product.name}`}><MoreHorizontal size={16} /></button></div>)}</div>{editing && <div className="editor-overlay" onClick={() => setEditing(null)}><div className="editor-card" onClick={event => event.stopPropagation()}><button className="drawer-close" onClick={() => setEditing(null)}><X size={17} /></button><span className="eyebrow">PRODUCT RECORD / DEMO PERSISTENCE</span><h3>{editing.id.startsWith("new-") ? "Add a product" : "Edit product"}</h3><div className="editor-grid"><label>Product name<input value={editing.name} onChange={event => setEditing({ ...editing, name: event.target.value })} placeholder="e.g. Atlas Runner — Onyx" /></label><label>Category<input value={editing.category} onChange={event => setEditing({ ...editing, category: event.target.value })} /></label><label>Price (₦)<input type="number" min="1" value={editing.price || ""} onChange={event => { const price = Number(event.target.value); setEditing({ ...editing, price, status: editing.stock > 0 ? "In stock" : "Out of stock" }); }} /></label><label>Stock on hand<input type="number" min="0" value={editing.stock} onChange={event => { const stock = Number(event.target.value); setEditing({ ...editing, stock, status: stock === 0 ? "Out of stock" : stock < 10 ? "Low stock" : "In stock" }); }} /></label><label>SKU<input value={editing.sku} onChange={event => setEditing({ ...editing, sku: event.target.value })} /></label><label>Image<input value={editing.image} onChange={event => setEditing({ ...editing, image: event.target.value })} /></label></div><p className="editor-note"><LockKeyhole size={12} /> This Preview saves the record locally. Production writes will move through the tenant-scoped API.</p><div className="editor-actions"><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button variant="coral" onClick={saveProduct} disabled={!editing.name.trim() || editing.price <= 0}><Check size={14} /> Save product</Button></div></div></div>}</div>;
-}
+  if (businessesLoading || workspaceQuery.isLoading) return <div className="subview"><div className="iw-state"><RefreshCw className="spin" size={18} /> Loading your business overview…</div></div>;
+  if (!business) return <div className="subview"><div className="iw-state iw-empty-state"><h2>Your business workspace starts here.</h2><p>Complete onboarding to unlock the tools built for your industry.</p><Link href="/onboarding" className="btn btn-coral">Set up my business <ArrowUpRight size={15} /></Link></div></div>;
+  if (workspaceQuery.error || !workspace) return <div className="subview"><div className="iw-state iw-error-state"><strong>We could not load your overview.</strong><p>{workspaceQuery.error?.message ?? "Please try again."}</p><button className="iw-btn iw-btn-secondary" onClick={() => workspaceQuery.refetch()}>Try again</button></div></div>;
 
-function OrdersView() {
-  const [orders, setOrders] = useState(readOrders());
-  const process = (id: string) => { const next = orders.map(o => o.id === id ? { ...o, status: o.status === "Paid" ? "Processing" as const : o.status } : o); setOrders(next); saveOrders(next); };
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">COMMERCE</span><h2>Orders</h2><p>One timeline from checkout to doorstep.</p></div><Button variant="secondary"><Filter size={15} /> Filter orders</Button></div><div className="order-summary-strip"><div><span>All orders</span><strong>{orders.length}</strong></div><div><span>Needs processing</span><strong className="coral-text">{orders.filter(o => o.status === "Paid").length}</strong></div><div><span>In transit</span><strong>3</strong></div><div><span>Delivered this month</span><strong>106</strong></div></div><div className="panel full-orders-panel"><div className="orders-table"><div className="order-row table-head"><span>ORDER</span><span>CUSTOMER</span><span>ITEM</span><span>AMOUNT</span><span>STATUS</span><span /></div>{orders.map(order => <div className="order-row" key={order.id}><span className="order-id">{order.id}<small>{order.channel} · {order.time}</small></span><span>{order.customer}</span><span>{order.item}</span><strong>{formatNaira(order.amount)}</strong><button className={`status status-${order.status.toLowerCase()}`} onClick={() => process(order.id)}><span className="status-dot" /> {order.status}</button><button className="row-more"><MoreHorizontal size={16} /></button></div>)}</div></div></div>;
+  return <div className="overview-view">
+    <div className="welcome-line"><div><span className="eyebrow">{today.toUpperCase()}</span><h2>Welcome back, {business.name}. <span>✦</span></h2><p>{workspace.industry.name} · {workspace.industry.group}. These numbers come from your live records.</p></div><div className="subview-actions"><Button variant="secondary" onClick={() => onChange("Industry tools")}><Sparkles size={15} /> Open industry tools</Button><Button variant="coral" onClick={() => onChange("AI assistant")}><Bot size={15} /> Ask Naija AI</Button></div></div>
+    <div className="metrics-grid">
+      <MetricCard label="Order value" value={formatNaira(orderValue)} note="All recorded orders" tone="coral" />
+      <MetricCard label="Open orders" value={String(openOrders)} note="Awaiting fulfilment" tone="green" />
+      <MetricCard label="Upcoming bookings" value={String(upcomingBookings)} note={bookingModule ? bookingModule.label : "No booking module"} />
+      <MetricCard label="Catalogue" value={`${workspace.counts.products} products`} note={`${workspace.counts.services} services · ${workspace.counts.customers} customers`} />
+    </div>
+    <div className="overview-grid">
+      <div className="panel"><div className="panel-heading"><div><small className="eyebrow">INDUSTRY MODULES</small><h3>Built for {workspace.industry.name.toLowerCase()}</h3></div><button className="text-btn" onClick={() => onChange("Industry tools")}>Manage <ArrowUpRight size={14} /></button></div>
+        {workspace.modules.length ? <div className="iw-module-grid iw-module-grid-compact">{workspace.modules.map(module => <button key={module.key} className="iw-module-card" onClick={() => onChange("Industry tools")}><div><strong>{module.label}</strong><p>{module.description}</p></div><div className="iw-module-stats"><span><small>Total</small><strong>{module.summary.total}</strong></span><span><small>Active</small><strong>{module.summary.active}</strong></span></div></button>)}</div> : <p className="iw-muted">No modules are configured for this industry yet.</p>}
+      </div>
+      <div className="panel next-panel"><div className="panel-heading"><div><small className="eyebrow">LATEST ACTIVITY</small><h3>Orders and bookings</h3></div></div>
+        {workspace.recent.orders.map(order => <div className="next-item" key={`order-${order.id}`}><div className="next-icon coral"><ShoppingBag size={16} /></div><div><strong>{order.number}</strong><p>{formatNaira(Number(order.total))} · {order.status.replace(/_/g, " ")}</p></div></div>)}
+        {workspace.recent.bookings.map(booking => <div className="next-item" key={`booking-${booking.id}`}><div className="next-icon blue"><CalendarDays size={16} /></div><div><strong>{booking.contactName ?? booking.number}</strong><p>{overviewDateTime(booking.startsAt)} · {booking.status.replace(/_/g, " ")}</p></div></div>)}
+        {!workspace.recent.orders.length && !workspace.recent.bookings.length ? <p className="iw-muted">No orders or bookings yet. Share your website or create a booking to get started.</p> : null}
+      </div>
+    </div>
+    <div className="panel"><div className="panel-heading"><div><small className="eyebrow">RECENT RECORDS</small><h3>Latest business records</h3></div><button className="text-btn" onClick={() => onChange("Industry tools")}>View all <ArrowUpRight size={14} /></button></div>
+      {workspace.recent.enquiries.length ? workspace.recent.enquiries.map(record => <div className="next-item" key={record.id}><div className="next-icon green"><ClipboardList size={16} /></div><div><strong>{record.title}</strong><p>{record.module.replace(/-/g, " ")} · {record.status.replace(/_/g, " ")} · {overviewDate(record.createdAt)}</p></div></div>) : <p className="iw-muted">No records yet. Open a module to add your first record.</p>}
+    </div>
+  </div>;
 }
 
 function BuilderView() {
@@ -460,20 +478,6 @@ function BillingView() {
   return <div className="subview billing-view"><div className="subview-head"><div><span className="eyebrow">PLANS & BILLING</span><h2>Room to grow into.</h2><p>Your plan, usage and paid add-ons — in one place.</p></div><Pill tone="green"><span className="status-dot" /> Active</Pill></div><div className="billing-layout"><div className="panel current-plan-card"><div className="current-plan-top"><div><small className="eyebrow">CURRENT PLAN</small><h3>{current}</h3><p>{plans.find(p => p.id === current)?.description}</p></div><div className="plan-price">{plans.find(p => p.id === current)?.price}<small>/ month</small></div></div><div className="plan-progress"><div><span>Product limit</span><strong>{current === "FREE" ? "12 / 15" : current === "GROWTH" ? "86 / 250" : "86 / ∞"}</strong></div><div className="usage-bar"><i style={{ width: current === "FREE" ? "80%" : current === "GROWTH" ? "34%" : "14%" }} /></div></div><div className="plan-features">{plans.find(p => p.id === current)?.features.map(f => <span key={f}><Check size={14} /> {f}</span>)}</div><Button variant="coral" onClick={() => setShowPlans(!showPlans)}>{showPlans ? "Close plan selector" : "Change plan"} <ChevronDown size={15} /></Button></div><div className="panel invoice-panel"><div className="panel-heading"><div><small className="eyebrow">BILLING HISTORY</small><h3>Recent invoices</h3></div><button className="text-btn">See all <ArrowUpRight size={13} /></button></div>{["Dec 01, 2026", "Nov 01, 2026", "Oct 01, 2026"].map((date, i) => <div className="invoice-row" key={date}><div className="invoice-icon"><ReceiptText size={15} /></div><div><strong>{current} plan</strong><span>{date}</span></div><strong>{plans.find(p => p.id === current)?.price}</strong><Pill tone="green">Paid</Pill><button><ExternalLink size={14} /></button></div>)}</div></div>{showPlans && <div className="plan-selector">{plans.map(plan => <button key={plan.id} className={plan.id === current ? "selected" : ""} onClick={() => changePlan(plan.id)}><div><span>{plan.id}</span><strong>{plan.price}<small>/mo</small></strong></div><p>{plan.description}</p>{plan.id === current ? <Pill tone="green">Current plan</Pill> : <ChevronRight size={16} />}</button>)}</div>}</div>;
 }
 
-function IndustryToolsView() {
-  const industry = getIndustry(readIndustry());
-  const [activeModule, setActiveModule] = useState(industry.modules[0]);
-  const moduleCopy: Record<string, { eyebrow: string; title: string; text: string; rows: string[] }> = {
-    Appointments: { eyebrow: "SERVICE OPERATIONS", title: "Keep the calendar moving.", text: "Manage availability, service durations and reminders without losing the customer context.", rows: ["Today · 9 bookings", "2 staff members available", "3 reminders to send"] },
-    Menu: { eyebrow: "FOOD OPERATIONS", title: "A menu that works as hard as the kitchen.", text: "Organise menus, options, opening hours and pickup or delivery orders in one view.", rows: ["Lunch menu · 18 items", "4 pickup orders today", "2 table enquiries"] },
-    "Property listings": { eyebrow: "PROPERTY OPERATIONS", title: "Turn enquiries into viewings.", text: "Keep listings, specifications, agents and viewing appointments connected to every lead.", rows: ["14 active listings", "5 viewing requests", "3 agents online"] },
-    Rooms: { eyebrow: "HOSPITALITY OPERATIONS", title: "Know what is available tonight.", text: "Manage rooms, availability, reservations and guest requests from the same operating layer.", rows: ["18 rooms available", "6 reservations today", "2 guest requests"] },
-    Projects: { eyebrow: "PROJECT OPERATIONS", title: "Make every brief feel organised.", text: "Track client enquiries, quotes, project stages and delivery without losing the creative thread.", rows: ["8 active projects", "4 enquiries to qualify", "2 quotes awaiting approval"] },
-  };
-  const copy = moduleCopy[activeModule] || { eyebrow: "BUSINESS OPERATIONS", title: `A control room for ${industry.name.toLowerCase()}.`, text: "Industry-aware modules keep the workflows that matter visible, without forcing every business into the same dashboard.", rows: [`${industry.modules.length} active modules`, "12 records need attention", "2 team members online"] };
-  return <div className="subview industry-tools-view"><div className="subview-head"><div><span className="eyebrow">{industry.group.toUpperCase()} / {industry.name.toUpperCase()}</span><h2>{copy.title}</h2><p>{copy.text}</p></div><Pill tone="green"><span className="status-dot" /> Industry mode active</Pill></div><div className="industry-tools-grid"><div className="panel industry-module-list"><div className="panel-heading"><div><small className="eyebrow">YOUR MODULES</small><h3>Built for {industry.name.toLowerCase()}</h3></div><Settings2 size={15} /></div>{industry.modules.map(module => <button key={module} className={module === activeModule ? "active" : ""} onClick={() => setActiveModule(module)}><span className="module-icon"><Sparkles size={13} /></span><span>{module}</span><ChevronRight size={14} /></button>)}<div className="module-note"><LockKeyhole size={13} /> Switch industries without losing your products, customers or records.</div></div><div className="panel industry-module-stage"><div className="industry-stage-art"><div className="stage-orbit orbit-one" /><div className="stage-orbit orbit-two" /><Sparkles size={26} /></div><span className="eyebrow">{copy.eyebrow}</span><h3>{copy.title}</h3><p>{copy.text}</p><div className="industry-rows">{copy.rows.map(row => <div key={row}><Check size={13} /><span>{row}</span><ArrowUpRight size={13} /></div>)}</div><Button variant="coral"><Plus size={14} /> Create {activeModule.toLowerCase().replace(" and ", " ")}</Button></div><div className="panel industry-profile"><small className="eyebrow">BUSINESS PROFILE</small><div className="industry-profile-mark">{industry.name.slice(0, 1)}</div><h3>{industry.name}</h3><p>{industry.subcategories.slice(0, 3).join(" · ")}</p><Button variant="secondary"><Settings2 size={14} /> Edit business type</Button><div className="industry-profile-foot"><span>Website template</span><strong>{industryTemplates.find(template => template.industryId === industry.id)?.name || "Your starting point"}</strong></div></div></div></div>;
-}
-
 function WebsiteLauncher() {
   const { business } = useActiveBusiness();
   const [previewSlug, setPreviewSlug] = useState("");
@@ -499,7 +503,7 @@ function MerchantWorkspace() {
       acceptInvite.mutate({ token: inviteToken });
     }
   }, [inviteToken, inviteHandled]);
-  const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryToolsView />, Overview: <OverviewView onChange={setActive} />, Storefront: <WebsiteLauncher />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Team: <TeamView />, Billing: <BillingView />, Settings: <SettingsView />, Account: <AccountView /> };
+  const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryWorkspace />, Overview: <OverviewView onChange={setActive} />, Storefront: <WebsiteLauncher />, Products: <ProductsWorkspace />, Orders: <OrdersWorkspace />, Customers: <CustomersWorkspace />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Team: <TeamView />, Billing: <BillingView />, Settings: <SettingsView />, Account: <AccountView /> };
   return <div className="workspace-shell"><div id="merchant-navigation" className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} aria-label="Close workspace navigation" /> }<div className="workspace-main"><WorkspaceTopbar title={active} mobileOpen={mobileRail} onMobileMenu={() => setMobileRail(value => !value)} /><main className="workspace-content">{views[active]}</main><nav className="mobile-shortcuts" aria-label="Quick workspace navigation"><button className={active === "Overview" ? "active" : ""} onClick={() => setActive("Overview")}><LayoutDashboard size={15} />Home</button><button className={active === "Orders" ? "active" : ""} onClick={() => setActive("Orders")}><ReceiptText size={15} />Orders</button><button className={active === "Storefront" ? "active" : ""} onClick={() => setActive("Storefront")}><Store size={15} />Store</button><button className={active === "AI assistant" ? "active" : ""} onClick={() => setActive("AI assistant")}><Bot size={15} />AI</button><button onClick={() => setMobileRail(true)}><MoreHorizontal size={15} />More</button></nav></div></div>;
 }
 
@@ -509,7 +513,52 @@ function CustomersView() {
 }
 
 function AnalyticsView() {
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS</span><h2>Analytics that help you act.</h2><p>Actual recorded revenue stays separate from estimates.</p></div><button className="select-btn">01 Dec — 31 Dec 2026 <ChevronDown size={14} /></button></div><div className="metrics-grid analytics-metrics"><MetricCard label="Recorded revenue" value="₦1.18m" change="18.4%" tone="coral" /><MetricCard label="Est. gross profit" value="₦432k" note="36.6% margin" /><MetricCard label="Products sold" value="326" change="24.6%" tone="green" /><MetricCard label="Repeat purchase rate" value="42.8%" change="5.2%" /></div><div className="analytics-grid"><SalesChart /><div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><BarChart3 size={16} /></div>{demoProducts.map((product, i) => <div className="best-row" key={product.id}><span className="rank">0{i + 1}</span><div className="best-image"><img src={product.image} alt="" /></div><div><strong>{product.name}</strong><span>{[34, 21, 16, 9][i]} units sold</span></div><strong>{formatNaira(product.price * [34, 21, 16, 9][i])}</strong></div>)}</div></div></div>;
+  const { business } = useActiveBusiness();
+  const businessId = business?.id ?? 0;
+  const ordersQuery = trpc.orders.list.useQuery({ businessId }, { enabled: !!businessId });
+  const productsQuery = trpc.products.list.useQuery({ businessId }, { enabled: !!businessId });
+  const customersQuery = trpc.customers.list.useQuery({ businessId }, { enabled: !!businessId });
+  const orders = ordersQuery.data ?? [];
+  const paidOrders = orders.filter(order => order.paymentStatus === "paid");
+  const paidRevenue = paidOrders.reduce((total, order) => total + Number(order.total), 0);
+  const pendingValue = orders.filter(order => order.paymentStatus === "pending").reduce((total, order) => total + Number(order.total), 0);
+  const unitsSold = paidOrders.reduce((total, order) => total + order.items.reduce((count, item) => count + item.quantity, 0), 0);
+  const averageOrder = paidOrders.length ? paidRevenue / paidOrders.length : 0;
+  const lowStock = (productsQuery.data ?? []).filter(product => product.stockQuantity <= 5).length;
+  const repeatCustomers = new Set(paidOrders.map(order => order.customerId).filter(Boolean)).size;
+  const salesByProduct = new Map<string, { units: number; value: number }>();
+  paidOrders.forEach(order => order.items.forEach(item => {
+    const current = salesByProduct.get(item.productName) ?? { units: 0, value: 0 };
+    current.units += item.quantity;
+    current.value += Number(item.lineTotal);
+    salesByProduct.set(item.productName, current);
+  }));
+  const bestSellers = [...salesByProduct.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 5);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(); date.setDate(date.getDate() - (6 - index)); date.setHours(0, 0, 0, 0);
+    return date;
+  });
+  const daily = days.map(day => {
+    const next = new Date(day); next.setDate(next.getDate() + 1);
+    const value = paidOrders.filter(order => { const created = new Date(order.createdAt); return created >= day && created < next; }).reduce((total, order) => total + Number(order.total), 0);
+    return { label: new Intl.DateTimeFormat("en-NG", { weekday: "short" }).format(day), value };
+  });
+  const peak = Math.max(1, ...daily.map(item => item.value));
+
+  if (ordersQuery.isLoading || productsQuery.isLoading || customersQuery.isLoading) return <div className="subview"><div className="iw-state"><RefreshCw className="spin" size={18} /> Loading your numbers…</div></div>;
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">SIGNALS / VERIFIED DATA</span><h2>Analytics that help you act.</h2><p>Only verified payments count as revenue. Pending and unpaid orders are shown separately.</p></div></div>
+    <div className="metrics-grid analytics-metrics"><MetricCard label="Verified revenue" value={formatNaira(paidRevenue)} note={`${paidOrders.length} paid orders`} tone="coral" /><MetricCard label="Pending payment" value={formatNaira(pendingValue)} note="Not counted as revenue" /><MetricCard label="Average order" value={formatNaira(averageOrder)} note="Paid orders only" tone="green" /><MetricCard label="Units sold" value={String(unitsSold)} note={`${repeatCustomers} customers · ${customersQuery.data?.length ?? 0} total`} /></div>
+    <div className="analytics-grid">
+      <div className="panel"><div className="panel-heading"><div><small className="eyebrow">LAST 7 DAYS</small><h3>Verified revenue</h3></div><BarChart3 size={16} /></div>
+        <div className="iw-bar-chart">{daily.map(item => <div className="iw-bar-column" key={item.label}><span className="iw-bar-value">{item.value ? formatNaira(item.value) : ""}</span><div className="iw-bar-track"><i style={{ height: `${Math.max(4, (item.value / peak) * 100)}%` }} /></div><small>{item.label}</small></div>)}</div>
+        {!paidOrders.length ? <p className="iw-muted">No verified payments yet. Revenue appears here after payment verification, not when a customer opens checkout.</p> : null}
+      </div>
+      <div className="panel bestsellers"><div className="panel-heading"><div><small className="eyebrow">PRODUCT MOMENTUM</small><h3>Best sellers</h3></div><Package size={16} /></div>
+        {bestSellers.length ? bestSellers.map(([name, data], index) => <div className="best-row" key={name}><span className="rank">0{index + 1}</span><div><strong>{name}</strong><span>{data.units} units sold</span></div><strong>{formatNaira(data.value)}</strong></div>) : <p className="iw-muted">Best sellers appear after paid orders are recorded.</p>}
+        <div className="iw-analytics-foot"><span>Low stock</span><strong className={lowStock ? "coral-text" : ""}>{lowStock} products</strong></div>
+      </div>
+    </div>
+  </div>;
 }
 
 function AccountView() {
@@ -529,13 +578,12 @@ function AccountView() {
  </div></div>;
 }
 function TeamView() {
- const businesses=trpc.businesses.list.useQuery(); const [businessId,setBusinessId]=useState<number|undefined>(); const [email,setEmail]=useState(""); const [role,setRole]=useState<"manager"|"staff"|"viewer">("staff"); const [notice,setNotice]=useState(""); const utils=trpc.useUtils();
- useEffect(()=>{if(businessId===undefined&&businesses.data?.length)setBusinessId(businesses.data[0].id);},[businesses.data,businessId]);
+ const { business } = useActiveBusiness(); const businessId=business?.id; const [email,setEmail]=useState(""); const [role,setRole]=useState<"manager"|"staff"|"viewer">("staff"); const [notice,setNotice]=useState(""); const utils=trpc.useUtils();
  const members=trpc.team.list.useQuery({businessId:businessId!},{enabled:!!businessId});
  const invite=trpc.team.invite.useMutation({onSuccess:async()=>{setNotice("Invitation sent");setEmail("");await utils.team.list.invalidate();},onError:error=>setNotice(error.message)});
  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">PEOPLE / ACCESS</span><h2>Bring your team into the business.</h2><p>Invite people with the level of access their work requires.</p></div></div><div className="settings-grid">
  <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">WORKSPACE ACCESS</small><h3>Invite a teammate</h3></div><Users size={17}/></div>
- <label>Business workspace<select aria-label="Business workspace" value={businessId??""} onChange={e=>setBusinessId(Number(e.target.value))}>{(businesses.data||[]).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+ <label>Business workspace<input aria-label="Business workspace" value={business?.name ?? ""} disabled /></label>
  <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
  <label>Role<select value={role} onChange={e=>setRole(e.target.value as typeof role)}><option value="staff">Staff</option><option value="manager">Manager</option><option value="viewer">Viewer</option></select></label>
  <Button variant="coral" onClick={()=>businessId&&invite.mutate({businessId,email,role})} disabled={!businessId||!email.includes("@")||invite.isPending}>Send invitation</Button>{notice&&<p role="status">{notice}</p>}</div>
@@ -544,14 +592,54 @@ function TeamView() {
 }
 
 function SettingsView() {
-  const profile = readBusinessProfile();
-  const [name, setName] = useState(profile.name);
-  const [email, setEmail] = useState(profile.email);
-  const [description, setDescription] = useState("Thoughtfully made footwear for full days and the in-between.");
-  const [saved, setSaved] = useState(false);
-  const dirty = name !== profile.name || email !== profile.email || description !== "Thoughtfully made footwear for full days and the in-between.";
-  const save = () => { if (!name.trim() || !email.includes("@")) return; saveBusinessProfile({ ...profile, name: name.trim(), email: email.trim() }); setSaved(true); window.setTimeout(() => setSaved(false), 2200); };
-  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM / PREVIEW SETTINGS</span><h2>Settings</h2><p>Keep your store identity and operating rules close at hand.</p></div><div className="subview-actions">{saved && <Pill tone="green"><Check size={12} /> Changes saved</Pill>}<Button variant="coral" onClick={save} disabled={!dirty}><Check size={15} /> {dirty ? "Save changes" : "Saved"}</Button></div></div><div className="settings-grid"><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div><label>Business name<input value={name} onChange={event => setName(event.target.value)} /></label><label>Store subdomain<div className="input-with-suffix"><input defaultValue="solemate" /><span>.naijashop.store</span></div></label><label>Business email<input type="email" value={email} onChange={event => setEmail(event.target.value)} /></label><label>Business description<textarea value={description} onChange={event => setDescription(event.target.value)} /></label></div><div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">OPERATING RULES</small><h3>Your policies</h3></div><FileText size={16} /></div><label>Delivery zones<select defaultValue="lagos"><option value="lagos">Lagos · ₦2,500</option><option value="nationwide">Nationwide · Needs setup</option></select></label><label>Return window<select defaultValue="7"><option value="7">7 days after delivery</option><option value="14">14 days after delivery</option></select></label><label>Payment methods<div className="toggle-row"><span>Paystack</span><Pill tone="coral">SIMULATED</Pill></div><div className="toggle-row"><span>Official WhatsApp Cloud API</span><Pill tone="neutral">NEEDS SETUP</Pill></div><div className="toggle-row"><span>Cloudflare R2 media</span><Pill tone="neutral">NEEDS SETUP</Pill></div></label></div></div></div>;
+  const { business } = useActiveBusiness();
+  const utils = trpc.useUtils();
+  const [form, setForm] = useState({ name: "", businessType: "", description: "", email: "", phone: "", address: "", city: "", state: "" });
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!business) return;
+    setForm({
+      name: business.name, businessType: business.businessType ?? "", description: business.description ?? "",
+      email: business.contactEmail ?? "", phone: business.phone ?? "", address: business.address ?? "",
+      city: business.city ?? "", state: business.state ?? "",
+    });
+  }, [business]);
+  const update = trpc.businesses.update.useMutation({
+    onSuccess: async () => { setNotice("Business settings saved."); await utils.businesses.list.invalidate(); },
+    onError: error => setNotice(error.message),
+  });
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!business) return;
+    update.mutate({
+      businessId: business.id, name: form.name.trim(), businessType: form.businessType.trim() || null,
+      description: form.description.trim() || null, contactEmail: form.email.trim() || null,
+      phone: form.phone.trim() || null, address: form.address.trim() || null,
+      city: form.city.trim() || null, state: form.state.trim() || null,
+      timezone: business.timezone || "Africa/Lagos", currency: "NGN",
+    });
+  };
+  if (!business) return <div className="subview"><div className="iw-state">Select a business to manage its settings.</div></div>;
+  return <div className="subview"><div className="subview-head"><div><span className="eyebrow">CONTROL ROOM / BUSINESS SETTINGS</span><h2>Settings</h2><p>These details are stored against your business and used across the workspace and website.</p></div>{notice && <Pill tone={notice.includes("saved") ? "green" : "coral"}>{notice}</Pill>}</div>
+    <form onSubmit={save}><div className="settings-grid">
+      <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">STORE IDENTITY</small><h3>How customers see you</h3></div><Palette size={16} /></div>
+        <label>Business name<input value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} required /></label>
+        <label>Business type<input value={form.businessType} onChange={event => setForm({ ...form, businessType: event.target.value })} placeholder="e.g. Sneakers" /></label>
+        <label>Store subdomain<div className="input-with-suffix"><input value={business.slug} disabled /><span>.naijashop.store</span></div></label>
+        <label>Industry<input value={business.industryId.replace(/-/g, " ")} disabled /></label>
+        <label>Business description<textarea rows={4} value={form.description} onChange={event => setForm({ ...form, description: event.target.value })} /></label>
+        <div className="iw-card-actions"><Link href="/merchant/website" className="btn btn-secondary">Edit website <ArrowUpRight size={14} /></Link></div>
+      </div>
+      <div className="panel settings-card"><div className="panel-heading"><div><small className="eyebrow">CONTACT & LOCATION</small><h3>Where customers reach you</h3></div><FileText size={16} /></div>
+        <label>Business email<input type="email" value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} /></label>
+        <label>Phone number<input type="tel" value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} placeholder="+234…" /></label>
+        <label>Street address<input value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} /></label>
+        <div className="form-line"><label>City<input value={form.city} onChange={event => setForm({ ...form, city: event.target.value })} /></label><label>State<input value={form.state} onChange={event => setForm({ ...form, state: event.target.value })} /></label></div>
+        <Button variant="coral" type="submit" disabled={update.isPending || !form.name.trim()}>{update.isPending ? "Saving…" : "Save business settings"}</Button>
+      </div>
+    </div></form>
+    <div className="panel settings-card" style={{ marginTop: 16 }}><div className="panel-heading"><div><small className="eyebrow">POLICIES & OPERATIONS</small><h3>Delivery, payments and returns</h3></div><Settings2 size={16} /></div><p>Payment providers, delivery zones and return policies are configured in their dedicated modules as they become available for your plan. This page never presents an unconfigured provider as active.</p><div className="iw-card-actions"><Link href="/merchant/website" className="btn btn-secondary">Website & policies <ArrowUpRight size={14} /></Link></div></div>
+  </div>;
 }
 
 function Storefront() {

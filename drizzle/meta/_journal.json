@@ -246,6 +246,13 @@
       "when": 1797809549410,
       "tag": "0034_phase3_website_builder",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797839904789,
+      "tag": "0035_phase4_industry_systems",
+      "breakpoints": true
     }
   ]
 }
