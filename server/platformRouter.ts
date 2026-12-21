@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, gt, ilike, inArray, lt, lte, ne, sql } from 
 import { createHash, randomBytes } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
+import { aiUsage, auditLogs, businesses, businessMembers, businessInvitations, bookings, businessStaff, customers, inventoryTransactions, onboardingRequests, onboardingDrafts, orderItems, orders, products, services, subscriptionPlans, subscriptions, subscriptionRequests, users, payments, supportTickets, mediaAssets, notifications } from "../drizzle/schema";
 import { getDb } from "./db";
 import { storageDelete, storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
 import { buildOrderLineSnapshots } from "./orderLineItems";
@@ -646,7 +646,11 @@ export const bookingRouter = router({
   }),
   create: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), customerId: z.number().int().positive().optional(),
-    serviceId: z.number().int().positive().optional(), startsAt: z.coerce.date(), endsAt: z.coerce.date(), notes: z.string().max(10000).optional(),
+    serviceId: z.number().int().positive().optional(), staffId: z.number().int().positive().optional(),
+    startsAt: z.coerce.date(), endsAt: z.coerce.date(), notes: z.string().max(10000).optional(),
+    contactName: z.string().trim().max(160).optional(), contactPhone: z.string().trim().max(32).optional(),
+    contactEmail: z.string().trim().email().max(320).optional(),
+    source: z.enum(["dashboard", "storefront", "whatsapp", "phone", "walk_in"]).default("dashboard"),
   }).refine(value => value.endsAt > value.startsAt, { message: "Booking end must be after its start.", path: ["endsAt"] })).mutation(async ({ ctx, input }) => {
     const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
     if (input.customerId) {
@@ -659,17 +663,26 @@ export const bookingRouter = router({
         .where(and(eq(services.id, input.serviceId), eq(services.businessId, input.businessId))).limit(1);
       if (!service) throw new TRPCError({ code: "BAD_REQUEST", message: "Service does not belong to this business." });
     }
-    const [conflict] = await db.select({ id: bookings.id }).from(bookings).where(and(
+    if (input.staffId) {
+      const [staff] = await db.select({ id: businessStaff.id }).from(businessStaff)
+        .where(and(eq(businessStaff.id, input.staffId), eq(businessStaff.businessId, input.businessId), eq(businessStaff.active, true))).limit(1);
+      if (!staff) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active staff member from this business." });
+    }
+    const conflictConditions = [
       eq(bookings.businessId, input.businessId),
       lt(bookings.startsAt, input.endsAt),
       gt(bookings.endsAt, input.startsAt),
       ne(bookings.status, "cancelled"),
-    )).limit(1);
-    if (conflict) throw new TRPCError({ code: "CONFLICT", message: "This time overlaps an existing booking." });
+    ];
+    if (input.staffId) conflictConditions.push(eq(bookings.staffId, input.staffId));
+    const [conflict] = await db.select({ id: bookings.id }).from(bookings).where(and(...conflictConditions)).limit(1);
+    if (conflict) throw new TRPCError({ code: "CONFLICT", message: input.staffId ? "This staff member already has a booking at that time." : "This time overlaps an existing booking." });
     const bookingNumber = `BK-${Date.now().toString(36).toUpperCase()}`;
     const inserted = await db.insert(bookings).values({
       businessId: input.businessId, customerId: input.customerId ?? null, serviceId: input.serviceId ?? null,
-      bookingNumber, startsAt: input.startsAt, endsAt: input.endsAt, notes: input.notes ?? null,
+      staffId: input.staffId ?? null, bookingNumber, startsAt: input.startsAt, endsAt: input.endsAt, notes: input.notes ?? null,
+      contactName: input.contactName?.trim() || null, contactPhone: input.contactPhone?.trim() || null,
+      contactEmail: input.contactEmail?.trim() || null, source: input.source,
     }).returning({ id: bookings.id });
     const id = inserted[0]?.id;
     if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Booking could not be created." });
@@ -678,6 +691,48 @@ export const bookingRouter = router({
     return booking;
   }),
 
+  reschedule: protectedProcedure.input(z.object({
+    businessId: z.number().int().positive(), bookingId: z.number().int().positive(),
+    startsAt: z.coerce.date(), endsAt: z.coerce.date(),
+    staffId: z.number().int().positive().optional().nullable(), notes: z.string().max(10000).optional().nullable(),
+  }).refine(value => value.endsAt > value.startsAt, { message: "Booking end must be after its start.", path: ["endsAt"] })).mutation(async ({ ctx, input }) => {
+    const db = await assertBusinessAccess(input.businessId, ctx.user.id, true, "bookings");
+    return db.transaction(async tx => {
+      const [booking] = await tx.select().from(bookings).where(and(
+        eq(bookings.id, input.bookingId), eq(bookings.businessId, input.businessId),
+      )).limit(1);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "Booking not found." });
+      if (["completed", "cancelled", "no_show"].includes(booking.status)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A closed booking cannot be rescheduled." });
+      }
+      if (input.staffId) {
+        const [staff] = await tx.select({ id: businessStaff.id }).from(businessStaff).where(and(
+          eq(businessStaff.id, input.staffId), eq(businessStaff.businessId, input.businessId), eq(businessStaff.active, true),
+        )).limit(1);
+        if (!staff) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose an active staff member from this business." });
+      }
+      const conflictConditions = [
+        eq(bookings.businessId, input.businessId), ne(bookings.id, booking.id),
+        lt(bookings.startsAt, input.endsAt), gt(bookings.endsAt, input.startsAt), ne(bookings.status, "cancelled"),
+      ];
+      const staffId = input.staffId === undefined ? booking.staffId : input.staffId;
+      if (staffId) conflictConditions.push(eq(bookings.staffId, staffId));
+      const [conflict] = await tx.select({ id: bookings.id }).from(bookings).where(and(...conflictConditions)).limit(1);
+      if (conflict) throw new TRPCError({ code: "CONFLICT", message: "That new time overlaps another booking." });
+      const [updated] = await tx.update(bookings).set({
+        startsAt: input.startsAt, endsAt: input.endsAt, staffId: staffId ?? null,
+        notes: input.notes === undefined ? booking.notes : input.notes?.trim() || null,
+        status: booking.status === "requested" ? "requested" : booking.status,
+        updatedAt: new Date(),
+      }).where(and(eq(bookings.id, booking.id), eq(bookings.businessId, input.businessId))).returning();
+      await tx.insert(auditLogs).values({
+        businessId: input.businessId, actorUserId: ctx.user.id, action: "booking.rescheduled",
+        entityType: "booking", entityId: String(booking.id),
+        metadata: { previousStart: booking.startsAt.toISOString(), startsAt: input.startsAt.toISOString(), staffId: staffId ?? null },
+      });
+      return updated;
+    });
+  }),
   updateStatus: protectedProcedure.input(z.object({
     businessId: z.number().int().positive(), bookingId: z.number().int().positive(),
     status: z.enum(["confirmed", "completed", "cancelled", "no_show"]),

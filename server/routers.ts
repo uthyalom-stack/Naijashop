@@ -10,6 +10,7 @@ import { storefrontRouter } from "./storefrontRouter";
 import { supportRouter } from "./supportRouter";
 import { websiteBuilderRouter } from "./websiteBuilderRouter";
 import { industryDirectoryRouter } from "./industryRouter";
+import { industryWorkspaceRouter } from "./industryWorkspaceRouter";
 import { templateRouter } from "./templateRouter";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -56,6 +57,7 @@ export const appRouter = router({
     }),
   }),
   industryDirectory: industryDirectoryRouter,
+  industryWorkspace: industryWorkspaceRouter,
   templates: templateRouter,
   businesses: businessRouter,
   team: businessTeamRouter,

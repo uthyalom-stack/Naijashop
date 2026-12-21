@@ -230,19 +230,63 @@ export const orderItems = pgTable("orderItems", {
   productIdx: index("order_items_product_idx").on(t.productId),
 }));
 
+export type StaffWorkingHours = Record<string, { start: string; end: string; closed?: boolean }>;
+
+export const businessStaff = pgTable("businessStaff", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 160 }).notNull(),
+  role: varchar("role", { length: 80 }).default("staff").notNull(),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 32 }),
+  specialties: jsonb("specialties").$type<string[]>().default([]).notNull(),
+  workingHours: jsonb("workingHours").$type<StaffWorkingHours>().default({}).notNull(),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({ businessIdx: index("business_staff_business_idx").on(t.businessId) }));
+
 export const bookings = pgTable("bookings", {
   id: serial("id").primaryKey(),
   businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
   customerId: integer("customerId").references(() => customers.id, { onDelete: "set null" }),
   serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
+  staffId: integer("staffId").references(() => businessStaff.id, { onDelete: "set null" }),
   bookingNumber: varchar("bookingNumber", { length: 48 }).notNull(),
   status: varchar("status", { length: 20 }).default("requested").notNull(),
   startsAt: timestamp("startsAt", { withTimezone: true }).notNull(),
   endsAt: timestamp("endsAt", { withTimezone: true }).notNull(),
+  contactName: varchar("contactName", { length: 160 }),
+  contactPhone: varchar("contactPhone", { length: 32 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  source: varchar("source", { length: 24 }).default("dashboard").notNull(),
   notes: text("notes"),
   createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
-}, t => ({ businessIdx: index("bookings_business_idx").on(t.businessId), scheduleIdx: index("bookings_business_schedule_idx").on(t.businessId, t.startsAt), numberUnique: uniqueIndex("bookings_business_number_unique").on(t.businessId, t.bookingNumber) }));
+}, t => ({ businessIdx: index("bookings_business_idx").on(t.businessId), scheduleIdx: index("bookings_business_schedule_idx").on(t.businessId, t.startsAt), staffScheduleIdx: index("bookings_staff_schedule_idx").on(t.staffId, t.startsAt), numberUnique: uniqueIndex("bookings_business_number_unique").on(t.businessId, t.bookingNumber) }));
+
+export const businessRecords = pgTable("businessRecords", {
+  id: serial("id").primaryKey(),
+  businessId: integer("businessId").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  module: varchar("module", { length: 80 }).notNull(),
+  recordType: varchar("recordType", { length: 80 }).notNull(),
+  reference: varchar("reference", { length: 48 }),
+  title: varchar("title", { length: 200 }).notNull(),
+  subtitle: varchar("subtitle", { length: 240 }),
+  status: varchar("status", { length: 32 }).default("draft").notNull(),
+  amount: decimal("amount", { precision: 14, scale: 2 }),
+  startAt: timestamp("startAt", { withTimezone: true }),
+  endAt: timestamp("endAt", { withTimezone: true }),
+  data: jsonb("data").$type<Record<string, unknown>>().default({}).notNull(),
+  createdByUserId: integer("createdByUserId").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => ({
+  businessModuleIdx: index("business_records_module_idx").on(t.businessId, t.module),
+  businessStatusIdx: index("business_records_status_idx").on(t.businessId, t.status),
+  businessStartIdx: index("business_records_start_idx").on(t.businessId, t.startAt),
+  referenceUnique: uniqueIndex("business_records_reference_unique").on(t.businessId, t.reference),
+}));
 
 export const onboardingRequests = pgTable("onboardingRequests", {
   id: serial("id").primaryKey(),
