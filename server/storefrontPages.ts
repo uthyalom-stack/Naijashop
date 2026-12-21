@@ -9,10 +9,14 @@ import {
   defaultPagesForTemplate, type SectionDefaultsContext, type StorefrontPageRecord,
 } from "../shared/storefrontContent";
 import type { TemplateSnapshot } from "../shared/templateMetadata";
+import { storefrontDesignFor } from "../shared/storefrontDesign";
 
 export type PlatformDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
-type TemplateLike = Pick<TemplateSnapshot, "supportedPages" | "designConfig" | "sampleContent">;
+type TemplateLike = Pick<
+  TemplateSnapshot,
+  "supportedPages" | "designConfig" | "sampleContent" | "designKey" | "industrySlug" | "industryGroup" | "name"
+>;
 
 export async function loadDraftPages(db: PlatformDb, businessId: number): Promise<StorefrontPageRecord[]> {
   return db.select().from(storefrontPages)
@@ -51,7 +55,13 @@ export async function loadTemplateForBusiness(db: PlatformDb, businessId: number
       supportedPages: siteTemplates.supportedPages,
       designConfig: siteTemplates.designConfig,
       sampleContent: siteTemplates.sampleContent,
-    }).from(siteTemplates).where(eq(siteTemplates.id, config.templateId)).limit(1);
+      designKey: siteTemplates.designKey,
+      industrySlug: siteTemplates.industrySlug,
+      industryGroup: industryDirectory.groupName,
+      name: siteTemplates.name,
+    }).from(siteTemplates)
+      .innerJoin(industryDirectory, eq(siteTemplates.industrySlug, industryDirectory.slug))
+      .where(eq(siteTemplates.id, config.templateId)).limit(1);
     snapshot = template ?? null;
   }
   return {
@@ -88,6 +98,11 @@ export function sectionContextFor(input: {
     industryGroup: input.industryGroup,
     modules: design?.modules?.length ? design.modules : input.industryModules,
     categories,
+    design: storefrontDesignFor({
+      designKey: input.snapshot?.designKey ?? input.config.designRecipe ?? null,
+      industrySlug: input.snapshot?.industrySlug ?? null,
+      industryGroup: input.snapshot?.industryGroup ?? input.industryGroup,
+    }),
     heroTitle: input.config.heroTitle,
     heroSubtitle: input.config.heroSubtitle,
     ctaLabel: input.config.ctaLabel,

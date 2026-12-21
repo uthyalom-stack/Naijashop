@@ -1,4 +1,7 @@
 import { z } from "zod";
+import {
+  primaryContentSection, sectionVariantFor, storefrontPagePlan, type StorefrontDesign,
+} from "./storefrontDesign";
 
 export const STOREFRONT_SECTION_TYPES = [
   "hero",
@@ -416,6 +419,7 @@ export type SectionDefaultsContext = {
   industryGroup: string;
   modules: string[];
   categories: string[];
+  design?: StorefrontDesign | null;
   heroTitle?: string;
   heroSubtitle?: string;
   ctaLabel?: string;
@@ -553,6 +557,7 @@ const PAGE_SECTION_PLAN: Record<StorefrontPageKind, StorefrontSectionType[]> = {
 };
 
 function planForPage(kind: StorefrontPageKind, ctx: SectionDefaultsContext): StorefrontSectionType[] {
+  if (ctx.design) return storefrontPagePlan(kind, ctx.design, ctx.industryGroup);
   const plan = [...PAGE_SECTION_PLAN[kind]];
   if (kind === "home" && !["Commerce"].includes(ctx.industryGroup)) {
     return plan.filter(type => type !== "productGrid");
@@ -564,6 +569,43 @@ function planForPage(kind: StorefrontPageKind, ctx: SectionDefaultsContext): Sto
     return ["hero", "properties", "stats", "testimonials", "contact"];
   }
   return plan;
+}
+
+const CONTENT_SECTION_TYPES: StorefrontSectionType[] = ["productGrid", "services", "menu", "properties", "portfolio"];
+
+/**
+ * Apply the selected design recipe to a generated section: the hero keeps the
+ * recipe's hero structure, catalogue sections keep the recipe's card treatment
+ * and the primary content section carries the industry's signature heading.
+ */
+export function applyDesignToSection(section: StorefrontSection, type: StorefrontSectionType, index: number, ctx: SectionDefaultsContext): StorefrontSection {
+  const design = ctx.design;
+  if (!design) return section;
+  const next: StorefrontSection = { ...section, content: { ...section.content }, variant: sectionVariantFor(design, type, index) };
+  // Several art-direction families are named after their lead industry, so the
+  // eyebrow falls back to the design recipe label to avoid repeating the industry.
+  const designLabel = design.artLabel.toLowerCase() === ctx.industryName.toLowerCase() ? design.label : design.artLabel;
+  if (type === "hero") {
+    next.variant = design.heroLayout;
+    next.content = {
+      ...next.content,
+      eyebrow: `${ctx.industryName.toUpperCase()} / ${designLabel.toUpperCase()}`,
+    };
+    return next;
+  }
+  if (CONTENT_SECTION_TYPES.includes(type)) {
+    next.variant = design.cardLayout;
+    next.content = {
+      ...next.content,
+      eyebrow: next.content.eyebrow ?? `${ctx.industryName.toUpperCase()} / ${design.signatureSection.toUpperCase()}`,
+      title: type === primaryContentSection(design) ? design.signatureSection : next.content.title,
+    };
+    return next;
+  }
+  if (type === "testimonials") next.variant = "quote";
+  if (type === "stats") next.variant = "numbers";
+  if (type === "faq") next.variant = "accordion";
+  return next;
 }
 
 export function defaultPagesForTemplate(input: {
@@ -578,12 +620,14 @@ export function defaultPagesForTemplate(input: {
     const slug = kind === "home" ? "home" : slugifyPage(name);
     const sections = planForPage(kind, input.context).map((type, sectionIndex) => {
       const section = defaultSection(type, input.context, `${slug}-${type}-${sectionIndex + 1}`);
-      if (type === "hero") section.variant = input.context.industryGroup === "Commerce" ? "editorial" : "centered";
-      if (type === "productGrid") section.variant = "editorial-grid";
-      if (type === "properties") section.variant = "listing";
-      if (type === "menu") section.variant = "menu";
-      if (type === "services") section.variant = "cards";
-      return section;
+      if (!input.context.design) {
+        if (type === "hero") section.variant = input.context.industryGroup === "Commerce" ? "editorial" : "centered";
+        if (type === "productGrid") section.variant = "editorial-grid";
+        if (type === "properties") section.variant = "listing";
+        if (type === "menu") section.variant = "menu";
+        if (type === "services") section.variant = "cards";
+      }
+      return applyDesignToSection(section, type, sectionIndex, input.context);
     });
     return {
       slug,

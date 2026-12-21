@@ -17,9 +17,11 @@ import { hydrateStorefrontConfig } from "./storefrontDefaults";
 import { ensureDraftPages, loadDraftPages, loadTemplateForBusiness, sectionContextFor } from "./storefrontPages";
 import { storefrontConfigSchema, storefrontPagesInputSchema } from "./storefrontSchema";
 import {
-  defaultPagesForTemplate, defaultSection, footerSchema, headerSchema, sectionLibraryFor, seoSchema,
-  slugifyPage, themeSchema, type SectionDefaultsContext, type StorefrontPageRecord, type StorefrontSection,
+  applyDesignToSection, defaultPagesForTemplate, defaultSection, footerSchema, headerSchema, sectionLibraryFor,
+  seoSchema, slugifyPage, themeSchema, type SectionDefaultsContext, type StorefrontPageKind,
+  type StorefrontPageRecord, type StorefrontSection,
 } from "../shared/storefrontContent";
+import { storefrontDesignFor, storefrontPagePlan } from "../shared/storefrontDesign";
 
 type PageInput = Omit<StorefrontPageRecord, "id" | "businessId" | "createdAt" | "updatedAt" | "sortOrder" | "isHome">;
 
@@ -533,22 +535,19 @@ export const websiteBuilderRouter = router({
     let slug = slugifyPage(title);
     let counter = 2;
     while (existingSlugs.has(slug)) slug = `${slugifyPage(title)}-${counter++}`;
-    const sectionsFor = (types: Parameters<typeof defaultSection>[0][]) => types.map(type => defaultSection(type, data.context, `${type}-${randomBytes(3).toString("hex")}`));
-    const byKind: Record<string, StorefrontSection["type"][]> = {
-      home: ["hero", "categoryGrid", "productGrid", "richText", "testimonials", "cta"],
-      about: ["hero", "imageText", "stats", "team", "cta"],
-      shop: ["hero", "categoryGrid", "productGrid", "delivery", "faq"],
-      services: ["hero", "services", "pricing", "faq", "cta"],
-      booking: ["hero", "booking", "faq", "cta"],
-      contact: ["hero", "contact", "map"],
-      faq: ["hero", "faq", "contact"],
-      policy: ["hero", "richText"],
-      work: ["hero", "portfolio", "testimonials", "cta"],
-      listings: ["hero", "properties", "contact", "cta"],
-      menu: ["hero", "menu", "gallery", "cta"],
-      gallery: ["hero", "gallery", "cta"],
-      custom: ["hero", "richText", "cta"],
-    };
+    const sectionsFor = (types: StorefrontSection["type"][]) => types.map((type, index) =>
+      applyDesignToSection(defaultSection(type, data.context, `${type}-${randomBytes(3).toString("hex")}`), type, index, data.context));
+    // New pages inherit the selected template recipe so the design identity holds
+    // across every page the merchant adds, not only the generated home page.
+    const design = storefrontDesignFor({
+      designKey: data.loaded.snapshot?.designKey ?? data.config.designRecipe ?? null,
+      industrySlug: data.loaded.snapshot?.industrySlug ?? data.business?.industryId ?? null,
+      industryGroup: data.loaded.snapshot?.industryGroup ?? data.context.industryGroup,
+    });
+    const plannedTypes = storefrontPagePlan(inferredKind as StorefrontPageKind, design, data.context.industryGroup);
+    const pageTypes: StorefrontSection["type"][] = plannedTypes.includes("hero")
+      ? plannedTypes
+      : ["hero", ...plannedTypes];
     const serviceItemsByGroup: Record<string, string[]> = {
       Commerce: ["Personal styling", "Fit and sizing", "Repairs and care", "Custom orders"],
       "Food & hospitality": ["Private dining", "Catering", "Event bookings", "Chef's table"],
@@ -558,7 +557,7 @@ export const websiteBuilderRouter = router({
     };
     const serviceItems = (serviceItemsByGroup[data.context.industryGroup] ?? serviceItemsByGroup.Services)
       .map(title => ({ title, subtitle: "Clear scope and a defined next step" }));
-    const sections = sectionsFor(byKind[inferredKind] ?? byKind.custom).map(section => {
+    const sections = sectionsFor(pageTypes).map(section => {
       if (section.type === "hero") {
         const action = inferredKind === "services" || inferredKind === "booking"
           ? { ctaLabel: "Book a time", ctaHref: "/booking" }

@@ -13,6 +13,7 @@ import {
   type StorefrontSectionContent, type StorefrontSectionType, type StorefrontTheme,
 } from "../../../shared/storefrontContent";
 import type { StorefrontConfig } from "../../../drizzle/schema";
+import { storefrontDesignFor } from "../../../shared/storefrontDesign";
 import "./websiteBuilder.css";
 
 type Device = "desktop" | "tablet" | "mobile";
@@ -225,19 +226,26 @@ export default function WebsiteBuilder() {
     state: state?.business?.state,
   }), [state, template, doc?.config]);
 
-  const lastHistoryAt = useRef(0);
-  const pushHistory = (current: Doc | null) => {
+  const lastHistory = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  // Continuous typing in one field coalesces into a single undo step. Structural
+  // edits (add, duplicate, reorder, delete) always record so undo steps one action
+  // at a time instead of jumping back past several changes.
+  const pushHistory = (current: Doc | null, coalesceKey?: string) => {
     if (!current) return;
     const now = Date.now();
-    if (now - lastHistoryAt.current < 700) return;
-    lastHistoryAt.current = now;
+    if (coalesceKey && lastHistory.current.key === coalesceKey && now - lastHistory.current.at < 900) {
+      lastHistory.current = { key: coalesceKey, at: now };
+      setFuture([]);
+      return;
+    }
+    lastHistory.current = { key: coalesceKey ?? "", at: now };
     setHistory(previous => [...previous.slice(-39), cloneDoc(current)]);
     setFuture([]);
   };
 
-  const update = (next: Doc, record = true) => {
+  const update = (next: Doc, record = true, coalesceKey?: string) => {
     if (!doc) return;
-    if (record) pushHistory(doc);
+    if (record) pushHistory(doc, coalesceKey);
     setDoc(next);
     setDirty(true);
     setError("");
@@ -249,19 +257,19 @@ export default function WebsiteBuilder() {
     if (patch.slug && patch.slug !== slug && activeSlug === slug) setActiveSlug(patch.slug);
   };
 
-  const updateSection = (sectionId: string, patch: Partial<StorefrontSection>, record = true) => {
+  const updateSection = (sectionId: string, patch: Partial<StorefrontSection>, record = true, coalesceKey?: string) => {
     if (!doc || !activePage) return;
     update({
       ...doc,
       pages: doc.pages.map(page => page.slug === activePage.slug
         ? { ...page, sections: page.sections.map(section => section.id === sectionId ? { ...section, ...patch } : section) }
         : page),
-    }, record);
+    }, record, coalesceKey);
   };
 
   const updateSectionContent = (sectionId: string, patch: Partial<StorefrontSectionContent>) => {
     if (!selectedSection) return;
-    updateSection(sectionId, { content: { ...selectedSection.content, ...patch } });
+    updateSection(sectionId, { content: { ...selectedSection.content, ...patch } }, true, `content:${sectionId}:${Object.keys(patch).sort().join(",")}`);
   };
 
   const updateSectionContentById = (sectionId: string, field: string, value: string) => {
@@ -275,27 +283,27 @@ export default function WebsiteBuilder() {
         ...page,
         sections: page.sections.map(item => item.id !== sectionId ? item : { ...item, content: { ...item.content, [field]: value } }),
       }),
-    });
+    }, true, `inline:${sectionId}:${field}`);
   };
 
   const updateTheme = (patch: Partial<StorefrontTheme>) => {
     if (!doc) return;
-    update({ ...doc, config: { ...doc.config, theme: { ...(doc.config.theme as StorefrontTheme), ...patch } } });
+    update({ ...doc, config: { ...doc.config, theme: { ...(doc.config.theme as StorefrontTheme), ...patch } } }, true, `theme:${Object.keys(patch).sort().join(",")}`);
   };
 
   const updateHeader = (patch: Partial<NonNullable<StorefrontConfig["header"]>>) => {
     if (!doc) return;
-    update({ ...doc, config: { ...doc.config, header: { ...doc.config.header!, ...patch } } });
+    update({ ...doc, config: { ...doc.config, header: { ...doc.config.header!, ...patch } } }, true, `header:${Object.keys(patch).sort().join(",")}`);
   };
 
   const updateFooter = (patch: Partial<NonNullable<StorefrontConfig["footer"]>>) => {
     if (!doc) return;
-    update({ ...doc, config: { ...doc.config, footer: { ...doc.config.footer!, ...patch } } });
+    update({ ...doc, config: { ...doc.config, footer: { ...doc.config.footer!, ...patch } } }, true, `footer:${Object.keys(patch).sort().join(",")}`);
   };
 
   const updateSeo = (patch: Partial<NonNullable<StorefrontConfig["seo"]>>) => {
     if (!doc) return;
-    update({ ...doc, config: { ...doc.config, seo: { ...doc.config.seo!, ...patch } } });
+    update({ ...doc, config: { ...doc.config, seo: { ...doc.config.seo!, ...patch } } }, true, `seo:${Object.keys(patch).sort().join(",")}`);
   };
 
   const undo = () => {
@@ -591,6 +599,24 @@ export default function WebsiteBuilder() {
 
     <div className="wb-layout">
       <aside className="wb-left">
+        {template && (() => {
+          const design = storefrontDesignFor(template);
+          return <div className="wb-template-handoff" data-testid="builder-template-handoff">
+            <div className="selected-template-card">
+              <strong>{template.name}</strong>
+              <span>{template.industryName} · {design.label}</span>
+              <Link href="/templates">Change template</Link>
+            </div>
+            <dl>
+              <div><dt>Template version</dt><dd>v{template.version}</dd></div>
+              <div><dt>Hero structure</dt><dd>{design.hero} / {design.heroLayout}</dd></div>
+              <div><dt>Navigation</dt><dd>{design.nav}</dd></div>
+              <div><dt>Cards</dt><dd>{design.content} / {design.cardLayout}</dd></div>
+              <div><dt>Typography</dt><dd>{design.type}</dd></div>
+            </dl>
+            <p>{template.designConfig.sections.length} sections and sample content transferred from the marketplace.</p>
+          </div>;
+        })()}
         <div className="wb-panel-head"><span>PAGES / {doc.pages.length}</span><button type="button" onClick={() => setNewPageOpen(true)} aria-label="Add page"><Plus size={15} /></button></div>
         <div className="wb-pages">
           {doc.pages.map((page, index) => <div key={page.slug} className={`wb-page ${page.slug === activeSlug ? "active" : ""} ${page.visible ? "" : "is-hidden"}`}>
@@ -616,19 +642,23 @@ export default function WebsiteBuilder() {
 
         <div className="wb-panel-head"><span>SECTIONS / {activePage?.sections.length ?? 0}</span></div>
         <div className="wb-sections">
-          {activePage?.sections.map(section => <div
+          {activePage?.sections.map((section, index) => <div
             key={section.id}
             draggable
             onDragStart={() => setDragSectionId(section.id)}
             onDragOver={event => event.preventDefault()}
             onDrop={() => dropSection(section.id)}
             className={`wb-section-row ${section.id === selectedSectionId ? "active" : ""} ${section.visible ? "" : "is-hidden"}`}
+            data-section-id={section.id}
+            data-section-type={section.type}
           >
             <GripVertical size={13} className="wb-grip" />
             <button type="button" className="wb-section-main" onClick={() => { setSelectedSectionId(section.id); setTab("sections"); }}>
               <strong>{section.content.title || section.type}</strong><small>{section.type} · {section.variant}</small>
             </button>
             <div className="wb-section-actions">
+              <button type="button" onClick={() => moveSection(section.id, -1)} disabled={index === 0} aria-label="Move section up"><ArrowUp size={13} /></button>
+              <button type="button" onClick={() => moveSection(section.id, 1)} disabled={index === activePage.sections.length - 1} aria-label="Move section down"><ArrowDown size={13} /></button>
               <button type="button" onClick={() => updateSection(section.id, { visible: !section.visible })} aria-label={section.visible ? "Hide section" : "Show section"}>{section.visible ? <Eye size={13} /> : <EyeOff size={13} />}</button>
               <button type="button" onClick={() => duplicateSection(section)} aria-label="Duplicate section"><Copy size={13} /></button>
               <button type="button" onClick={() => removeSection(section.id)} aria-label="Delete section"><Trash2 size={13} /></button>
@@ -791,7 +821,7 @@ export default function WebsiteBuilder() {
 
         {tab === "domain" && <div className="wb-inspector">
           <div className="wb-inspector-head"><div><span>CONNECTION</span><h2>Domains</h2></div><Globe2 size={17} /></div>
-          <div className="wb-domain-note"><strong>Free subdomain</strong><p>Your site is always available at naijashop.store/{state?.business?.slug}.</p></div>
+          <div className="wb-domain-note"><strong>Free subdomain</strong><p>Your site is always available at /store/{state?.business?.slug} on this deployment.</p></div>
           <label>Custom subdomain<input value={doc.config.domain!.subdomain} onChange={event => update({ ...doc, config: { ...doc.config, domain: { ...doc.config.domain!, subdomain: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") } } })} placeholder="your-brand" /><small className="wb-hint">your-brand.naijashop.store</small></label>
           <label>Custom domain<input value={doc.config.domain!.customDomain} onChange={event => update({ ...doc, config: { ...doc.config, domain: { ...doc.config.domain!, customDomain: event.target.value.toLowerCase().replace(/[^a-z0-9.-]/g, "") } } })} placeholder="shop.yourbusiness.com" /><small className="wb-hint">{state?.plan?.customDomain ? "Included in your plan." : "Requires the Growth plan or above."}</small></label>
           <div className="wb-domain-actions"><button type="button" className="wb-secondary" onClick={saveDomainSettings} disabled={saveDomain.isPending}>Save domain</button><button type="button" className="wb-primary" onClick={checkDomain} disabled={verifyDomain.isPending || !doc.config.domain!.customDomain}>{verifyDomain.isPending ? "Checking…" : "Verify domain"}</button></div>

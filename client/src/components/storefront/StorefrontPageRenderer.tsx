@@ -7,10 +7,25 @@ import type { StorefrontConfig } from "../../../../drizzle/schema";
 import type {
   StorefrontPageRecord, StorefrontSection, StorefrontSectionContent,
 } from "../../../../shared/storefrontContent";
+import {
+  storefrontDesignClasses, storefrontDesignDataAttributes, storefrontDesignFor,
+  type StorefrontCardLayout, type StorefrontHeroLayout,
+} from "../../../../shared/storefrontDesign";
 import type { MarketplaceTemplate, TemplateBusiness, TemplateProduct } from "../template/types";
 import "./storefrontSections.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
+
+const HERO_LAYOUTS: StorefrontHeroLayout[] = ["split", "cinematic", "centered", "collage", "showcase"];
+const CARD_LAYOUTS: StorefrontCardLayout[] = ["editorial", "dense", "rail", "bento", "masonry", "list", "listing", "case"];
+
+function heroLayoutFrom(value: string | undefined, fallback: StorefrontHeroLayout): StorefrontHeroLayout {
+  return HERO_LAYOUTS.includes(value as StorefrontHeroLayout) ? value as StorefrontHeroLayout : fallback;
+}
+
+function cardLayoutFrom(value: string | undefined, fallback: StorefrontCardLayout): StorefrontCardLayout {
+  return CARD_LAYOUTS.includes(value as StorefrontCardLayout) ? value as StorefrontCardLayout : fallback;
+}
 
 function money(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === "") return null;
@@ -103,6 +118,7 @@ export function StorefrontPageRenderer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [localMessage, setLocalMessage] = useState("");
   const theme = config.theme;
+  const design = useMemo(() => storefrontDesignFor(template ?? null), [template]);
   const palette = template?.designConfig?.palette ?? [];
   const paper = theme?.paperColor ?? palette[3] ?? "#FBFAF7";
   const ink = theme?.inkColor ?? palette[0] ?? "#292823";
@@ -115,6 +131,12 @@ export function StorefrontPageRenderer({
   const footer = config.footer;
   const heroImage = config.heroImageUrl ?? template?.previewImage ?? null;
   const productList = useMemo(() => products.slice(0, 24), [products]);
+  const heroHighlights = useMemo(() => {
+    const categories = template?.sampleContent?.categories?.length
+      ? template.sampleContent.categories
+      : template?.designConfig?.modules ?? [];
+    return categories.slice(0, 3);
+  }, [template]);
 
   const navigate = (slug: string) => {
     setMenuOpen(false);
@@ -151,27 +173,57 @@ export function StorefrontPageRenderer({
     const images = sectionImages(section, heroImage);
     switch (section.type) {
       case "hero": {
-        const variant = section.variant || c.layout || "split";
-        return <section className={`sf-hero sf-hero-${variant}`}>
-          <div className="sf-hero-copy">
-            {c.eyebrow && <EditableText tag="span" field="eyebrow" className="sf-eyebrow" value={c.eyebrow} />}
-            <EditableText tag="h1" field="title" value={c.title || business.name} />
-            {c.subtitle && <EditableText tag="p" field="subtitle" value={c.subtitle} />}
-            <div className="sf-hero-actions">
-              <Cta label={c.ctaLabel} href={c.ctaHref} onClick={c.ctaHref?.startsWith("/") ? () => navigate(c.ctaHref!.replace(/^\//, "") || "home") : undefined} />
-              <Cta label={c.secondaryCtaLabel} href={c.secondaryCtaHref} variant="outline" onClick={c.secondaryCtaHref?.startsWith("/") ? () => navigate(c.secondaryCtaHref!.replace(/^\//, "") || "home") : undefined} />
-            </div>
-            <div className="sf-hero-proof">
-              <span><Star size={13} /> 4.9 customer rating</span>
-              <span><Check size={13} /> Verified Nigerian business</span>
-            </div>
-          </div>
-          <div className="sf-hero-media">
-            {images[0] ? <img src={images[0]} alt={business.name} /> : <GeneratedArt tone={index} label={business.name} />}
-            <div className="sf-hero-stamp"><small>EST.</small><strong>{new Date().getFullYear()}</strong></div>
-          </div>
-        </section>;
-      }
+      const layout = heroLayoutFrom(section.variant, design.heroLayout);
+      const copy = <>
+        {c.eyebrow && <EditableText tag="span" field="eyebrow" className="sf-eyebrow" value={c.eyebrow} />}
+        <EditableText tag="h1" field="title" value={c.title || business.name} />
+        {c.subtitle && <EditableText tag="p" field="subtitle" value={c.subtitle} />}
+        <div className="sf-hero-actions">
+          <Cta label={c.ctaLabel} href={c.ctaHref} onClick={c.ctaHref?.startsWith("/") ? () => navigate(c.ctaHref!.replace(/^\//, "") || "home") : undefined} />
+          <Cta label={c.secondaryCtaLabel} href={c.secondaryCtaHref} variant="outline" onClick={c.secondaryCtaHref?.startsWith("/") ? () => navigate(c.secondaryCtaHref!.replace(/^\//, "") || "home") : undefined} />
+        </div>
+        <div className="sf-hero-proof">
+          <span><Star size={13} /> 4.9 customer rating</span>
+          <span><Check size={13} /> Verified Nigerian business</span>
+        </div>
+      </>;
+      const media = <div className="sf-hero-media">
+        {images[0] ? <img src={images[0]} alt={business.name} /> : <GeneratedArt tone={index} label={business.name} />}
+        <div className="sf-hero-stamp"><small>EST.</small><strong>{new Date().getFullYear()}</strong></div>
+      </div>;
+      const tiles = [0, 1, 2].map(tile => <div className={`sf-hero-tile tile-${tile + 1}`} key={tile}>
+        {images[tile] ? <img src={images[tile]} alt="" /> : <GeneratedArt tone={tile + 1} label={c.title || business.name} />}
+        {tile === 0 && heroHighlights[0] && <span>{heroHighlights[0]}</span>}
+      </div>);
+      const showcaseLabels = c.items?.length
+        ? c.items.slice(0, 3).map(item => item.title)
+        : heroHighlights.length ? heroHighlights : [design.signatureSection];
+      if (layout === "cinematic") return <section className="sf-hero sf-hero-cinematic" data-hero-layout="cinematic">
+        <div className="sf-hero-cinematic-media">{images[0] ? <img src={images[0]} alt={business.name} /> : <GeneratedArt tone={index} label={business.name} />}</div>
+        <div className="sf-hero-copy">{copy}</div>
+      </section>;
+      if (layout === "centered") return <section className="sf-hero sf-hero-centered" data-hero-layout="centered">
+        <div className="sf-hero-copy">{copy}</div>
+        {images[0] && <div className="sf-hero-media"><img src={images[0]} alt={business.name} /></div>}
+      </section>;
+      if (layout === "collage") return <section className="sf-hero sf-hero-collage" data-hero-layout="collage">
+        <div className="sf-hero-copy">{copy}</div>
+        <div className="sf-hero-collage-grid">{tiles}</div>
+      </section>;
+      if (layout === "showcase") return <section className="sf-hero sf-hero-showcase" data-hero-layout="showcase">
+        <div className="sf-hero-copy">{copy}</div>
+        <div className="sf-hero-showcase-panel">
+          <span>{design.artLabel}</span>
+          {showcaseLabels.map((label, itemIndex) => <button type="button" key={`${label}-${itemIndex}`} onClick={() => navigate(c.ctaHref?.replace(/^\//, "") || "shop")}>
+            <small>0{itemIndex + 1}</small><strong>{label}</strong><ArrowUpRight size={13} />
+          </button>)}
+        </div>
+      </section>;
+      return <section className="sf-hero sf-hero-split" data-hero-layout="split">
+        <div className="sf-hero-copy">{copy}</div>
+        {media}
+      </section>;
+    }
       case "richText":
         return <section className={`sf-rich sf-align-${c.align ?? "left"}`}>
           <SectionHeading content={c} align={c.align ?? "left"} />
@@ -200,13 +252,51 @@ export function StorefrontPageRenderer({
             : productList;
         const source = c.category ? ordered.filter(product => product.category === c.category) : ordered;
         const shown = source.slice(0, c.limit ?? 6);
-        return <section className="sf-products">
-          <div className="sf-section-bar"><SectionHeading content={c} /><Cta label={c.ctaLabel} href={c.ctaHref} variant="text" onClick={c.ctaHref?.startsWith("/") ? () => navigate(c.ctaHref!.replace(/^\//, "") || "home") : undefined} /></div>
-          {shown.length ? <div className="sf-product-grid">{shown.map((product, productIndex) => <article className="sf-product-card" key={product.id}>
-            <div className="sf-product-image">{product.images?.[0] ? <img src={product.images[0]} alt={product.name} /> : <GeneratedArt tone={productIndex} label={product.category ?? "Product"} />}</div>
-            <div className="sf-product-copy"><small>{product.category ?? "Featured"}</small><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
-            <button type="button" className="sf-add" onClick={() => onAddToCart?.(product.id)}>Add to bag <ArrowUpRight size={13} /></button>
-          </article>)}</div> : <div className="sf-empty"><ShoppingBag size={22} /><strong>Products are on the way.</strong><p>Publish products from the merchant workspace and they will appear here.</p></div>}
+        const cards = cardLayoutFrom(section.variant, design.cardLayout);
+        const heading = <div className="sf-section-bar"><SectionHeading content={c} /><Cta label={c.ctaLabel} href={c.ctaHref} variant="text" onClick={c.ctaHref?.startsWith("/") ? () => navigate(c.ctaHref!.replace(/^\//, "") || "home") : undefined} /></div>;
+        const productCard = (product: TemplateProduct, productIndex: number) => <article className="sf-product-card" key={product.id}>
+          <div className="sf-product-image">{product.images?.[0] ? <img src={product.images[0]} alt={product.name} /> : <GeneratedArt tone={productIndex} label={product.category ?? "Product"} />}</div>
+          <div className="sf-product-copy"><small>{product.category ?? "Featured"}</small><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
+          <button type="button" className="sf-add" onClick={() => onAddToCart?.(product.id)}>Add to bag <ArrowUpRight size={13} /></button>
+        </article>;
+        const rowCard = (product: TemplateProduct, productIndex: number) => <div className="sf-catalogue-row" key={product.id}>
+          <span className="sf-catalogue-index">0{productIndex + 1}</span>
+          <div className="sf-catalogue-thumb">{product.images?.[0] ? <img src={product.images[0]} alt={product.name} /> : <GeneratedArt tone={productIndex} label={product.category ?? "Product"} />}</div>
+          <div className="sf-catalogue-copy"><small>{product.category ?? "Featured"}</small><strong>{product.name}</strong></div>
+          <b>{money(product.price) ?? "Request a quote"}</b>
+          <button type="button" className="sf-add" onClick={() => onAddToCart?.(product.id)}>{design.conversion === "cart" ? "Add to bag" : "Enquire"} <ArrowUpRight size={13} /></button>
+        </div>;
+        const listingCard = (product: TemplateProduct, productIndex: number) => <article className="sf-property-card" key={product.id}>
+          <div className="sf-property-media">{product.images?.[0] ? <img src={product.images[0]} alt={product.name} /> : <GeneratedArt tone={productIndex} label={product.category ?? "Listing"} />}<span>Available</span></div>
+          <small>{product.category ?? "Listing"}</small>
+          <h3>{product.name}</h3>
+          <strong>{money(product.price) ?? "Price on request"}</strong>
+          <button type="button" className="sf-add" onClick={() => onAddToCart?.(product.id)}>View details <ArrowUpRight size={13} /></button>
+        </article>;
+        const caseCard = (product: TemplateProduct, productIndex: number) => <article className="sf-case-card" key={product.id}>
+          <div className="sf-case-media">{product.images?.[0] ? <img src={product.images[0]} alt={product.name} /> : <GeneratedArt tone={productIndex} label={product.category ?? "Project"} />}</div>
+          <small>Project / 0{productIndex + 1}</small>
+          <h3>{product.name}</h3>
+          {product.description && <p>{product.description}</p>}
+          <button type="button" className="sf-add" onClick={() => onAddToCart?.(product.id)}>View project <ArrowUpRight size={13} /></button>
+        </article>;
+        const body = (() => {
+          if (!shown.length) return null;
+          if (cards === "list") return <div className="sf-catalogue-list">{shown.map(rowCard)}</div>;
+          if (cards === "listing") return <div className="sf-property-grid">{shown.map(listingCard)}</div>;
+          if (cards === "case") return <div className="sf-case-grid">{shown.map(caseCard)}</div>;
+          if (cards === "rail") return <div className="sf-product-rail">{shown.map(productCard)}</div>;
+          if (cards === "bento") return <div className="sf-product-bento">
+            <div className="sf-bento-feature">{shown[0] && productCard(shown[0], 0)}</div>
+            <div className="sf-bento-side">{shown.slice(1, 3).map((product, itemIndex) => productCard(product, itemIndex + 1))}</div>
+            {shown.slice(3, 6).map((product, itemIndex) => productCard(product, itemIndex + 3))}
+          </div>;
+          if (cards === "masonry") return <div className="sf-product-masonry">{shown.map((product, productIndex) => <div className={`sf-masonry-item item-${(productIndex % 3) + 1}`} key={product.id}>{productCard(product, productIndex)}</div>)}</div>;
+          return <div className="sf-product-grid">{shown.map(productCard)}</div>;
+        })();
+        return <section className="sf-products" data-card-layout={cards}>
+          {heading}
+          {body ?? <div className="sf-empty"><ShoppingBag size={22} /><strong>Products are on the way.</strong><p>Publish products from the merchant workspace and they will appear here.</p></div>}
         </section>;
       }
       case "categoryGrid":
@@ -343,7 +433,16 @@ export function StorefrontPageRenderer({
   };
 
   return <div
-    className={`sf-root sf-device-${device} sf-font-${bodyFont} sf-heading-${headingFont} sf-button-${theme?.buttonStyle ?? "solid"} sf-header-${header?.style ?? "minimal"}`}
+    className={[
+      "sf-root", `sf-device-${device}`, `sf-font-${bodyFont}`, `sf-heading-${headingFont}`,
+      `sf-button-${theme?.buttonStyle ?? "solid"}`, `sf-header-${header?.style ?? "minimal"}`,
+      `sf-footer-${footer?.style ?? "editorial"}`,
+      ...storefrontDesignClasses(design, template?.designKey),
+    ].join(" ")}
+    {...storefrontDesignDataAttributes(design, template?.designKey)}
+    data-template-id={template?.id ?? ""}
+    data-industry-slug={template?.industrySlug ?? ""}
+    data-image-set={design.artFamily}
     style={{
       "--sf-paper": paper,
       "--sf-ink": ink,
@@ -379,7 +478,7 @@ export function StorefrontPageRenderer({
       {page.sections.filter(section => section.visible).map((section, index) => (
         <div
           key={section.id}
-          className={`sf-section sf-bg-${section.background} sf-space-${section.spacing} ${section.hideOnDesktop ? "sf-hide-desktop" : ""} ${section.hideOnMobile ? "sf-hide-mobile" : ""} ${selectedSectionId === section.id ? "is-selected" : ""} ${onSectionClick ? "is-editable" : ""}`}
+          className={`sf-section sf-bg-${section.background} sf-space-${section.spacing} sf-variant-${section.variant} ${section.hideOnDesktop ? "sf-hide-desktop" : ""} ${section.hideOnMobile ? "sf-hide-mobile" : ""} ${selectedSectionId === section.id ? "is-selected" : ""} ${onSectionClick ? "is-editable" : ""}`}
           style={section.backgroundImage ? { backgroundImage: `linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,.38)), url(${section.backgroundImage})` } : undefined}
           onClick={onSectionClick ? event => { event.stopPropagation(); onSectionClick(section.id); } : undefined}
           data-section-type={section.type}

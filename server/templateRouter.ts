@@ -185,7 +185,7 @@ export function builderConfigFor(template: {
     designKey: template.designKey,
     designConfig: template.designConfig,
     supportedPages: pages,
-    supportedFeatures: template.supportedFeatures,
+    supportedFeatures: [...new Set(template.supportedFeatures)],
     sampleContent,
     previewConfig,
     access: template.access as "Free" | "Premium",

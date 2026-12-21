@@ -246,3 +246,11 @@
 .wb-modal-pages span { font-size: 9px; color: #8b867c; }
 .wb-modal-warning { margin-top: 12px !important; color: #a33d27 !important; font-weight: 600; }
 .wb-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* Template handoff: the recipe the merchant selected in the marketplace */
+.wb-template-handoff { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line, #e6e1d8); border-radius: 6px; background: #f8f5ef; }
+.wb-template-handoff dl { display: grid; gap: 4px; margin: 0; }
+.wb-template-handoff dl > div { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; }
+.wb-template-handoff dt { color: #948d82; text-transform: uppercase; letter-spacing: .08em; font-size: 8px; font-weight: 800; }
+.wb-template-handoff dd { margin: 0; color: #3f3a33; font-weight: 700; text-align: right; }
+.wb-template-handoff p { margin: 0; color: #847d72; font-size: 9px; line-height: 1.4; }

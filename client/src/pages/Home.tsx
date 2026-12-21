@@ -240,9 +240,9 @@ export function PublicSite() {
   return <div className="public-site"><PublicNav /><main><HomeHero /><LogoStrip /><FeatureBand /><ProductSection /><TemplatesSection /><PricingSection /><section className="cta-band"><div><div className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</div><h2>Build the business<br /><em>you keep imagining.</em></h2></div><Link href="/onboarding" className="btn btn-dark">Start for free <ArrowUpRight size={17} /></Link></section></main><HomeFooter /></div>;
 }
 
-function WorkspaceRail({ active, onChange }: { active: string; onChange: (value: string) => void }) {
+function WorkspaceRail({ active, collapsed, onChange, onToggleCollapsed }: { active: string; collapsed: boolean; onChange: (value: string) => void; onToggleCollapsed: () => void }) {
   const groups = [{ label: "WORKSPACE", items: [["Overview", LayoutDashboard], ["Storefront", Store], ["Industry tools", Sparkles], ["Products", Package], ["Orders", ReceiptText], ["Customers", Users]] as const }, { label: "GROW", items: [["Analytics", BarChart3], ["WhatsApp", MessageCircle], ["AI assistant", Bot]] as const }, { label: "MANAGE", items: [["Team", Users], ["Billing", CreditCard], ["Settings", Settings2], ["Account", LockKeyhole]] as const }];
-  return <aside className="workspace-rail"><div className="rail-brand"><Brand /><button className="rail-collapse"><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
+  return <aside className={`workspace-rail ${collapsed ? "rail-collapsed" : ""}`}><div className="rail-brand"><Brand /><button type="button" className="rail-collapse" onClick={onToggleCollapsed} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed}><ChevronDown size={14} /></button></div>{groups.map(group => <div className="rail-group" key={group.label}><small>{group.label}</small>{group.items.map(([name, Icon]) => <button key={name} className={active === name ? "active" : ""} onClick={() => onChange(name)}><Icon size={16} /><span>{name}</span>{name === "WhatsApp" && <i className="rail-badge">2</i>}</button>)}</div>)}<div className="rail-bottom"><div className="help-card"><CircleHelp size={16} /><div><strong>Need a hand?</strong><span>Visit help centre</span></div><ChevronRight size={14} /></div><div className="workspace-user"><div className="user-avatar">TO</div><div><strong>Tayo Oladimeji</strong><span>Owner · SoleMate</span></div><MoreHorizontal size={16} /></div></div></aside>;
 }
 
 function WorkspaceTopbar({ title, onMobileMenu, mobileOpen }: { title: string; onMobileMenu: () => void; mobileOpen: boolean }) {
@@ -483,6 +483,7 @@ function WebsiteLauncher() {
 function MerchantWorkspace() {
   const [active, setActive] = useState("Overview");
   const [mobileRail, setMobileRail] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [inviteHandled, setInviteHandled] = useState(false);
   const inviteToken = new URLSearchParams(window.location.search).get("invite");
   const utils = trpc.useUtils();
@@ -500,7 +501,7 @@ function MerchantWorkspace() {
     }
   }, [inviteToken, inviteHandled]);
   const views: Record<string, React.ReactNode> = { "Industry tools": <IndustryToolsView />, Overview: <OverviewView onChange={setActive} />, Storefront: <WebsiteLauncher />, Products: <ProductsView />, Orders: <OrdersView />, Customers: <CustomersView />, Analytics: <AnalyticsView />, WhatsApp: <WhatsAppView />, "AI assistant": <AssistantView />, Team: <TeamView />, Billing: <BillingView />, Settings: <SettingsView />, Account: <AccountView /> };
-  return <div className="workspace-shell"><div id="merchant-navigation" className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} onChange={name => { setActive(name); setMobileRail(false); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} aria-label="Close workspace navigation" /> }<div className="workspace-main"><WorkspaceTopbar title={active} mobileOpen={mobileRail} onMobileMenu={() => setMobileRail(value => !value)} /><main className="workspace-content">{views[active]}</main><nav className="mobile-shortcuts" aria-label="Quick workspace navigation"><button className={active === "Overview" ? "active" : ""} onClick={() => setActive("Overview")}><LayoutDashboard size={15} />Home</button><button className={active === "Orders" ? "active" : ""} onClick={() => setActive("Orders")}><ReceiptText size={15} />Orders</button><button className={active === "Storefront" ? "active" : ""} onClick={() => setActive("Storefront")}><Store size={15} />Store</button><button className={active === "AI assistant" ? "active" : ""} onClick={() => setActive("AI assistant")}><Bot size={15} />AI</button><button onClick={() => setMobileRail(true)}><MoreHorizontal size={15} />More</button></nav></div></div>;
+  return <div className="workspace-shell"><div id="merchant-navigation" className={`rail-wrap ${mobileRail ? "mobile-open" : ""}`}><WorkspaceRail active={active} collapsed={railCollapsed} onChange={name => { setActive(name); setMobileRail(false); }} onToggleCollapsed={() => { if (mobileRail) { setMobileRail(false); return; } setRailCollapsed(value => !value); }} /></div>{mobileRail && <button className="rail-scrim" onClick={() => setMobileRail(false)} aria-label="Close workspace navigation" /> }<div className="workspace-main"><WorkspaceTopbar title={active} mobileOpen={mobileRail} onMobileMenu={() => setMobileRail(value => !value)} /><main className="workspace-content">{views[active]}</main><nav className="mobile-shortcuts" aria-label="Quick workspace navigation"><button className={active === "Overview" ? "active" : ""} onClick={() => setActive("Overview")}><LayoutDashboard size={15} />Home</button><button className={active === "Orders" ? "active" : ""} onClick={() => setActive("Orders")}><ReceiptText size={15} />Orders</button><button className={active === "Storefront" ? "active" : ""} onClick={() => setActive("Storefront")}><Store size={15} />Store</button><button className={active === "AI assistant" ? "active" : ""} onClick={() => setActive("AI assistant")}><Bot size={15} />AI</button><button onClick={() => setMobileRail(true)}><MoreHorizontal size={15} />More</button></nav></div></div>;
 }
 
 function CustomersView() {
@@ -583,8 +584,20 @@ function IndustryPicker({ onChange, preferredIndustryId }: { onChange?: (industr
   useEffect(() => {
     const requestedId = preferredIndustryId || readIndustry();
     const current = availableIndustries.find(item => item.id === requestedId) || availableIndustries.find(item => item.id === selected.id) || availableIndustries[0];
-    if (current && current.id !== selected.id) { const nextType = current.subcategories[0] || "General"; setSelected(current); setBusinessType(nextType); onChange?.(current, nextType); }
-  }, [directoryQuery.data, preferredIndustryId]);
+    if (!current) return;
+    // The picker first renders from the bundled industry list and switches to the live
+    // directory. The live record can share an id with the bundled one but carry different
+    // business types, so reconcile the whole record instead of comparing ids only.
+    const typeIsValid = current.subcategories.includes(businessType);
+    const changed = current.id !== selected.id
+      || !typeIsValid
+      || current.subcategories.join("|") !== selected.subcategories.join("|");
+    if (!changed) return;
+    const nextType = typeIsValid ? businessType : (current.subcategories[0] || "General");
+    setSelected(current);
+    setBusinessType(nextType);
+    onChange?.(current, nextType);
+  }, [directoryQuery.data, preferredIndustryId, businessType, selected]);
   const grouped = availableIndustries.reduce<Record<string, typeof industries>>((acc, industry) => { (acc[industry.group] ||= []).push(industry); return acc; }, {});
   const matches = availableIndustries.filter(industry => `${industry.name} ${industry.subcategories.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
   const choose = (industry: typeof industries[number]) => { const nextType = industry.subcategories[0] || "General"; setSelected(industry); setBusinessType(nextType); saveIndustry(industry.id); setQuery(""); setOpen(false); onChange?.(industry, nextType); };
@@ -651,7 +664,7 @@ function Onboarding() {
     saveDraft.mutate({
       businessName: businessName.trim(),
       industryId: industry.id,
-      businessType,
+      businessType: resolvedBusinessType,
       contactEmail: email.trim(),
       phone: phone.trim(),
       address: address.trim(),
@@ -662,14 +675,26 @@ function Onboarding() {
     });
   };
 
-  const submit = () => {
+  const resolvedBusinessType = industry.subcategories.includes(businessType) ? businessType : (industry.subcategories[0] ?? "");
+
+  const trpcUtils = trpc.useUtils();
+
+  // The bundled industry list and the live directory can disagree on business types.
+  // Resolve the final pair against the directory so a workspace is never created with
+  // a type the server rejects.
+  const submit = async () => {
     setError("");
     if (businessName.trim().length < 2) { setError("Enter your business name."); return; }
     if (!email.includes("@")) { setError("Enter a valid business email address."); return; }
+    const directory = await trpcUtils.industryDirectory.list.fetch().catch(() => null);
+    const live = directory?.find(item => item.id === industry.id);
+    const businessTypeForSubmit = live
+      ? (live.subcategories.includes(resolvedBusinessType) ? resolvedBusinessType : (live.subcategories[0] ?? ""))
+      : resolvedBusinessType;
     createWorkspace.mutate({
       businessName: businessName.trim(),
-      industryId: industry.id,
-      businessType,
+      industryId: live?.id ?? industry.id,
+      businessType: businessTypeForSubmit,
       contactEmail: email.trim(),
       phone: phone.trim(),
       address: address.trim(),
@@ -680,7 +705,7 @@ function Onboarding() {
     });
   };
 
-  if (submitted) return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Workspace created</span></header><main className="onboarding-main"><div className="onboarding-success"><div className="success-mark"><Check size={26} /></div><span className="eyebrow">BUSINESS PROFILE HAS BEEN SAVED</span><h1>Your workspace<br /><em>is ready.</em></h1><p>{setupMode === "assisted" ? "Your assisted setup request has been received. Our team will review the details and contact you." : `${businessName} has been created as a ${businessType} business. You can now manage your store and continue setting it up.`}</p>{error && <div className="form-error"><CircleHelp size={14} /> {error}</div>}<Button variant="coral" onClick={() => setLocation("/merchant")}>{setupMode === "assisted" ? "Open my account" : "Open my workspace"} <ArrowUpRight size={16} /></Button></div></main></div>;
+  if (submitted) return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Workspace created</span></header><main className="onboarding-main"><div className="onboarding-success"><div className="success-mark"><Check size={26} /></div><span className="eyebrow">BUSINESS PROFILE HAS BEEN SAVED</span><h1>Your workspace<br /><em>is ready.</em></h1><p>{setupMode === "assisted" ? "Your assisted setup request has been received. Our team will review the details and contact you." : `${businessName} has been created as a ${resolvedBusinessType} business. You can now manage your store and continue setting it up.`}</p>{error && <div className="form-error"><CircleHelp size={14} /> {error}</div>}<Button variant="coral" onClick={() => setLocation("/merchant")}>{setupMode === "assisted" ? "Open my account" : "Open my workspace"} <ArrowUpRight size={16} /></Button></div></main></div>;
 
   return <div className="onboarding-page"><header className="onboarding-nav"><Brand /><span><LockKeyhole size={13} /> Secure setup · takes 4 minutes</span></header><main className="onboarding-main"><div className="onboarding-intro"><span className="eyebrow">LET’S GET YOU MOVING</span><h1>Set up your<br /><em>business workspace.</em></h1><p>Tell us a little about your business. You can add the rest as you go.</p></div><div className="path-grid"><button className={`path-card ${setupMode === "self_service" ? "selected" : ""}`} onClick={() => setSetupMode("self_service")}><div className="path-card-icon"><WandSparkles size={21} /></div><div className="path-card-top"><span>01 / SELF-SERVICE</span>{setupMode === "self_service" && <Check size={17} />}</div><h3>Build it yourself</h3><p>Choose a template, add your products and publish a store you’re proud of.</p><span className="path-time"><Clock3 size={14} /> Go live today</span></button><button className={`path-card ${setupMode === "assisted" ? "selected" : ""}`} onClick={() => setSetupMode("assisted")}><div className="path-card-icon assisted"><Headphones size={21} /></div><div className="path-card-top"><span>02 / ASSISTED SETUP</span>{setupMode === "assisted" && <Check size={17} />}</div><h3>Build it with us</h3><p>Our team configures your store, uploads your catalogue and prepares your launch.</p><span className="path-time"><WalletCards size={14} /> From ₦75,000</span></button></div><div className="onboarding-form"><div className="form-line"><label>What should we call your business?<input value={businessName} onChange={event => setBusinessName(event.target.value)} onBlur={persistDraft} placeholder="e.g. SoleMate" /></label><IndustryPicker preferredIndustryId={draftQuery.data?.industryId || readIndustry()} onChange={(nextIndustry, nextType) => { setIndustry(nextIndustry); setBusinessType(nextType); }} /></div><label>Your business email address<input type="email" value={email} onChange={event => setEmail(event.target.value)} onBlur={persistDraft} placeholder="you@yourbusiness.ng" /></label><label>Business phone number<input value={phone} onChange={event => setPhone(event.target.value)} onBlur={persistDraft} placeholder="+234..." /></label><label>Business street address<input value={address} onChange={event => setAddress(event.target.value)} onBlur={persistDraft} placeholder="Street address" /></label><div className="form-line"><label>City<input value={city} onChange={event => setCity(event.target.value)} onBlur={persistDraft} placeholder="e.g. Ikeja" /></label><label>State<input value={state} onChange={event => setState(event.target.value)} onBlur={persistDraft} placeholder="e.g. Lagos" /></label></div><label>Tell customers about your business (optional)<textarea value={description} onChange={event => setDescription(event.target.value)} onBlur={persistDraft} rows={3} maxLength={2000} placeholder="What do you sell or provide?" /></label>{error && <div className="form-error"><CircleHelp size={14} /> {error}</div>}{createWorkspace.isPending && <div className="form-hint">Creating your workspace…</div>}<div className="form-actions"><button className="back-link" onClick={() => setLocation("/")}><ArrowDownRight size={14} /> Back to home</button><Button variant="coral" onClick={submit} disabled={createWorkspace.isPending}>{setupMode === "assisted" ? "Request assisted setup" : "Create my workspace"} <ArrowUpRight size={16} /></Button></div></div></main></div>;
 }
