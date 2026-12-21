@@ -649,6 +649,12 @@ img { display: block; max-width: 100%; }
 .tablet-icon { width: 15px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; position: relative; }
 .tablet-icon::after { content: ''; position: absolute; top: 2px; bottom: 2px; left: 2px; right: 2px; border: 1px solid currentColor; opacity: .35; }
 .mobile-shortcuts { display:none; }
+@media (max-width: 560px) {
+  .mobile-shortcuts { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(253,252,249,.96); backdrop-filter: blur(14px); }
+  .mobile-shortcuts button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; border: 0; border-radius: 6px; color: #8b857c; background: transparent; font-size: 9px; font-weight: 700; }
+  .mobile-shortcuts button.active { color: var(--coral-deep); background: #fce8e2; }
+  .workspace-content { padding-bottom: 86px; }
+}
 .rail-scrim { display:none; }
 @media (max-width: 560px) {
   .industry-dropdown-menu { position: fixed; top: 116px; right: 18px; left: 18px; }
